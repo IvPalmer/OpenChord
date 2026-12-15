@@ -24,7 +24,7 @@ firmware recusa ou desliga efeitos ("FX LIMIT", "CPU LIMIT").
 
 | Critério | Daisy Seed (STM32H750) | ESP32-P4 | RP2350 (Pico 2) | Só software (web) |
 | --- | --- | --- | --- | --- |
-| CPU para DSP | Cortex-M7 a 480 MHz, FPU, o mesmo chip do original | RISC-V dual a 400 MHz, FPU; desempenho de áudio pouco documentado | Cortex-M33 dual a 150 MHz, FPU de precisão simples; hipótese (sem benchmark): não comporta o conjunto completo | O computador sobra |
+| CPU para DSP | Cortex-M7 a 480 MHz, FPU, o mesmo chip do original | RISC-V dual a 400 MHz (360 no chip v1.x), FPU de precisão simples. Benchmark sem hardware: um núcleo rende de 1,0 a 1,8 vez menos que o Daisy a 480 MHz; com os dois núcleos, do empate a 1,8 vez a folga (`docs/research/2026-12-15-benchmark-p4-daisy.md`) | Cortex-M33 dual a 150 MHz, FPU de precisão simples; hipótese (sem benchmark): não comporta o conjunto completo | O computador sobra |
 | RAM para o looper | 64 MB de SDRAM na placa (versão 65 MB): cabe até o caso estéreo em float (~46 MB) | 32 MB de PSRAM nos módulos comuns: cabe o caso mono de 16 bits (~11,5 MB), não o estéreo em float | 520 KB; PSRAM só em placas específicas (~8 MB): não cabe nem o caso mono de 6 × 20 s | Sobra |
 | Bibliotecas de áudio | libDaisy (MIT) e DaisySP (MIT); reverb ReverbSc e Moog ladder ficam no DaisySP-LGPL | ESP-IDF e `esp_codec_dev`; nada equivalente ao DaisySP | Pico SDK; I2S por PIO; síntese por conta própria | Web Audio e AudioWorklet |
 | USB MIDI | libDaisy tem USB MIDI device | TinyUSB; no LoChord ainda não foi testado no P4 | TinyUSB nativo | Web MIDI |
@@ -63,6 +63,8 @@ Waveshare/Core Electronics, SparkFun). Confirmar na hora da compra.
 As outras opções ficam como alternativas, não como recomendação:
 - **ESP32-P4:** só se quisermos uma tela grande (MIPI-DSI) ou o ecossistema da Espressif. Ele não
   tem mais RAM que o Seed (32 MB contra 64 MB), e o LoChord mostra o custo de ser pioneiro nele.
+  Pelo benchmark sem hardware, ele só alcança a carga do Daisy dividindo o áudio entre os dois
+  núcleos.
 - **RP2350:** só se aceitarmos uma versão reduzida e barata, com poucas vozes simples, 1 ou 2
   efeitos e loop curto. A RAM certamente não comporta o looper completo; a falta de CPU é hipótese
   sem benchmark.
