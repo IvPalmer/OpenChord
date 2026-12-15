@@ -10,8 +10,9 @@ sintetizador de bolso da Pocket Audio que toca acordes. Responda em português.
 - O HiChord serve de referência para o modelo de interação, não de especificação a copiar.
   "HiChord" é marca da Pocket Audio: se o projeto for publicado, ele precisa de outro nome, e não
   se copiam a arte, os presets nem o firmware do original.
-- Não copie código dos clones sem licença (LoChord, PiChord) nem do GPL (BRKCHRD); o do brickchord
-  (MIT) só com o aviso de copyright. Detalhes em `docs/research/2026-12-15-clones.md`.
+- Não copie código dos clones sem licença (LoChord, PiChord) nem do GPL (BRKCHRD, para não prender
+  o projeto à GPL). O do brickchord (MIT) só com o texto completo da licença MIT junto do código.
+  Detalhes em `docs/research/2026-12-15-clones.md`.
 - Clones de terceiros (`refs/`), toolchains e builds ficam fora do git. Instale toolchains em
   ambiente isolado e nada globalmente sem ele concordar.
 - Compras de componentes são decisão dele: liste com links e preços, mas não compre.

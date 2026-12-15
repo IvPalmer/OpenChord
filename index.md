@@ -37,7 +37,7 @@ mkdir -p refs && cd refs && for r in kiwifruit0/LoChord michaeltietjen/brickchor
 | Conexões | USB-C composto (MIDI + áudio class-compliant 48 kHz estéreo, ou só MIDI), fone 3,5 mm, alto-falante mono, MIDI TRS tipo A e microfone (lote 4+) |
 | Alimentação | LiPo LP703478 de 2400 mAh no lote 4+ (8–10 h); LP503450 de 1000 mAh nos lotes 1–3 (3–5 h); carregador TP4056 |
 | Tamanho | 100 × 71 × 29 mm (página do produto) |
-| Preço | US$ 320 na edição padrão (botão do simulador da home); alumínio custa mais |
+| Preço | US$ 320 no site em 2026-12-15, para a Aluminum Edition nas três cores (verde, preto, prata) |
 | Firmware | Rev 3.0. Atualização pelo navegador em updater.hichord.shop; DFU segurando cinza + amarelo + vermelho por 5 s |
 | Parâmetros | ~90 MIDI CCs (handshake CC 127 = 1) e SysEx com ID `0x7D`; o mapa vive no código do Companion App (app.hichord.shop), sem documentação pública |
 
@@ -49,7 +49,8 @@ fabricante; detalhes em `docs/research/2026-12-15-site-e-simulador.md`):
 - o clock aparece como 400 MHz (página do produto) e 480 MHz (manual), justamente os dois modos
   da libDaisy (`FREQ_400MHZ` padrão e `Boost()` para 480 MHz, em `src/sys/system.h`).
 
-Tudo isso bate com um Electrosmith Daisy Seed, ou uma placa própria com o mesmo desenho.
+O bootloader do Daisy roda no Seed, no Seed2 DFM e no Patch SM; o código não diz qual placa (ou
+desenho próprio com o H750) o HiChord usa.
 
 ## Conflitos entre fontes
 

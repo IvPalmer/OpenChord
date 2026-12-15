@@ -50,14 +50,15 @@ Mesmo assim, deixa explícitas várias decisões de interação.
 
 **Modos:**
 - **Strum:** 34 ms entre notas.
-- **Arp:** colcheias a 120 BPM (125 ms), subindo e repetindo a fundamental uma oitava acima.
+- **Arp:** uma nota a cada 125 ms (semicolcheias a 120 BPM), subindo e repetindo a fundamental
+  uma oitava acima.
 
 **Joystick na tela:**
 - **Zona morta com histerese:** sai do centro com raio 0,4 e volta com 0,28.
 - **Ângulo:** mantém a direção atual enquanto o desvio for menor que 30°. Fora isso, arredonda
   para o setor de 45° mais próximo.
-- **Latch:** ao soltar o mouse, a direção fica travada. Isso é só para o mouse; no aparelho o
-  joystick é momentâneo.
+- **Latch:** ao soltar o ponteiro depois de mover o stick (mouse ou toque), a direção fica travada
+  até Esc ou um toque sem arrasto. É coisa da tela; no aparelho o joystick é momentâneo.
 - **Teclado:** 1–7 tocam acordes, as setas fazem as 8 direções combinadas, Q/W/E são os três
   menus.
 
@@ -112,8 +113,9 @@ práticas a copiar como ideia: troca de acorde sem cortar notas comuns, histeres
   inversão, baixo, modo de toque e randomize.
 - **Versões:** o aparelho informa uma versão de protocolo separada do nome comercial. A Rev 3.0 é
   o protocolo 2.13.17 (RC72); `LATEST_FW = '2.13.17'` está em `app.js`.
-- **Diagnóstico:** um SysEx relata o orçamento de CPU (em "pontos" de 48) e de SDRAM usado pelo
-  randomizador, ou seja, o firmware contabiliza o custo de cada voz.
+- **Diagnóstico:** um SysEx do randomizador relata o orçamento agregado de CPU (pontos de 48) e de
+  SDRAM (unidades de 15), os efeitos ligados e o motor de cada par de vozes. O firmware orça a
+  carga, mas o protocolo não mostra o custo de cada voz.
 
 ## 3. Updater (`updater.hichord.shop`)
 
@@ -128,8 +130,8 @@ práticas a copiar como ideia: troca de acorde sem cortar notas comuns, histeres
 - **Documentação:** não há "developer docs" públicos; `/developer/`, `/docs/` e `/midi/` dão 404.
 
 **Conclusão:** o código público do updater **confirma** que o HiChord roda o bootloader do Daisy
-num STM32H750 com QSPI de 8 MiB. Isso é forte indício de um Daisy Seed (ou do mesmo desenho), mas
-continua não sendo uma declaração do fabricante.
+num STM32H750 com QSPI de 8 MiB. O mesmo bootloader roda no Seed, no Seed2 DFM e no Patch SM, então a
+placa exata não é conhecida, e não há declaração do fabricante.
 
 ## 4. Para o nosso projeto
 

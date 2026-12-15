@@ -24,15 +24,15 @@ firmware recusa ou desliga efeitos ("FX LIMIT", "CPU LIMIT").
 
 | Critério | Daisy Seed (STM32H750) | ESP32-P4 | RP2350 (Pico 2) | Só software (web) |
 | --- | --- | --- | --- | --- |
-| CPU para DSP | Cortex-M7 a 480 MHz, FPU, o mesmo chip do original | RISC-V dual a 400 MHz, FPU; desempenho de áudio pouco documentado | Cortex-M33 dual a 150 MHz, FPU simples; não comporta o conjunto completo | O computador sobra |
-| RAM para o looper | 64 MB de SDRAM na placa (versão 65 MB) | 32 MB de PSRAM em módulos comuns | 520 KB; PSRAM só em placas específicas (~8 MB) | Sobra |
+| CPU para DSP | Cortex-M7 a 480 MHz, FPU, o mesmo chip do original | RISC-V dual a 400 MHz, FPU; desempenho de áudio pouco documentado | Cortex-M33 dual a 150 MHz, FPU de precisão simples; hipótese (sem benchmark): não comporta o conjunto completo | O computador sobra |
+| RAM para o looper | 64 MB de SDRAM na placa (versão 65 MB): cabe até o caso estéreo em float (~46 MB) | 32 MB de PSRAM nos módulos comuns: cabe o caso mono de 16 bits (~11,5 MB), não o estéreo em float | 520 KB; PSRAM só em placas específicas (~8 MB): não cabe nem o caso mono de 6 × 20 s | Sobra |
 | Bibliotecas de áudio | libDaisy (MIT) e DaisySP (MIT); reverb ReverbSc e Moog ladder ficam no DaisySP-LGPL | ESP-IDF e `esp_codec_dev`; nada equivalente ao DaisySP | Pico SDK; I2S por PIO; síntese por conta própria | Web Audio e AudioWorklet |
 | USB MIDI | libDaisy tem USB MIDI device | TinyUSB; no LoChord ainda não foi testado no P4 | TinyUSB nativo | Web MIDI |
-| Áudio USB (UAC) | Não está no libDaisy. TinyUSB tem UAC2 e driver para o USB do STM32 (dwc2), e o HiChord prova que dá para fazer | TinyUSB, não verificado no P4 | TinyUSB (UAC2), pouca folga de CPU | Não se aplica |
+| Áudio USB (UAC) | Não está no libDaisy. TinyUSB tem UAC2 e driver para o USB do STM32 (dwc2), e o HiChord prova que dá para fazer | A Espressif mantém um componente UAC sobre TinyUSB (esp-iot-solution); não testado por nós | TinyUSB (UAC2); a folga de CPU é a dúvida | Não se aplica |
 | Codec | Codec estéreo na placa | Placas de desenvolvimento usam ES8311 (mono); o LoChord usou ES8388 | Externo (PCM5102A ou similar) | Não se aplica |
 | Preço da placa | ~US$ 21–25 nos EUA, mais caro fora (£35, €47) | Módulo nu ~US$ 10; placas com áudio ~US$ 20–55 | ~US$ 5 | Zero |
-| Prova de viabilidade | O HiChord comercial roda no Daisy (confirmado no código do updater) | LoChord (hardware desenhado, sem som) | PiChord (só controlador MIDI) | Simulador da home do HiChord, brickchord |
-| Risco principal | CPU no limite com todos os efeitos; o USB de áudio dá trabalho | Ecossistema de áudio imaturo; ~1 A de consumo | Escopo reduzido (menos vozes, efeitos e loop) | Não vira aparelho |
+| Prova de viabilidade | O HiChord comercial roda num H750 com o bootloader do Daisy (código do updater); a placa exata (Seed, Seed2 DFM, Patch SM ou própria) não é conhecida | LoChord (hardware desenhado, sem som) | PiChord (só controlador MIDI) | Simulador da home do HiChord, brickchord |
+| Risco principal | CPU no limite com todos os efeitos; o USB de áudio dá trabalho | Ecossistema de áudio imaturo; o LoChord dimensiona a alimentação para ~1 A pela especificação do módulo (não é consumo medido) | Escopo reduzido (menos vozes, efeitos e loop) | Não vira aparelho |
 
 Preços: pesquisa rápida em 2026-12-15 em lojas (Stompboxparts, Elevator Sound, Schneidersladen,
 Waveshare/Core Electronics, SparkFun). Confirmar na hora da compra.
@@ -50,8 +50,9 @@ Waveshare/Core Electronics, SparkFun). Confirmar na hora da compra.
    - Isso valida a interação e o timbre antes de comprar qualquer coisa. O simulador também fica
      como ferramenta permanente, como o próprio HiChord fez.
 2. **Fase 1, hardware: Daisy Seed:**
-   - É o único caminho em que o conjunto completo já foi provado: mesmo chip, SDRAM para o looper,
-     bibliotecas de áudio maduras e latência de poucos milissegundos.
+   - É o caminho em que já existe um produto com o conjunto completo: mesmo chip e mesmo
+     bootloader do HiChord, SDRAM para o looper e bibliotecas de áudio maduras. O desempenho e a
+     latência do nosso firmware ainda precisam ser medidos no protótipo.
    - O mesmo núcleo C++ roda nele.
    - O firmware completo não cabe na flash interna do H750 (128 KB). O caminho é o bootloader do
      Daisy: o app fica na QSPI e roda na SRAM, como faz o HiChord.
@@ -60,10 +61,11 @@ Waveshare/Core Electronics, SparkFun). Confirmar na hora da compra.
    - Bateria, carregador e PCB própria só depois que a interação estiver validada.
 
 As outras opções ficam como alternativas, não como recomendação:
-- **ESP32-P4:** só se quisermos uma tela grande ou mais RAM. O LoChord mostra o custo de ser
-  pioneiro nele.
-- **RP2350:** só se aceitarmos uma versão reduzida e barata: 6 vozes simples, 1 ou 2 efeitos,
-  loop curto.
+- **ESP32-P4:** só se quisermos uma tela grande (MIPI-DSI) ou o ecossistema da Espressif. Ele não
+  tem mais RAM que o Seed (32 MB contra 64 MB), e o LoChord mostra o custo de ser pioneiro nele.
+- **RP2350:** só se aceitarmos uma versão reduzida e barata, com poucas vozes simples, 1 ou 2
+  efeitos e loop curto. A RAM certamente não comporta o looper completo; a falta de CPU é hipótese
+  sem benchmark.
 
 ## Decisões abertas
 
