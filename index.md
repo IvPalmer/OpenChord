@@ -14,6 +14,7 @@ a leitura completa do manual, do código do site e dos clones (issue #1).
 | `docs/research/2026-12-15-manual-rev3.md` | Manual Rev 3.0 inteiro, resumido: controles, acordes, os 5 modos do joystick, som, efeitos, modos, looper, MIDI, hardware |
 | `docs/research/2026-12-15-site-e-simulador.md` | Código do simulador da home, do Companion App e do updater |
 | `docs/research/2026-12-15-clones.md` | LoChord, brickchord, BRKCHRD e PiChord: o que cada um ensina e o que a licença permite |
+| `docs/research/2026-12-15-benchmark-p4-daisy.md` | Benchmark de DSP sem hardware: carga completa no ESP32-P4 contra o Daisy Seed (código em `bench/dsp/`) |
 | `docs/plans/2026-12-15-plataforma.md` | Comparação de plataformas e recomendação |
 | `refs/` (fora do git) | Clones rasos dos quatro repos; recriar com o comando abaixo |
 
