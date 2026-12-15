@@ -1,0 +1,6 @@
+# Clones de terceiros, toolchains e builds ficam fora do git (AGENTS.md)
+refs/
+build/
+.pio/
+node_modules/
+.DS_Store
