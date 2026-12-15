@@ -1,8 +1,10 @@
 """Gera montagem, gabinete, checagens, exportações, renders e a tabela de dimensões.
 
 Uso (do diretório hardware/cad, com o venv de build/):
-    ../../build/venv/bin/python build.py              # todas as configurações, tudo
+    ../../build/venv/bin/python build.py              # tudo: STEP, STL, PNGs, relatório, visualizador
     ../../build/venv/bin/python build.py base --rapido  # só checagem + vista de topo
+    ../../build/venv/bin/python build.py --dupont       # checagem supondo jumpers (relatorio_dupont.md)
+    ../../build/venv/bin/python build.py --mx           # acordes em MX 2u: checagem (relatorio_mx.md) + tecla_mx_2u.stl
     ../../build/venv/bin/python build.py --doc          # só regenera a tabela do plano
 """
 
@@ -22,7 +24,8 @@ from parts import cabos  # noqa: E402
 import gabinete as gb  # noqa: E402
 import montagem as mt  # noqa: E402
 import verificar  # noqa: E402
-from parts import ky023, ky040, oled13, painel, tact12_module, tecla_impressa, controles_alt, energia  # noqa: E402
+from parts import ky023, ky040, mx_2u, oled13, painel, tact12_module, tecla_impressa  # noqa: E402
+from parts.common import box, loc, rbox  # noqa: E402
 from parts.common import COLORS, REGISTRY, SPECS  # noqa: E402
 
 OUT = HERE / "exports"
@@ -36,6 +39,25 @@ def parede_mais_proxima(cfg, p):
     return min(d, key=d.get)
 
 
+def recortes_mx(cfg, a, nome):
+    """Recortes de uma tecla MX na tampa: chave 14 × 14, dois estabilizadores e o afinamento
+    da tampa a `mx_2u.PLACA_T` por baixo, girados com a peça."""
+    cx, cy, _ = a["mx_centro"]
+    ex, ey, _ = a["mx_eixo"]
+    ang = math.degrees(math.atan2(ey - cy, ex - cx))
+    L = loc(cx, cy, 0, rz=ang)
+    iz = cfg.inner[2]
+    out = []
+    for rot, rets in mx_2u.recortes_locais(gb.TOL).items():
+        for x0, y0, lx, ly, raio in rets:
+            if rot == "rebaixo":
+                s = box(lx, ly, gb.LIP_H + 1 + mt.LID - mx_2u.PLACA_T, x0, y0, iz - gb.LIP_H - 1)
+            else:
+                s = rbox(lx, ly, mt.LID + gb.LIP_H + 2, raio, x0, y0, iz - gb.LIP_H - 1) if raio else box(lx, ly, mt.LID + gb.LIP_H + 2, x0, y0, iz - gb.LIP_H - 1)
+            out.append(gb.Recorte("tampa", s.moved(L), f"{nome}_{rot}"))
+    return out
+
+
 def recortes(cfg, pecas):
     r = []
     pil = []
@@ -44,31 +66,24 @@ def recortes(cfg, pecas):
     for spec, p in pecas:
         a = p.anchors
         n = p.name
-        if n.startswith(("acorde_", "funcao_")):
+        if "mx_centro" in a:  # acorde em MX: a tampa vira a placa (recortes + afinamento)
+            r += recortes_mx(cfg, a, n)
+        elif n.startswith(("acorde_", "funcao_")):
             x, y, _ = a["topo_capa"]
             if "tecla" in a:  # tecla impressa: janela quadrada; a aba fica por baixo
                 h = tecla_impressa.L / 2 + T
                 r.append(gb.janela_tampa(cfg, x - h, y - h, 2 * h, 2 * h, n, r=tecla_impressa.R + T))
             else:
                 r.append(gb.furo_tampa(cfg, x, y, tact12_module.CAP_D + 2 * T + 0.5, n))
-        elif n.startswith(("choc_",)):
-            x, y, _ = a["topo_keycap"]
-            r.append(gb.janela_tampa(cfg, x - controles_alt.CH_CUT / 2 - T, y - controles_alt.CH_CUT / 2 - T, controles_alt.CH_CUT + 2 * T, controles_alt.CH_CUT + 2 * T, n, r=0.3))
         elif n == "ky023":
             x, y, _ = a["stick"]
             pz = a["pivo"][2]
             zt = cfg.inner[2] + mt.LID
             rr = (zt - pz) * math.tan(math.radians(ky023.TILT)) + 2.0 + 1.0
             r.append(gb.furo_tampa(cfg, x, y, 2 * rr, n))
-        elif n == "ada5628":
-            x, y, _ = a["bone_base"]
-            r.append(gb.furo_tampa(cfg, x, y, controles_alt.J_CAP_D + 3.0, n))
         elif n == "ky040":
             x, y, _ = a["eixo"]
             r.append(gb.furo_tampa(cfg, x, y, ky040.BUSH_D + 2 * T, n))
-        elif n == "pec11r":
-            x, y, _ = a["face"]
-            r.append(gb.furo_tampa(cfg, x, y, controles_alt.PE_BUSH_D + 2 * T, n))
         elif n == "oled":
             x, y, _ = a["va_centro"]
             r.append(gb.janela_tampa(cfg, x - oled13.VA_L / 2 - 0.8, y - oled13.VA_W / 2 - 0.8, oled13.VA_L + 1.6, oled13.VA_W + 1.6, n))
@@ -86,14 +101,9 @@ def recortes(cfg, pecas):
                 r.append(gb.porta_parede(cfg, face, a["microsd"], 14.0, 3.4, "microsd", r=0.8))
             for k in ("furo_1", "furo_2", "furo_3", "furo_4"):
                 pil.append(a[k][:2])
-        elif n in ("pcm5102", "tlv320") and (n, "jack") not in fechadas:
+        elif n == "pcm5102" and (n, "jack") not in fechadas:
             face = parede_mais_proxima(cfg, a["jack"])
             r.append(gb.furo_parede(cfg, face, a["jack"], cabos.P2_OMBRO_D + 2 * T, n + "_jack"))
-        elif n in ("usbc_carga", "usbc_dados") and "recorte" in a:
-            face = parede_mais_proxima(cfg, a["recorte"])
-            r.append(gb.porta_parede(cfg, face, a["recorte"], painel.U_CUT_L + 2 * T, painel.U_CUT_W + 2 * T, n, r=1.0))
-            if mt.WALL > painel.U_PANEL_T:  # parede mais grossa que o painel das travas: rebaixo por dentro
-                r.append(gb.rebaixo_parede(cfg, face, a["recorte"], painel.U_WING + 2 * T, 2.0 + 2 * T, mt.WALL - painel.U_PANEL_T, n + "_travas"))
         elif n.startswith("jack_") and "recorte" in a:  # PJ-324: furo M6 e parede afinada em volta do corpo
             face = parede_mais_proxima(cfg, a["recorte"])
             r.append(gb.furo_parede(cfg, face, a["recorte"], painel.PJ_ROSCA_D + 2 * T, n))
@@ -105,15 +115,6 @@ def recortes(cfg, pecas):
         elif n == "chave":
             face = parede_mais_proxima(cfg, a["recorte"]) if "recorte" in a else "-x"
             r.append(gb.furo_parede(cfg, face, a["recorte"], painel.R_CUT_D + 2 * T, n))
-        elif n.startswith("placa_"):  # placa perfurada das Choc: tampa afinada por cima dela
-            b = p.bbox()
-            r.append(gb.rebaixo_tampa(cfg, b.xmin - T, b.ymin - T, b.xlen + 2 * T, b.ylen + 2 * T, controles_alt.CH_PLATE_T, n))
-        if n == "bq24074":
-            face = parede_mais_proxima(cfg, a["usbc"])
-            r.append(gb.porta_parede(cfg, face, a["usbc"], cabos.USBC_PLUG_W + 2 * T, cabos.USBC_PLUG_H + 2 * T, "bq_usbc", r=1.0))
-            r.append(gb.porta_parede(cfg, parede_mais_proxima(cfg, a["dc"]), a["dc"], energia.BQ_DC_W + 2 * T, energia.BQ_DC_H + 2 * T, "bq_dc", r=0.5))
-        if n in ("bq24074", "tlv320", "tps61023"):  # pilares impressos sob os furos, na altura da peça
-            pil += [(v[0], v[1], spec.z) for k, v in a.items() if k.startswith("furo_")]
     return r, pil
 
 
@@ -203,6 +204,8 @@ def main(argv):
     nomes = [a for a in argv if not a.startswith("--")] or list(mt.CONFIGS)
     if "--dupont" in argv:
         cabos.FIACAO = "dupont"
+    if "--mx" in argv:
+        mt.TECLAS = "mx"
     if so_doc:
         for n in mt.CONFIGS:
             mt.CONFIGS[n]()  # registra parâmetros
@@ -218,13 +221,16 @@ def main(argv):
         probs = verificar.checar(pecas, casco, tampa, ign)
         d = OUT / n
         d.mkdir(parents=True, exist_ok=True)
-        suf = "_dupont" if cabos.FIACAO == "dupont" else ""
+        suf = ("_dupont" if cabos.FIACAO == "dupont" else "") + ("_mx" if mt.TECLAS == "mx" else "")
         rel = relatorio(cfg, pecas, casco, tampa, probs)
         (d / f"relatorio{suf}.md").write_text(rel, encoding="utf-8")
         print(rel)
         if rapido:
             render(assembly(cfg, pecas, casco, tampa, sem_tampa=True), str(d / "debug_topo.png"), "topo", ortho=True)
             continue
+        if mt.TECLAS == "mx":  # a tecla 2u impressa, virada com o tampo na mesa (sem suporte)
+            tk = mx_2u.tecla().shape().rotate((0, 0, 0), (1, 0, 0), 180)
+            cq.exporters.export(tk, str(d / "tecla_mx_2u.stl"), tolerance=0.02, angularTolerance=0.1)
         if suf:
             continue
         vis.append(visualizar.dados_config(cfg, pecas, casco, tampa, probs))

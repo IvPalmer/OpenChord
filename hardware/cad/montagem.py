@@ -1,11 +1,9 @@
 """Montagem paramétrica: posições das peças, gabinete e checagem de folgas.
 
-Duas configurações (`CONFIGS`):
-- `base`: o carrinho SmartKits (DEV-KIT, 18650 + MH-CD42, PCM5102, módulos 12×12,
-  KY-040, KY-023, OLED, USB-C de painel, chave gangorra).
-- `qualidade`: as alternativas da revisão (LiPo 124065, BQ24074 + TPS61023,
-  TLV320DAC3100, Choc V1 numa placa perfurada, PEC11R, joystick #5628, USB-C de
-  dados separada).
+Uma configuração (`CONFIGS`): `base`, a lista de peças definitiva de 2026-12-15 (DEV-KIT,
+LiPo + MH-CD42 com OR de 1N5822 e 2× 2200 µF, PCM5102 + 2× LM386, módulos 12×12 com tecla
+impressa, KY-040, KY-023, OLED, USB-C HW-189, dois PJ-324, chave gangorra).
+`TECLAS = "mx"` (`build.py --mx`) troca os 7 acordes por chaves MX com tecla 2u impressa.
 
 Coordenadas da montagem: X para a direita, Y para trás (o usuário fica em Y=0),
 Z para cima; origem no canto interno frente-esquerda-chão da cavidade. O gabinete
@@ -23,8 +21,8 @@ import math
 
 import cadquery as cq
 
-from parts import cabos, controles_alt, energia, gy_pcm5102, ky023, ky040, lm386, oled13, painel, speaker_2030, tact12_module, tecla_impressa
-from parts import ada_tlv320, waveshare_p4_devkit as dk
+from parts import energia, gy_pcm5102, ky023, ky040, lm386, mx_2u, oled13, painel, placa_or, speaker_2030, tact12_module, tecla_impressa
+from parts import waveshare_p4_devkit as dk
 from parts.common import Part, Spec, loc
 
 G = Spec(
@@ -74,6 +72,9 @@ class Config:
     notas: list[str] = field(default_factory=list)
 
 
+TECLAS = "12x12"  # "12x12" (padrão) ou "mx" (build.py --mx): os 7 acordes em chaves MX com tecla 2u impressa
+
+
 def _tact(cor="plastic_beige"):
     return lambda: tact12_module.build("impressa", LID, cor)
 
@@ -91,11 +92,28 @@ def _botoes(c: Config, IX: float, ZT: float, fx0: float | None = None, fy: float
         c.pecas.append(P(nome, _tact(cor), cx - sy, cy + sx, pz, rz=-90, tampa=True, grupo="controles"))
 
     passo, fila = 17.5, 28.0
-    for i in range(7):
-        row, k = (0, i) if i < 4 else (1, i - 4)
-        tact(f"acorde_{i + 1}", 40.0 + k * passo + (passo / 2 if row else 0), 12.0 + row * fila, "plastic_beige")
+    if TECLAS == "mx":
+        _acordes_mx(c, ZT)
+    else:
+        for i in range(7):
+            row, k = (0, i) if i < 4 else (1, i - 4)
+            tact(f"acorde_{i + 1}", 40.0 + k * passo + (passo / 2 if row else 0), 12.0 + row * fila, "plastic_beige")
     for i in range(3):
         tact(f"funcao_{i + 1}", (IX - 48.0 if fx0 is None else fx0) + i * 16.0, fy, ("plastic_white", "plastic_yellow", "plastic_red")[i])
+
+
+def _acordes_mx(c: Config, ZT: float):
+    """Os 7 acordes em chaves MX presas na tampa, com a tecla 2u impressa de eixo longo de
+    frente para trás (teclas de piano): 4 na frente + 3 atrás deslocadas meio passo, como os
+    módulos 12×12, no passo de 1u = 19,05. A primeira começa logo à direita do joystick.
+    A face de cima da placa (Z=0 da peça) é a face de cima da tampa."""
+    u = mx_2u.U
+    x0, y0 = 41.0, 2.5 + mx_2u.TK_L / 2
+    for i in range(7):
+        row, k = (0, i) if i < 4 else (1, i - 4)
+        x = x0 + k * u + (u / 2 if row else 0)
+        y = y0 + row * 2 * u
+        c.pecas.append(P(f"acorde_{i + 1}", mx_2u.build, x, y, ZT, rz=90, tampa=True, grupo="controles"))
 
 
 def base() -> Config:
@@ -103,30 +121,39 @@ def base() -> Config:
 
     DEV-KIT girada 90° à direita (USB-A/RJ45 na parede de trás; as USB-C dela ficam por
     dentro). Zona da esquerda: joystick, 7 acordes em 4+3, LiPo no fundo atrás com o
-    alto-falante por cima, MH-CD42 na frente, PCM5102 sob o joystick. Parede esquerda:
+    alto-falante por cima; na frente, MH-CD42, 2× 2200 µF, 2× LM386 e a placa do OR;
+    PCM5102 sob o joystick. Parede esquerda:
     USB-C única (HW-189, dados + carga) e dois PJ-324 (MIDI e linha). Sobre a zona baixa
     da DEV-KIT: 3 funções, OLED e encoder.
     """
     IX, IY = 156.0, 90.0
     ZT = 30.0  # face de cima da tampa, medida do chão interno
     IZ = ZT - LID
-    c = Config("base", "Carrinho atual (base)", (IX, IY, IZ))
+    titulo = "Carrinho atual (base)" + (" com acordes em MX 2u" if TECLAS == "mx" else "")
+    c = Config("base", titulo, (IX, IY, IZ))
     zb = STANDOFF
     bx, by = IX - 0.78 - GAP, IY - 88.0 - GAP  # rz=90: global = (bx - yl, by + xl)
     c.pecas.append(P("devkit", dk.build, bx, by, zb, rz=90, grupo="placa"))
     # LiPo deitada no fundo, atrás (rz=180: fios saem para a esquerda); a folga de inchaço encosta na parede
     c.pecas.append(P("lipo", energia.lipo, 92.0, IY - energia.LP_SWELL, 0, rz=180, grupo="energia"))
     c.pecas.append(P("alto_falante", speaker_2030.build, 59.0, IY - 14.0, IZ - speaker_2030.H - 0.3, tampa=True, grupo="audio"))
-    # faixa da frente, entre o joystick e a DEV-KIT, sob os acordes (até z 20):
-    # MH-CD42, os dois diodos do OR (USB e MH-CD42 → 5 V), dois LM386 (PCM5102 → jack) e os
-    # dois capacitores de 2200 µF deitados
-    c.pecas.append(P("mhcd42", energia.mhcd42, 31.5, 3.0, 0, grupo="energia"))
-    for k, yc in enumerate((23.0, 28.8)):
-        c.pecas.append(P(f"diodo_{k + 1}", energia.diodo, 31.5, yc - energia.DI_D / 2, 0, grupo="energia"))
-    for k, y in enumerate((1.5, 16.5)):
-        c.pecas.append(P(f"lm386_{k + 1}", lm386.build, 57.0, y, 0, grupo="audio"))
-    for k, x in enumerate((31.0 + cabos.SOLDA_FOLGA, 64.6 + cabos.SOLDA_FOLGA)):
-        c.pecas.append(P(f"capacitor_{k + 1}", energia.capacitor, x, 31.5, 0, grupo="energia"))
+    # faixa da frente, entre a PCM5102 e a DEV-KIT, sob os acordes (até z 20), tudo deitado
+    # ao longo de Y: MH-CD42, os dois 2200 µF de hold-up, os dois LM386 (PCM5102 → jack) e,
+    # atrás dos capacitores, a faixa de placa perfurada com o OR (2× 1N5822) e os resistores.
+    # MH-CD42 girada 90° (rz=90: global = (X − yl, Y + xl)): fios para a frente e o botão
+    # para −X, logo atrás da PCM5102 (com rz=−90 o botão cairia dentro do primeiro capacitor)
+    c.pecas.append(P("mhcd42", energia.mhcd42, 19.6 + energia.CD_W, 21.0, 0, rz=90, grupo="energia"))
+    # capacitores (rz=−90: global = (X + yl, Y − xl)): terminais para trás, corpo de y 1,0 a 32,5
+    yt = 1.0 + energia.CE_L + energia.CE_PERNA
+    for k, x in enumerate((36.1, 52.6)):
+        c.pecas.append(P(f"capacitor_{k + 1}", energia.capacitor, x, yt, 0, rz=-90, grupo="energia"))
+    # LM386 (rz=90): borne na frente, header atrás
+    for k, x in enumerate((69.1, 83.6)):
+        c.pecas.append(P(f"lm386_{k + 1}", lm386.build, x + lm386.W, 1.0, 0, rz=90, grupo="audio"))
+    # placa perfurada atrás dos capacitores, em dois trilhos impressos; a LiPo começa em y 48
+    px, py, pz = 37.0, 40.0, 2.0
+    c.pecas.append(P("placa_or", placa_or.build, px, py, pz, grupo="energia"))
+    c.bercos += placa_or.trilhos(px, py, pz, TOL)
     # PCM5102 sob o joystick; o jack dela fica por dentro (a saída vai para um PJ-324 de painel)
     c.pecas.append(P("pcm5102", gy_pcm5102.build, 2.1, 39.0, 0, rz=-90, grupo="audio"))
     c.sem_porta += [("pcm5102", "jack", "jack_plugue"),
@@ -189,57 +216,7 @@ def espacador(h):
     return f
 
 
-def _perf(L, W):
-    return lambda: painel.perfboard(L, W)
-
-
-def qualidade() -> Config:
-    """Alternativas da revisão: LiPo 124065, BQ24074 + TPS61023, TLV320DAC3100,
-    PEC11R, joystick #5628, USB-C de carga (BQ24074, parede esquerda) separada da
-    USB-C de dados (USB1.1 da DEV-KIT, parede direita). Botões: os mesmos módulos 12×12
-    com tecla impressa da base (as Choc V1 ficaram só como peça modelada, fora das configs).
-
-    A DEV-KIT continua mandando na altura: as USB-A empilhadas sobem 21,8 mm do chão.
-    A tampa (26,5 do chão interno) é a mínima que passa por cima delas com o ressalto.
-    """
-    IX, IY = 156.0, 90.0
-    ZT = 26.5
-    IZ = ZT - LID
-    c = Config("qualidade", "Alternativas (qualidade)", (IX, IY, IZ))
-    zb = STANDOFF
-    bx, by = IX - 0.78 - GAP, IY - 88.0 - GAP
-    c.pecas.append(P("devkit", dk.build, bx, by, zb, rz=90, grupo="placa"))
-    # energia: LiPo deitada sob os acordes (fios para a esquerda), BQ24074 na parede esquerda, boost ao lado
-    c.pecas.append(P("lipo", energia.lipo, 97.0, 41.5, 0.0, rz=180, grupo="energia"))
-    c.pecas.append(P("bq24074", energia.bq24074, 0.4, 49.0, 2.0, grupo="energia"))
-    c.pecas.append(P("tps61023", energia.tps61023, 84.0, 50.0, 2.0, grupo="energia"))
-    c.pecas.append(P("chave", painel.rocker, -WALL - painel.R_FLANGE_T, 40.0, 9.0, rz=-90, rx=90, grupo="energia"))
-    # áudio: DAC com jack na parede de trás; alto-falante sob a tampa, sobre a BQ24074
-    c.pecas.append(P("tlv320", ada_tlv320.build, 80.0, IY - 0.5 - 33.54, 2.0, rz=90, grupo="audio"))
-    c.pecas.append(P("alto_falante", speaker_2030.build, 21.0, 70.0, IZ - speaker_2030.H - 0.3, tampa=True, grupo="audio"))
-    # os mesmos módulos 12×12 com tecla impressa da base; com a tampa mais baixa, as funções
-    # fogem da faixa do header de 40 pinos e do conector SH de 5 V da DEV-KIT
-    _botoes(c, IX, ZT, fx0=113.0, fy=16.5)
-    # joystick #5628 numa plaquinha própria, corpo 0,3 abaixo da tampa; boné passa pelo furo
-    jx, jy = 13.0, 20.0
-    js = IZ - controles_alt.J_BZ - 0.3
-    c.pecas.append(P("ada5628", controles_alt.ada5628, jx, jy, js, tampa=True, grupo="controles"))
-    c.pecas.append(P("suporte_joy", _perf(27.0, 24.0), 1.5, jy - 12.0, js - painel.P_T, tampa=True, grupo="controles"))
-    c.ignorar.append(("ada5628", "suporte_joy"))
-    # OLED e encoder sobre a DEV-KIT, como na base; PEC11R preso na tampa pela porca
-    c.pecas.append(P("oled", oled13.build, IX - 57.0, 26.0, IZ - oled13.TOTAL_T - 0.2, tampa=True, grupo="controles"))
-    c.pecas.append(P("pec11r", controles_alt.pec11r, IX - 11.0, 45.0, IZ - controles_alt.PE_H, tampa=True, grupo="controles"))
-    # fixação da tampa: torres à esquerda + espaçadores nos dois furos de trás da DEV-KIT
-    c.torres = [(3.5, 3.5), (3.5, IY - 3.5)]
-    h_esp = IZ - gb_LIP() - (zb + dk.PCB_T)
-    for xl, yl in ((61.5, 3.5), (61.5, 52.5)):
-        c.pecas.append(P(f"espacador_{len(c.pecas)}", espacador(h_esp), bx - yl, by + xl, zb + dk.PCB_T, grupo="placa"))
-    c.notas.append("Jack DC da BQ24074 atravessa a parede esquerda (sai 0,8 mm); pode ser removido se não for usado.")
-    c.notas.append("Plaquinha do joystick: fixação na tampa a definir (dois parafusos M2 ou cola).")
-    return c
-
-
-CONFIGS = {"base": base, "qualidade": qualidade}
+CONFIGS = {"base": base}
 
 
 def instanciar(cfg: Config) -> list[tuple[P, Part]]:

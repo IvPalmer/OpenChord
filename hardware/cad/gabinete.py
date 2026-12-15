@@ -96,12 +96,6 @@ def tampa(cfg, recortes: list[Recorte], parafusos=None):
 # ------------------------------------------------------------------ recortes
 
 
-def rebaixo_tampa(cfg, x0, y0, lx, ly, esp: float, nome: str):
-    """Afina a tampa por baixo até a espessura `esp` numa área (placa de chaves Choc)."""
-    iz = cfg.inner[2]
-    return Recorte("tampa", box(lx, ly, LIP_H + 1 + LID - esp, x0, y0, iz - LIP_H - 1), nome)
-
-
 def furo_tampa(cfg, x, y, d, nome):
     iz = cfg.inner[2]
     return Recorte("tampa", cyl(d, LID + LIP_H + 2, x, y, iz - LIP_H - 1), nome)

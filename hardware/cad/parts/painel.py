@@ -1,4 +1,4 @@
-"""Peças de painel e placa de protótipo: USB-C SK1688, chave gangorra, placa perfurada.
+"""Peças de painel e placa de protótipo: chave gangorra, placa perfurada, jack PJ-324, USB-C HW-189.
 
 Convenção das peças de painel: Z = eixo de inserção apontando para fora do gabinete;
 a face da frente do flange fica em Z=0 e o corpo vai para Z negativo (para dentro).
@@ -10,25 +10,7 @@ import cadquery as cq
 
 from . import cabos
 from .cabos import p2_keepout
-from .common import Part, Spec, box, cyl, fbox, rbox
-
-SUSB = Spec(
-    "usbc_sk1688",
-    "Conector USB-C de painel 2 fios (SmartKits SK1688)",
-    {
-        "sk1688": "https://www.smartkits.com.br (Conector USB tipo C de painel 2 fios, SK1688): texto e desenho",
-    },
-)
-U_FL_L = SUSB.d("FLANGE_L", 15.8, "sk1688", "flange 15,8 × 9,5 (texto e desenho)")
-U_FL_W = SUSB.d("FLANGE_W", 9.5, "sk1688", "idem")
-U_DEPTH = SUSB.d("CORPO_PROF", 9.5, "sk1688", "profundidade do corpo 9,5")
-U_TOTAL = SUSB.d("TOTAL", 11.5, "sk1688", "comprimento total 11,5 (flange = 2,0)")
-U_BODY_L = SUSB.d("CORPO_L", 12.2, "sk1688", "bloco principal 12,2 × 5,2")
-U_BODY_W = SUSB.d("CORPO_W", 5.2, "sk1688", "idem")
-U_WING = SUSB.d("ASAS_L", 15.6, "sk1688", "largura sobre as travas 15,6")
-U_CUT_L = SUSB.d("RECORTE_L", 14.2, "sk1688", "recorte 14,2 × 5,4 no desenho; o texto diz 15,6 × 5,2", ok=False)
-U_CUT_W = SUSB.d("RECORTE_W", 5.4, "sk1688", "idem", ok=False)
-U_PANEL_T = SUSB.d("PAINEL_T", 1.5, "sk1688", "espessura de painel aceita: não publicada", ok=False)
+from .common import Part, Spec, box, cyl, fbox
 
 SROCK = Spec(
     "rocker",
@@ -46,35 +28,17 @@ R_KCD1_CUT = SROCK.d("KCD1_RECORTE_D", 20.0, "sk5093", "KCD1: Ø20 com chaveta 2
 
 SPERF = Spec(
     "perfboard",
-    "Placa perfurada 8×12 cm (SmartKits SK3601)",
+    "Placa perfurada de fibra de vidro 8×12 cm (SmartKits), cortada em faixa",
     {
-        "sk3601": "https://www.smartkits.com.br (Placa perfurada 8x12, SK3601): 80 × 120 × 1,5, passo 2,54",
-        "foto": "foto da listagem SK3601",
+        "smartkits": "listagem SmartKits da placa perfurada de fibra de vidro 8×12 cm (lista de peças de 2026-12-15): 80 × 120, passo 2,54",
+        "projeto": "parâmetro de projeto (a listagem não publica espessura nem furo)",
     },
 )
-P_L = SPERF.d("L", 120.0, "sk3601", "80 × 120")
-P_W = SPERF.d("W", 80.0, "sk3601", "idem")
-P_T = SPERF.d("T", 1.5, "sk3601", "espessura 1,5")
-P_PITCH = SPERF.d("PASSO", 2.54, "sk3601", "passo 2,54")
-P_HOLE = SPERF.d("FURO_CANTO_D", 1.9, "foto", "furos de canto ≈1,7–2,0, a ≈2 das bordas", ok=False)
-
-
-def usbc_sk1688() -> Part:
-    p = Part("usbc_sk1688", SUSB)
-    fl_t = U_TOTAL - U_DEPTH
-    fl = fbox(U_FL_L, U_FL_W, fl_t, U_FL_W / 2 - 0.01, "|Z", -U_FL_L / 2, -U_FL_W / 2, -fl_t)
-    fl = fl.cut(fbox(8.94, 3.26, fl_t + 0.2, 1.6, "|Z", -4.47, -1.63, -fl_t - 0.1))
-    p.add("flange", fl, "plastic_black")
-    body = fbox(U_BODY_L, U_BODY_W, U_DEPTH, 2.0, "|Z", -U_BODY_L / 2, -U_BODY_W / 2, -U_TOTAL)
-    p.add("corpo", body, "plastic_black")
-    p.add("asas", box(U_WING, 2.0, 3.0, -U_WING / 2, -1.0, -fl_t - U_PANEL_T - 3.0), "plastic_black")  # travas atrás de um painel U_PANEL_T
-    p.add("lingua", box(6.6, 0.7, 5.0, -3.3, -0.35, -5.0), "plastic_white")
-    p.add("fio_v", box(1.4, 1.4, 12.0, -2.0, -0.7, -U_TOTAL - 12.0), "wire_red")
-    p.add("fio_p", box(1.4, 1.4, 12.0, 0.6, -0.7, -U_TOTAL - 12.0), "wire_black")
-    p.keepout("plugue", box(12.35, 6.5, 30.0, -12.35 / 2, -3.25, 0.0))
-    p.keepout("fios_curva", box(8.0, 6.0, 10.0, -4.0, -3.0, -U_TOTAL - 10.0))
-    p.anchor("recorte", (0, 0, 0))
-    return p
+P_L = SPERF.d("L", 120.0, "smartkits", "80 × 120")
+P_W = SPERF.d("W", 80.0, "smartkits", "idem")
+P_PITCH = SPERF.d("PASSO", 2.54, "smartkits", "passo 2,54")
+P_T = SPERF.d("T", 1.6, "projeto", "espessura não publicada; 1,6 é o FR-4 comum", ok=False)
+P_FURO = SPERF.d("FURO_D", 1.0, "projeto", "furo não publicado; ≈1,0 é o comum. O terminal do 1N5822 (Ø1,2–1,3) não passa: furar a 1,5", ok=False)
 
 
 def rocker() -> Part:
@@ -87,19 +51,6 @@ def rocker() -> Part:
         p.add("terminal", box(4.8, 0.8, 6.0, sx * 3.5 - 2.4, -0.4, -R_TOTAL), "metal")
     p.keepout("fios", box(14.0, 8.0, 8.0, -7.0, -4.0, -R_TOTAL - 8.0))
     p.anchor("recorte", (0, 0, 0))
-    return p
-
-
-def perfboard(L: float = P_L, W: float = P_W, furos: bool = False) -> Part:
-    """Placa perfurada cortada em L × W (o original é 120 × 80)."""
-    p = Part("perfboard", SPERF)
-    s = box(L, W, P_T)
-    holes = [(2.0, 2.0), (L - 2.0, 2.0), (2.0, W - 2.0), (L - 2.0, W - 2.0)]
-    for x, y in holes:
-        s = s.cut(cyl(P_HOLE, P_T + 2, x, y, -1))
-    p.add("placa", s, "perfboard")
-    for i, (x, y) in enumerate(holes):
-        p.anchor(f"furo_{i}", (x, y, 0))
     return p
 
 
