@@ -16,6 +16,8 @@ a leitura completa do manual, do código do site e dos clones (issue #1).
 | `docs/research/2026-12-15-clones.md` | LoChord, brickchord, BRKCHRD e PiChord: o que cada um ensina e o que a licença permite |
 | `docs/research/2026-12-15-benchmark-p4-daisy.md` | Benchmark de DSP sem hardware: carga completa no ESP32-P4 contra o Daisy Seed (código em `bench/dsp/`) |
 | `docs/plans/2026-12-15-plataforma.md` | Comparação de plataformas e recomendação |
+| `docs/plans/2026-12-15-modelo-3d.md` | Modelo 3D paramétrico (CadQuery): cotas com fonte, duas configurações de peças, achados e perguntas abertas para o gabinete |
+| `hardware/cad/` | Código do modelo; `exports/visualizador.html` abre o 3D interativo no navegador |
 | `refs/` (fora do git) | Clones rasos dos quatro repos; recriar com o comando abaixo |
 
 ```bash
