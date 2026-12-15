@@ -1,58 +1,73 @@
-# HiChord: pesquisa inicial
+# HiChord: laboratório
 
-Pesquisa de 2026-12-15 em fontes públicas. Não havia material anterior do Palmer sobre o HiChord
-(disco, Notas, Gmail, Drive, sessões anteriores e GitHub dele foram consultados, sem resultado).
+Construção da nossa própria versão de um sintetizador de acordes de bolso, com o Pocket Audio
+HiChord como referência de interação. Pesquisa iniciada em 2026-12-15; revisada no mesmo dia com
+a leitura completa do manual, do código do site e dos clones (issue #1).
 
-## O original (Pocket Audio HiChord)
+**Estado:** pesquisa concluída e revisada. A plataforma ainda não foi decidida; a proposta está em
+`docs/plans/2026-12-15-plataforma.md`.
 
-| Área | Especificação |
+## Mapa
+
+| Arquivo | Conteúdo |
 | --- | --- |
-| Controles | 7 botões de acorde (graus da escala do tom escolhido), joystick de 8 direções com clique que muda a qualidade do acorde (7ª, sus, dim…), 3 botões de menu (Key cinza, Sound amarelo, Mode vermelho), roda de volume, chave de liga/desliga |
-| Tela | OLED pequeno (cerca de 64×32, segundo o resumo do manual) |
-| Som | 12 osciladores, polifonia de 6 notas, 28 instrumentos, 5 motores (analógico, FM, sample, ruído, híbrido) |
-| Efeitos | Reverb, delay, chorus, flanger, tremolo, drive, tape e filtro; o manual cita também vocoder e LFO |
-| Bateria eletrônica | 7 kits, 56 padrões (7 gêneros × 8 variações) |
-| Looper | 6 faixas sincronizadas (cerca de 20 s cada), 40–300 BPM |
-| Conexões | USB-C (MIDI + áudio class-compliant 48 kHz estéreo), fone 3,5 mm, saída MIDI TRS tipo A (só a partir do lote 4), alto-falante mono |
-| Alimentação | LiPo de 2400 mAh (lotes 1–3 tinham 1000 mAh), 8–10 h |
-| Tamanho | 100 × 71 × 29 mm |
-| Preço | Cerca de US$ 320 (edição padrão); edições em alumínio custam mais |
-| Processador | STM32H750 (Cortex-M7) |
-| Firmware | Rev 3.0. Atualização pelo navegador em updater.hichord.shop: segurar cinza+amarelo+vermelho por 5 s para entrar em DFU e escolher "Daisy Bootloader" |
-| Parâmetros | Expostos por MIDI CC e SysEx (o manual menciona "developer docs", que não foram lidos) |
+| `docs/research/2026-12-15-manual-rev3.md` | Manual Rev 3.0 inteiro, resumido: controles, acordes, os 5 modos do joystick, som, efeitos, modos, looper, MIDI, hardware |
+| `docs/research/2026-12-15-site-e-simulador.md` | Código do simulador da home, do Companion App e do updater |
+| `docs/research/2026-12-15-clones.md` | LoChord, brickchord, BRKCHRD e PiChord: o que cada um ensina e o que a licença permite |
+| `docs/plans/2026-12-15-plataforma.md` | Comparação de plataformas e recomendação |
+| `refs/` (fora do git) | Clones rasos dos quatro repos; recriar com o comando abaixo |
 
-**Inferência, não confirmada pelo fabricante:** o STM32H750 somado ao "Daisy Bootloader" indica que
-o aparelho usa um Electrosmith Daisy Seed (ou o mesmo chip com o bootloader do Daisy). Nesse caso,
-a biblioteca de áudio seria a libDaisy/DaisySP.
+```bash
+mkdir -p refs && cd refs && for r in kiwifruit0/LoChord michaeltietjen/brickchord myldy20/BRKCHRD NishBuilds/PiChord; do git clone --depth 1 https://github.com/$r.git; done
+```
 
-**Conflitos entre as fontes:** taxa de amostragem (48 kHz no site e no manual, 96 kHz na Synth
-Anatomy), clock (400 MHz no site, 480 MHz no resumo do manual), kits de bateria (7 ou 3) e
-contagem de acordes (35.000+ combinações no site; 882 acordes e 6.048 voicings na Synth Anatomy).
+## O original em uma tabela
 
-## Recriações públicas
+| Área | Especificação (manual Rev 3.0, salvo indicação) |
+| --- | --- |
+| Controles | 7 botões de acorde (graus da escala), joystick de 8 direções com clique, 3 botões de menu (cinza Key, amarelo Sound, vermelho Mode), roda de volume, chave liga/desliga |
+| Tela | OLED 64×32 |
+| Processador | STM32H750, Cortex-M7, 480 MHz |
+| Som | 12 osciladores = 6 vozes (fundamental, 3ª, 5ª, baixo, 2 extensões) × 2 camadas L/R; 5 motores no manual (analógico, FM de 2 operadores, sample, ruído, híbrido), 4 no protocolo (o híbrido é a mistura entre osciladores); 28 instrumentos |
+| Acordes | 12 tons, 10 escalas, 5 modos de joystick (Default, Extended, Chromatic, Borrow, OG), inversões, voice leading, chord lock, slash chords |
+| Efeitos | Reverb, delay, chorus, flanger, drive, tape, tremolo, LFO (vibrato), filtro, vocoder (lote 4+) e trance gate; algumas combinações são recusadas por falta de CPU |
+| Modos | 14: Play, Strum, Lead, Drone, Arp, Repeat, Seq, Drums, Beat, Chord Hiro, Trainer, Tuner, Mic, Mixer |
+| Bateria eletrônica | 6 kits distintos + User Kit opcional; 56 loops (7 estilos × 8 variações) |
+| Looper | 6 trilhas de ~20 s em SDRAM, 40–300 BPM |
+| Conexões | USB-C composto (MIDI + áudio class-compliant 48 kHz estéreo, ou só MIDI), fone 3,5 mm, alto-falante mono, MIDI TRS tipo A e microfone (lote 4+) |
+| Alimentação | LiPo LP703478 de 2400 mAh no lote 4+ (8–10 h); LP503450 de 1000 mAh nos lotes 1–3 (3–5 h); carregador TP4056 |
+| Tamanho | 100 × 71 × 29 mm (página do produto) |
+| Preço | US$ 320 na edição padrão (botão do simulador da home); alumínio custa mais |
+| Firmware | Rev 3.0. Atualização pelo navegador em updater.hichord.shop; DFU segurando cinza + amarelo + vermelho por 5 s |
+| Parâmetros | ~90 MIDI CCs (handshake CC 127 = 1) e SysEx com ID `0x7D`; o mapa vive no código do Companion App (app.hichord.shop), sem documentação pública |
 
-| Repo | Plataforma | Licença | Observação |
-| --- | --- | --- | --- |
-| [kiwifruit0/LoChord](https://github.com/kiwifruit0/LoChord) | ESP32-P4, KiCad + PlatformIO, codec ES8388, TFT 2,79", Choc v1, joystick de Switch | não declarada | Hardware próprio, ainda só controlador MIDI. O `CLAUDE.md` tem uma tabela de diferenças em relação ao HiChord e explica a troca do ESP32-S3 pelo P4 |
-| [michaeltietjen/brickchord](https://github.com/michaeltietjen/brickchord) | TrimUI Brick (Python) | MIT | O mais completo: síntese VA/FM, 15 estilos de toque, bateria com 27 batidas, looper e modo song |
-| [myldy20/BRKCHRD](https://github.com/myldy20/BRKCHRD) | TrimUI Brick (C++) | GPL-3.0 | Versão 1.0 fechada, sem novos recursos planejados; boa documentação de arquitetura |
-| [NishBuilds/PiChord](https://github.com/NishBuilds/PiChord) | RP2040 + CircuitPython, SSD1306 | não declarada | Controlador MIDI simples, com ragas indianos como escalas |
+**Plataforma: Daisy, confirmado pelo código público do updater** (não por declaração do
+fabricante; detalhes em `docs/research/2026-12-15-site-e-simulador.md`):
+- o `firmware-verify.js` chama o binário de "SRAM-linked Daisy app";
+- o DFU usa o dispositivo "Daisy Bootloader" (`0483:DF11`) e grava o app na QSPI em `0x90040000`,
+  depois dos 256 KiB do bootloader;
+- o clock aparece como 400 MHz (página do produto) e 480 MHz (manual), justamente os dois modos
+  da libDaisy (`FREQ_400MHZ` padrão e `Boost()` para 480 MHz, em `src/sys/system.h`).
 
-## Caminhos possíveis
+Tudo isso bate com um Electrosmith Daisy Seed, ou uma placa própria com o mesmo desenho.
 
-| Caminho | Prós | Contras |
+## Conflitos entre fontes
+
+| Ponto | Fontes | Conclusão |
 | --- | --- | --- |
-| Daisy Seed + Choc + joystick + OLED | Mesmo chip do original; DaisySP já tem osciladores, filtros e efeitos; dá para fazer protoboard antes da PCB | Daisy Seed custa cerca de US$ 30; ainda é preciso desenhar carga de LiPo, alto-falante e PCB |
-| ESP32-P4 (como o LoChord) | Muita RAM, muitos GPIOs, tela grande | O síntese de áudio fica por sua conta; o Arduino para P4 está menos maduro |
-| RP2040/RP2350 | Barato e simples | Pouco poder de DSP para 6 vozes com efeitos |
-| Só software (web ou TrimUI Brick) | Valida o modelo de interação em dias, sem comprar nada | Não é um aparelho próprio |
+| Clock | 400 MHz (site) × 480 MHz (manual) | Os dois são modos do H750 na libDaisy; o manual, mais detalhado, diz 480 MHz. O código não informa o clock |
+| Taxa de amostragem | 48 kHz (site, manual, USB) × 96 kHz (Synth Anatomy) | 48 kHz: manual, USB e o código do app ("65.536 amostras ≈ 1,36 s a 48 kHz") |
+| Kits de bateria | 7 × 3 | 6 kits distintos; o botão 7 volta ao primeiro. O User Kit aparece quando há samples enviados |
+| Número de acordes | 35.000+ (site) × 882 acordes / 6.048 voicings (Synth Anatomy) × 26 tipos / 84.000+ voicings (manual Rev 3.0) | Números de marketing que mudam com a versão; o manual atual diz 26 tipos |
 
 ## Fontes
 
-- [hichord.shop](https://hichord.shop/)
-- [Manual](https://updater.hichord.shop/manual/) (lido parcialmente)
+- [hichord.shop](https://hichord.shop/) e o simulador da seção `#play`
+- [Manual Rev 3.0](https://updater.hichord.shop/manual/) (lido inteiro)
 - [Updater](https://updater.hichord.shop/)
+- [Companion App](https://app.hichord.shop/)
 - [Synth Anatomy, out/2025](https://synthanatomy.com/2025/10/pocket-audio-hichord-a-pocket-sized-chord-machine.html)
 - [MusicTech: Kickstarter](https://musictech.com/news/gear/hichord/)
 - [Perfect Circuit](https://perfectcircuit.com/pocket-audio-hichord-standard.html)
 - [Chicago Music Exchange](https://www.chicagomusicexchange.com/en-ca/products/hichord-pocket-chord-synthesizer-limited-blue-aluminum-2537838)
+- [libDaisy](https://github.com/electro-smith/libDaisy) (MIT), [DaisySP](https://github.com/electro-smith/DaisySP) (MIT), [DaisySP-LGPL](https://github.com/electro-smith/DaisySP-LGPL)
