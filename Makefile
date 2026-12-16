@@ -21,6 +21,7 @@ CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 
 test: $(B)/tests/test_core
 	$(B)/tests/test_core
+	python3 $(FW)/tests/alinhamento.py $(B)/tests/test_core
 
 $(B)/tests/test_core: $(CORE_SRC) $(CORE_HDR) $(SIM_SRC) $(FW)/tests/test_core.cpp
 	@mkdir -p $(dir $@)
