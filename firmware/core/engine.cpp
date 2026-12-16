@@ -8,11 +8,17 @@ static constexpr uint32_t kOverlayMs = 1500;
 static constexpr uint32_t kMenuIdleMs = 8000;
 static constexpr uint32_t kEncLongMs = 500;
 static constexpr uint32_t kTapResetMs = 2000;
+static constexpr uint32_t kFnLongMs = 500;       // pressão longa de um botão: consome o toque
+static constexpr uint32_t kHoldShowMs = 150;     // o progresso do HOLD aparece depois disso
+static constexpr uint32_t kCoincideMs = 30;      // tecla e botão juntos: vale tocar
 
 const MenuPage kMenuPages[kNumMenuPages] = {
-    {"TEMPO", 3, {kMiBpm, kMiTap, kMiClockOut}},
-    {"ACORDE", 4, {kMiLead, kMiBass, kMiTwoKeys, kMiClearLocks}},
+    {"TOCAR", 7, {kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct}},
+    {"ACORDE", 8, {kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock, kMiClearLocks}},
     {"MODO", 6, {kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate}},
+    {"TEMPO", 3, {kMiBpm, kMiTap, kMiClockOut}},
+    {"SOM", 11, {kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiFav1, kMiFav1 + 1,
+                 kMiFav1 + 2, kMiFav1 + 3, kMiFav1 + 4, kMiFav1 + 5, kMiFav1 + 6}},
 };
 
 const Division kDivisions[kNumDivisions] = {
@@ -20,9 +26,11 @@ const Division kDivisions[kNumDivisions] = {
 };
 
 const char* mode_name(int m) {
-  static const char* const kNames[kNumModes] = {"ACORDE", "NOTA", "STRUM", "ARP", "REPEAT"};
+  static const char* const kNames[kNumModes] = {"ACORDE", "NOTA", "STRUM", "ARP", "REPEAT", "SEQ", "LOOP"};
   return m >= 0 && m < kNumModes ? kNames[m] : "";
 }
+
+bool mode_ready(int m) { return m >= 0 && m < kModeSeq; }  // SEQ e LOOP entram com o looper
 
 const char* arp_pattern_name(int p) {
   static const char* const kNames[kNumArpPatterns] = {"sobe", "desce", "vaivem", "aleatorio", "+acorde"};
@@ -30,11 +38,28 @@ const char* arp_pattern_name(int p) {
 }
 
 const char* menu_item_name(int id) {
+  static const char* const kFavNames[kNumFavs] = {"fav 1", "fav 2", "fav 3", "fav 4", "fav 5", "fav 6", "fav 7"};
+  if (id >= kMiFav1 && id <= kMiFavLast) return kFavNames[id - kMiFav1];
   switch (id) {
+    case kMiKey: return "tom";
+    case kMiScale: return "escala";
+    case kMiMode: return "modo";
+    case kMiHold: return "hold";
+    case kMiVolume: return "volume";
+    case kMiChordOct: return "oitava acorde";
+    case kMiNoteOct: return "oitava notas";
     case kMiLead: return "conducao";
     case kMiBass: return "baixo";
     case kMiTwoKeys: return "2 teclas";
+    case kMiEditKey: return "tecla";
+    case kMiKeyOct: return "tecla oitava";
+    case kMiKeyInv: return "tecla inversao";
+    case kMiKeyLock: return "tecla trava";
     case kMiClearLocks: return "limpar travas";
+    case kMiSoundChord: return "som acorde";
+    case kMiSoundNote: return "som notas";
+    case kMiBrightChord: return "brilho acorde";
+    case kMiBrightNote: return "brilho notas";
     case kMiBpm: return "bpm";
     case kMiTap: return "tap";
     case kMiClockOut: return "clock out";
@@ -52,10 +77,33 @@ bool menu_item_is_action(int id) { return id == kMiClearLocks || id == kMiTap; }
 
 void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
   StrBuf b(out, max);
+  int k = clampi(e.edit_key, 0, kMaxKeys - 1);
+  if (id >= kMiFav1 && id <= kMiFavLast) {
+    b.add(kPresets[e.fav[id - kMiFav1]].name);
+    return;
+  }
   switch (id) {
+    case kMiKey: b.add(pc_name(e.key, key_uses_flats(e.key, e.scale))); break;
+    case kMiScale: b.add(kScales[e.scale].name); break;
+    case kMiMode: b.add(mode_name(e.mode)); break;
+    case kMiHold: b.add(e.hold ? "ligado" : "deslig"); break;
+    case kMiVolume: b.add_int(e.volume).add("%"); break;
+    case kMiChordOct: b.add_signed(e.chord_octave); break;
+    case kMiNoteOct: b.add_signed(e.note_octave); break;
     case kMiLead: b.add(e.lead ? "ligada" : "deslig"); break;
     case kMiBass: b.add(e.bass == kBassOff ? "nenhum" : e.bass == kBassRoot ? "fundamental" : "inversao"); break;
     case kMiTwoKeys: b.add(e.two_key_slash ? "slash" : "troca"); break;
+    case kMiEditKey: b.add_int(k + 1); break;
+    case kMiKeyOct: b.add_signed(e.key_oct[k]); break;
+    case kMiKeyInv:
+      if (e.key_inv[k] == 0) b.add(e.lead ? "auto" : "fund");
+      else b.add_int(e.key_inv[k]).add("a");
+      break;
+    case kMiKeyLock: b.add(e.key_lock[k] == kDirCenter ? "solta" : dir_label(e.key_lock[k])); break;
+    case kMiSoundChord: b.add(kPresets[e.sound[kLayerChord]].name); break;
+    case kMiSoundNote: b.add(kPresets[e.sound[kLayerNote]].name); break;
+    case kMiBrightChord: b.add_int(e.bright[kLayerChord]).add("%"); break;
+    case kMiBrightNote: b.add_int(e.bright[kLayerNote]).add("%"); break;
     case kMiBpm: b.add_int(e.bpm); break;
     case kMiClockOut: b.add(e.clock_out ? "ligado" : "deslig"); break;
     case kMiStrumMs: b.add_int(e.strum_ms).add(" ms"); break;
@@ -77,8 +125,12 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   stack_n_ = 0;
   pending_ = kPendNone;
   upper_n_ = 0;
-  for (auto& f : fn_down_) f = false;
+  for (int f = 0; f < kNumFn; f++) {
+    fn_down_[f] = fn_used_[f] = fn_first_[f] = false;
+    fn_key_[f] = -1;
+  }
   for (auto& k : key_shift_) k = false;
+  keys_down_ = 0;
   enc_down_ = enc_used_ = false;
   chord_bass_ = false;
   held_n_ = 0;
@@ -120,13 +172,10 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
     case kEvKeyDown: key_down(ev.a); break;
     case kEvKeyUp: key_up(ev.a); break;
     case kEvFnDown:
-      if (ev.a >= 0 && ev.a < kNumFn) { fn_down_[ev.a] = true; fn_used_[ev.a] = false; }
+      if (ev.a >= 0 && ev.a < kNumFn) fn_down(ev.a);
       break;
     case kEvFnUp:
-      if (ev.a >= 0 && ev.a < kNumFn) {
-        fn_down_[ev.a] = false;
-        if (!fn_used_[ev.a]) fn_tap(ev.a);
-      }
+      if (ev.a >= 0 && ev.a < kNumFn) fn_up(ev.a);
       break;
     case kEvEncTurn: enc_turn(ev.a); break;
     case kEvEncDown:
@@ -158,10 +207,15 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       }
       break;
     case kEvJoyClickDown:
+      // Combinação: o botão segurado não dispara o toque ao soltar.
+      for (int f = 0; f < kNumFn; f++)
+        if (fn_down_[f]) fn_used_[f] = true;
       if (fn_down_[2]) {
-        // Vermelho apertado: o clique é um toque do tap tempo (e o vermelho não troca o modo).
-        fn_used_[2] = true;
-        tap();
+        tap();  // vermelho apertado: o clique é um toque do tap tempo
+        break;
+      }
+      if (s_.mode == kModeSeq || s_.mode == kModeLoop) {
+        transport();  // no SEQ e no LOOP o clique é o transporte; a trava fica no menu
         break;
       }
       if (s_.mode != kModeNote && s_.chord_key >= 0) {
@@ -182,11 +236,22 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
 
 void Engine::key_down(int k) {
   if (k < 0 || k >= cfg_->num_keys) return;
-  if (fn_down_[2]) {
-    // Vermelho + tecla 1–5: modo direto (6 e 7 ficam para SEQ e LOOP). A tecla não toca.
-    fn_used_[2] = true;
+  keys_down_ = (uint16_t)(keys_down_ | (1u << k));
+  key_at_ = now_;
+  // Um botão segurado vira combinação: o toque dele não dispara ao soltar. Se ele veio primeiro (sem
+  // tecla nenhuma) há mais de 30 ms, a tecla é uma escolha numerada e não toca. Mais perto que
+  // isso, vale tocar: a tecla soa na hora e o atalho não vale.
+  int pick = -1;
+  for (int f = 0; f < kNumFn; f++) {
+    if (!fn_down_[f]) continue;
+    fn_used_[f] = true;
+    if (!fn_first_[f]) continue;
+    if (now_ - fn_at_[f] <= kCoincideMs) fn_first_[f] = false;  // juntos: o gesto todo é tocar
+    else if (pick < 0) pick = f;
+  }
+  if (pick >= 0) {
     key_shift_[k] = true;
-    set_mode(cfg_->keys[k].degree);
+    shortcut(pick, cfg_->keys[k].degree);
     return;
   }
   key_mode_[k] = s_.mode;
@@ -212,6 +277,7 @@ void Engine::key_down(int k) {
 
 void Engine::key_up(int k) {
   if (k < 0 || k >= cfg_->num_keys) return;
+  keys_down_ = (uint16_t)(keys_down_ & ~(1u << k));
   if (key_shift_[k]) {
     key_shift_[k] = false;
     return;
@@ -574,6 +640,10 @@ void Engine::tap() {
 
 void Engine::set_mode(int m) {
   if (m < 0 || m >= kNumModes) return;
+  if (!mode_ready(m)) {
+    soon(kSoonMode, m);
+    return;
+  }
   s_.mode = (Mode)m;
   if (s_.mode != kModeNote) {
     s_.bend = 0;
@@ -641,6 +711,10 @@ void Engine::mode_param(int d) {
       set_repeat(s_.rep_div + d, s_.rep_gate);
       show(kOvModeParam);
       break;
+    case kModeSeq:   // passo
+    case kModeLoop:  // trilha
+      soon(kSoonMode, s_.mode);
+      break;
     default:
       s_.chord_octave = (int8_t)clampi(s_.chord_octave + d, -2, 2);
       revoice();
@@ -680,59 +754,182 @@ void Engine::stop_all() {
   send(kCmdAllOff, kLayerNote, 0, 0);
 }
 
+// Botão apertado: o gesto depende do que já estava apertado.
+//   tecla apertada há menos de 30 ms: tocar; o botão não faz atalho nem ajuste (só + girar);
+//   tecla de acorde segurada antes: o toque ajusta aquela tecla (com duas, a de cima);
+//   nenhuma tecla: a próxima tecla é uma escolha numerada.
+void Engine::fn_down(int f) {
+  fn_down_[f] = true;
+  fn_used_[f] = false;
+  fn_first_[f] = false;
+  fn_key_[f] = -1;
+  fn_at_[f] = now_;
+  if (!keys_down_) fn_first_[f] = true;
+  else if (now_ - key_at_ <= kCoincideMs) fn_used_[f] = true;
+  else if (s_.mode != kModeNote && s_.chord_key >= 0) fn_key_[f] = s_.chord_key;
+}
+
+// Botão solto: o toque dispara aqui, se nada o consumiu e se não foi uma pressão longa.
+void Engine::fn_up(int f) {
+  fn_down_[f] = false;
+  if (fn_used_[f] || now_ - fn_at_[f] >= kFnLongMs) return;
+  if (fn_key_[f] >= 0) key_edit(f, fn_key_[f]);
+  else fn_tap(f);
+}
+
+// Pressão longa do cinza com uma tecla de acorde segurada: o progresso aparece na tela e, em 0,5 s,
+// o HOLD liga ou desliga (sem mexer na oitava). Os outros botões só perdem o toque.
+void Engine::fn_long(uint32_t now_ms) {
+  if (!fn_down_[0] || fn_used_[0] || fn_key_[0] < 0) {
+    if (s_.overlay == kOvHoldPress) s_.overlay = kOvNone;  // soltou, girou ou virou combinação
+    return;
+  }
+  uint32_t t = now_ms - fn_at_[0];
+  if (t >= kFnLongMs) {
+    fn_used_[0] = true;
+    set_hold(!s_.hold);
+  } else if (t >= kHoldShowMs) {
+    s_.hold_press = (uint8_t)(t * 100 / kFnLongMs);
+    show(kOvHoldPress);
+  }
+}
+
+// Tecla primeiro, botão depois: cinza e vermelho mudam a oitava da tecla, amarelo a inversão.
+void Engine::key_edit(int f, int k) {
+  if (f == 1) key_inversion(k, 1);
+  else key_octave(k, f == 0 ? -1 : 1);
+}
+
+// Botão primeiro, tecla depois: a tecla (grau 0..6) escolhe uma opção numerada.
+void Engine::shortcut(int f, int degree) {
+  switch (f) {
+    case 0:  // cinza + 1–4: preset
+      if (degree < 4) load_preset(degree);
+      break;
+    case 1:  // amarelo + 1–7: favorito na camada do modo
+      if (degree < kNumFavs) {
+        set_sound(active_layer(), s_.fav[degree]);
+        s_.ov_arg = (int8_t)degree;
+        show(kOvFav);
+      }
+      break;
+    default:  // vermelho + 1–7: modo
+      set_mode(degree);
+      break;
+  }
+}
+
+void Engine::key_octave(int k, int d) {
+  s_.key_oct[k] = (int8_t)clampi(s_.key_oct[k] + d, -2, 2);
+  s_.edit_key = (int8_t)k;
+  revoice_key(k);
+  show(kOvKeyOctave);
+}
+
+// Próxima inversão, em ciclo, contando a fundamental (0). O número de posições vem do acorde da
+// tecla: o que soa, ou o que ela tocaria agora (com a trava dela).
+void Engine::key_inversion(int k, int d) {
+  int n = key_chord_n(k);
+  s_.key_inv[k] = (int8_t)(((s_.key_inv[k] + d) % n + n) % n);
+  s_.edit_key = (int8_t)k;
+  revoice_key(k);
+  show(kOvInversion);
+}
+
+int Engine::key_chord_n(int k) const {
+  if (s_.chord_on && s_.chord_src == k) return s_.chord.n;
+  return build_chord(s_.key, s_.scale, cfg_->keys[k].degree, s_.key_lock[k]).n;
+}
+
+void Engine::set_key_lock(int k, JoyDir dir) {
+  s_.key_lock[k] = dir;
+  s_.edit_key = (int8_t)k;
+  // O acorde dessa tecla soando com o joystick no centro segue a trava nova.
+  if (s_.chord_on && s_.chord_src == k && s_.joy == kDirCenter) {
+    s_.chord_dir = dir;
+    s_.chord_locked = dir != kDirCenter;
+    s_.chord_pos = (int8_t)choose_pos(k);
+    voice_current(false);
+  }
+}
+
+// O acorde que soa vem da tecla k: refaz com a oitava e a inversão novas, sem redisparar.
+void Engine::revoice_key(int k) {
+  if (!s_.chord_on || s_.chord_src != k) return;
+  s_.chord_pos = (int8_t)choose_pos(k);
+  voice_current(false);
+}
+
+void Engine::set_hold(bool on) {
+  s_.hold = on;
+  if (!on && s_.chord_latched) release_chord();
+  show(kOvHold);
+}
+
+void Engine::set_volume(int v) {
+  s_.volume = (uint8_t)clampi(v, 0, 100);
+  send(kCmdVolume, 0, 0, s_.volume);
+}
+
+void Engine::set_sound(int layer, int sound) {
+  s_.sound[layer] = (uint8_t)(((sound % kNumPresets) + kNumPresets) % kNumPresets);
+  send(kCmdPreset, (uint8_t)layer, 0, s_.sound[layer]);
+}
+
+void Engine::set_bright(int layer, int v) {
+  s_.bright[layer] = (uint8_t)clampi(v, 0, 100);
+  send(kCmdBright, (uint8_t)layer, 0, s_.bright[layer]);
+}
+
+// Próximo modo pronto na direção d (SEQ e LOOP ficam de fora até existirem). O acorde em hold
+// continua.
+void Engine::step_mode(int d) {
+  int m = s_.mode;
+  do m = ((m + d) % kNumModes + kNumModes) % kNumModes;
+  while (!mode_ready(m));
+  set_mode(m);
+}
+
+// Presets P1–P4 (cinza + 1–4): entram com o PR de som e efeitos.
+void Engine::load_preset(int p) { soon(kSoonPreset, p); }
+
+// Transporte do SEQ e do LOOP (clique do joystick): entra com o looper.
+void Engine::transport() { soon(kSoonTransport, s_.mode); }
+
+void Engine::soon(Soon what, int arg) {
+  s_.soon = what;
+  s_.ov_arg = (int8_t)arg;
+  show(kOvSoon);
+}
+
+// Toque sozinho (sem tecla segurada antes).
 void Engine::fn_tap(int f) {
   switch (f) {
-    case 0:  // cinza: HOLD
-      s_.hold = !s_.hold;
-      if (!s_.hold && s_.chord_latched) release_chord();
-      show(kOvHold);
-      break;
-    case 1: {  // amarelo: próximo som da camada do modo
-      int l = active_layer();
-      s_.sound[l] = (uint8_t)((s_.sound[l] + 1) % kNumPresets);
-      send(kCmdPreset, (uint8_t)l, 0, s_.sound[l]);
+    case 0: set_hold(!s_.hold); break;  // cinza: HOLD
+    case 1:                             // amarelo: próximo som da camada do modo
+      set_sound(active_layer(), s_.sound[active_layer()] + 1);
       show(kOvSound);
       break;
-    }
-    case 2:  // vermelho: próximo modo. O acorde em hold continua.
-      set_mode((s_.mode + 1) % kNumModes);
-      break;
+    case 2: step_mode(1); break;  // vermelho: próximo modo
     default: break;
   }
 }
 
+// Botão + girar vale primeiro; depois o menu aberto; depois o encoder sozinho, que é sempre tom
+// (girar) e escala (apertado), com ou sem tecla e em qualquer modo.
 void Engine::enc_turn(int d) {
   for (int f = 0; f < kNumFn; f++) {
     if (!fn_down_[f]) continue;
     fn_used_[f] = true;
     if (f == 0) {
-      s_.volume = (uint8_t)clampi(s_.volume + 5 * d, 0, 100);
-      send(kCmdVolume, 0, 0, s_.volume);
+      set_volume(s_.volume + 5 * d);
       show(kOvVolume);
     } else if (f == 1) {
-      int l = active_layer();
-      s_.bright[l] = (uint8_t)clampi(s_.bright[l] + 5 * d, 0, 100);
-      send(kCmdBright, (uint8_t)l, 0, s_.bright[l]);
+      set_bright(active_layer(), s_.bright[active_layer()] + 5 * d);
       show(kOvBright);
     } else {
       mode_param(d);
     }
-    return;
-  }
-  if (s_.mode != kModeNote && s_.chord_key >= 0) {
-    // Tecla de acorde apertada: o encoder ajusta só ela (mesmo com o menu aberto).
-    int k = s_.chord_key;
-    s_.edit_key = (int8_t)k;
-    if (enc_down_) {
-      enc_used_ = true;
-      s_.key_oct[k] = (int8_t)clampi(s_.key_oct[k] + d, -2, 2);
-      show(kOvKeyOctave);
-    } else {
-      s_.key_inv[k] = (int8_t)clampi(s_.key_inv[k] + d, 0, s_.chord.n - 1);
-      s_.chord_pos = (int8_t)choose_pos(k);
-      show(kOvInversion);
-    }
-    voice_current(false);
     return;
   }
   if (s_.menu_level) {
@@ -747,14 +944,9 @@ void Engine::enc_turn(int d) {
     show(kOvScale);
     return;
   }
-  if (s_.mode != kModeNote) {
-    s_.key = (int8_t)wrap12(s_.key + d);
-    revoice();
-    show(kOvKey);
-  } else {
-    s_.note_octave = (int8_t)clampi(s_.note_octave + d, -2, 2);
-    show(kOvOctave);
-  }
+  s_.key = (int8_t)wrap12(s_.key + d);
+  revoice();
+  show(kOvKey);
 }
 
 // Clique curto do encoder: abre o menu, entra na página, entra no item ou confirma o valor.
@@ -786,10 +978,37 @@ void Engine::menu_turn(int d) {
   } else if (s_.menu_level == 2) {
     s_.menu_item = (uint8_t)(((s_.menu_item + d) % p.n + p.n) % p.n);
   } else {
-    switch (p.items[s_.menu_item]) {
+    int id = p.items[s_.menu_item];
+    int k = clampi(s_.edit_key, 0, cfg_->num_keys - 1);
+    if (id >= kMiFav1 && id <= kMiFavLast) {
+      uint8_t& fav = s_.fav[id - kMiFav1];
+      fav = (uint8_t)(((fav + d) % kNumPresets + kNumPresets) % kNumPresets);
+    }
+    switch (id) {
+      case kMiKey: s_.key = (int8_t)wrap12(s_.key + d); revoice(); break;
+      case kMiScale:
+        s_.scale = (int8_t)(((s_.scale + d) % kNumScales + kNumScales) % kNumScales);
+        revoice();
+        break;
+      case kMiMode: step_mode(d); break;
+      case kMiHold: set_hold(!s_.hold); break;
+      case kMiVolume: set_volume(s_.volume + 5 * d); break;
+      case kMiChordOct:
+        s_.chord_octave = (int8_t)clampi(s_.chord_octave + d, -2, 2);
+        revoice();
+        break;
+      case kMiNoteOct: s_.note_octave = (int8_t)clampi(s_.note_octave + d, -2, 2); break;
       case kMiLead: s_.lead = !s_.lead; break;
       case kMiBass: set_bass(((s_.bass + d) % kBassCount + kBassCount) % kBassCount); break;
       case kMiTwoKeys: s_.two_key_slash = !s_.two_key_slash; break;
+      case kMiEditKey: s_.edit_key = (int8_t)clampi(k + d, 0, cfg_->num_keys - 1); break;
+      case kMiKeyOct: key_octave(k, d); break;
+      case kMiKeyInv: key_inversion(k, d); break;
+      case kMiKeyLock: set_key_lock(k, (JoyDir)(((s_.key_lock[k] + d) % kDirCount + kDirCount) % kDirCount)); break;
+      case kMiSoundChord: set_sound(kLayerChord, s_.sound[kLayerChord] + d); break;
+      case kMiSoundNote: set_sound(kLayerNote, s_.sound[kLayerNote] + d); break;
+      case kMiBrightChord: set_bright(kLayerChord, s_.bright[kLayerChord] + 5 * d); break;
+      case kMiBrightNote: set_bright(kLayerNote, s_.bright[kLayerNote] + 5 * d); break;
       case kMiBpm: set_bpm(s_.bpm + d); break;
       case kMiClockOut: set_clock_out(!s_.clock_out); break;
       case kMiStrumMs: set_strum(s_.strum_ms + 5 * d, s_.strum_down); break;
@@ -802,6 +1021,9 @@ void Engine::menu_turn(int d) {
       case kMiRepGate: set_repeat(s_.rep_div, s_.rep_gate + 10 * d); break;
       default: break;
     }
+    // O valor novo já aparece na linha do item; o aviso das funções usadas acima (modo, HOLD,
+    // oitava da tecla) cobriria o menu. "Em breve" não acontece aqui: o item modo pula SEQ e LOOP.
+    s_.overlay = kOvNone;
   }
 }
 
@@ -817,6 +1039,8 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
     now_ = now_ms;
     menu_back();
   }
+  now_ = now_ms;
+  fn_long(now_ms);
   if (s_.menu_level && (int32_t)(now_ms - s_.menu_until) >= 0) s_.menu_level = 0;
   if (pending_ != kPendNone && (int32_t)(now_ms - pending_at_) >= 0) {
     Pending p = pending_;

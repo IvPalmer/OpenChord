@@ -16,7 +16,7 @@
     speaker: 59, ms: 60, midiSent: 61, keys: 62, brightChord: 63, brightNote: 64, flats: 65,
     chordDir: 66, bpm: 67, clockOut: 68, style: 69,
   };
-  const MODES = ['ACORDE', 'NOTA', 'STRUM', 'ARP', 'REPEAT'];
+  const MODES = ['ACORDE', 'NOTA', 'STRUM', 'ARP', 'REPEAT', 'SEQ', 'LOOP'];  // engine.h, Mode
   const PIN = { SIG: 0, S0: 1, S1: 2, S2: 3, S3: 4, JOY_X: 5, JOY_Y: 6, ENC_A: 7, ENC_B: 8, ENC_SW: 9,
     FN_GRAY: 10, FN_YELLOW: 11, FN_RED: 12, JACK: 13, PCM_BCK: 14, PCM_WS: 15, PCM_DOUT: 16,
     MIDI_TX: 17, SDA: 18, SCL: 19, PA: 20, USB_DM: 21, USB_DP: 22 };

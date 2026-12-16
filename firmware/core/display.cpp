@@ -131,6 +131,21 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
       break;
     }
     case kOvLocksCleared: t.add("TRAVAS"); v.add("limpas"); break;
+    case kOvSoon:
+      if (e.soon == kSoonPreset) t.add("PRESET P").add_int(e.ov_arg + 1);
+      else if (e.soon == kSoonTransport) t.add("TRANSPORTE DO ").add(mode_name(e.ov_arg));
+      else t.add("MODO ").add(mode_name(e.ov_arg));
+      v.add("em breve");
+      break;
+    case kOvFav:
+      t.add("FAV ").add_int(e.ov_arg + 1).add(layer == kLayerChord ? " NO ACORDE" : " NAS NOTAS");
+      v.add(kPresets[e.sound[layer]].name);
+      break;
+    case kOvHoldPress:  // cinza segurado com uma tecla: soltar antes do fim é oitava -1
+      t.add("SEGURE: HOLD");
+      v.add(e.hold ? "DESLIGA" : "LIGA");
+      pct = e.hold_press;
+      break;
     default: return;
   }
   d.fill(6, 12, 116, 42, false);
