@@ -72,6 +72,7 @@ int sim_pin(int which) {
       PIN_MUX_SIG, PIN_MUX_S0, PIN_MUX_S1, PIN_MUX_S2, PIN_MUX_S3, PIN_JOY_X, PIN_JOY_Y,
       PIN_ENC_A, PIN_ENC_B, PIN_ENC_SW, PIN_FN_GRAY, PIN_FN_YELLOW, PIN_FN_RED, PIN_JACK_DET,
       PIN_PCM_BCK, PIN_PCM_WS, PIN_PCM_DOUT, PIN_MIDI_TX, PIN_I2C_SDA, PIN_I2C_SCL, PIN_PA_CTRL,
+      PIN_USB_DM, PIN_USB_DP,
   };
   return which >= 0 && which < (int)(sizeof kPins / sizeof kPins[0]) ? kPins[which] : -1;
 }

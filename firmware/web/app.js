@@ -18,7 +18,7 @@
   };
   const PIN = { SIG: 0, S0: 1, S1: 2, S2: 3, S3: 4, JOY_X: 5, JOY_Y: 6, ENC_A: 7, ENC_B: 8, ENC_SW: 9,
     FN_GRAY: 10, FN_YELLOW: 11, FN_RED: 12, JACK: 13, PCM_BCK: 14, PCM_WS: 15, PCM_DOUT: 16,
-    MIDI_TX: 17, SDA: 18, SCL: 19, PA: 20 };
+    MIDI_TX: 17, SDA: 18, SCL: 19, PA: 20, USB_DM: 21, USB_DP: 22 };
 
   let ctx = null, node = null, starting = null;
   let info = null;           // mensagem 'ready' do worklet
@@ -451,6 +451,7 @@
       ['joyY', PIN.JOY_Y, 'joystick VRy (ADC)'], ['s', PIN.S0, 'S0–S3 do multiplexador (saída)'],
       ['pa', PIN.PA, 'liga o amplificador do alto-falante'], ['tx', PIN.MIDI_TX, 'MIDI TX (UART)'],
       ['i2s', PIN.PCM_BCK, 'I2S do PCM5102A: BCK/WS/DIN'], ['i2c', PIN.SDA, 'I2C: OLED 0x3C + ES8311 0x18'],
+      ['usb', PIN.USB_DM, 'USB-C (HW-189): D−/D+ do USB OTG'],
     ];
     const g = $('#gpio');
     g.innerHTML = '<tr><th>GPIO</th><th>sinal</th><th>nível</th><th>leitura</th></tr>';
@@ -461,10 +462,13 @@
       if (id === 's') gp = [PIN.S0, PIN.S1, PIN.S2, PIN.S3].map((i) => p[i]).join('/');
       if (id === 'i2s') gp = [PIN.PCM_BCK, PIN.PCM_WS, PIN.PCM_DOUT].map((i) => p[i]).join('/');
       if (id === 'i2c') gp = [PIN.SDA, PIN.SCL].map((i) => p[i]).join('/');
+      if (id === 'usb') gp = [PIN.USB_DM, PIN.USB_DP].map((i) => p[i]).join('/');
       tr.innerHTML = `<td>${gp}</td><td>${label}</td><td class="lv"></td><td class="rd"></td>`;
       g.appendChild(tr);
       gpioCells[id] = { lv: tr.querySelector('.lv'), rd: tr.querySelector('.rd') };
     }
+    gpioCells.usb.lv.textContent = '–';
+    gpioCells.usb.rd.textContent = 'ainda sem uso (issue #7)';
   }
   const lvl = (h) => (h ? '<span class="lvl-h">H</span>' : '<span class="lvl-l">L</span>');
   const kv = (pairs) => pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');

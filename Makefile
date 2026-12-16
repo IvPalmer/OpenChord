@@ -60,13 +60,19 @@ IDF := $(TC)/esp-idf
 # sdkconfig fica no build, fora do git; o que é do projeto está em sdkconfig.defaults.
 IDFPY = cd $(FW)/esp32p4 && PATH="$(TC)/bin:$$PATH" IDF_TOOLS_PATH=$(TC)/espressif \
 	  bash -c '. $(IDF)/export.sh >/dev/null && idf.py -B $(B)/esp32p4 -D SDKCONFIG=$(B)/esp32p4/sdkconfig $(1)'
+# Um sdkconfig que já existe ignora o que mudou no sdkconfig.defaults: se o defaults for mais novo,
+# o sdkconfig do build é gerado de novo.
+FRESH_SDKCONFIG = if [ -f $(B)/esp32p4/sdkconfig ] && [ $(FW)/esp32p4/sdkconfig.defaults -nt $(B)/esp32p4/sdkconfig ]; \
+	  then echo "sdkconfig.defaults mudou: gerando o sdkconfig de novo"; rm $(B)/esp32p4/sdkconfig; fi
 esp:
 	@test -f $(IDF)/export.sh || { echo "falta o ESP-IDF: rode make toolchains"; exit 1; }
+	@$(FRESH_SDKCONFIG)
 	$(call IDFPY,build)
 
 # Grava e abre o monitor serial: make flash PORT=/dev/cu.usbmodemXXXX
 flash:
 	@test -n "$(PORT)" || { echo "informe a porta: make flash PORT=/dev/cu.usbmodemXXXX"; exit 1; }
+	@$(FRESH_SDKCONFIG)
 	$(call IDFPY,-p $(PORT) flash monitor)
 
 toolchains:

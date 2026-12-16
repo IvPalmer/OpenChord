@@ -10,6 +10,7 @@
 #include "board_pins.h"
 #include "config.h"
 #include "device.h"
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/uart.h"
 #include "esp_log.h"
@@ -47,6 +48,9 @@ static void midi_init() {
   ESP_ERROR_CHECK(uart_param_config(kMidiUart, &c));
   ESP_ERROR_CHECK(uart_set_pin(kMidiUart, PIN_MIDI_TX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE,
                                UART_PIN_NO_CHANGE));
+  // O GPIO25 é o D+ do PHY 0 da USB, que sai do reset com pull-up (1,4 a 2,4 kΩ). Para o TX do MIDI
+  // ele só carregaria a saída; gpio_pullup_dis desliga também o pull-up do USB Serial/JTAG.
+  ESP_ERROR_CHECK(gpio_pullup_dis((gpio_num_t)PIN_MIDI_TX));
 }
 
 static void control_task(void*) {
