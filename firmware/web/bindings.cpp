@@ -88,12 +88,12 @@ int sim_store_len(int area) { return g_hal.store_len(area); }
 void sim_store_load(int area, int len) { g_hal.set_store_len(len, area); }
 uint32_t sim_store_writes(int area) { return g_hal.store_writes(area); }
 
-// Rótulo da direção dir (1–8, sentido horário a partir de cima) no mapa do joystick map. Hoje só
-// existe o mapa padrão (0), o de kDirLabels; os modos do joystick entram como mapas 1, 2...
-// Mapa ou direção que não existem devolvem "".
+// Rótulo da direção dir (1–8, sentido horário a partir de cima) no modo do joystick map (JoyMap:
+// 0 padrão, 1 empréstimo, 2 tensões, 3 expressão), das tabelas de theory.cpp. Mapa ou direção que
+// não existem devolvem "".
 const char* sim_dir_label(int map, int dir) {
-  if (map != 0 || dir <= kDirCenter || dir >= kDirCount) return "";
-  return dir_label((JoyDir)dir);
+  if (dir <= kDirCenter || dir >= kDirCount) return "";
+  return joy_label(map, (JoyDir)dir);
 }
 
 // GPIOs da placa, na ordem que o painel usa.
@@ -181,6 +181,9 @@ int32_t* sim_debug() {
   d[i++] = in.usb_host;
   d[i++] = (int32_t)(pw.idle_ms(g_dev.now_ms()) / 1000);
   d[i++] = (int32_t)(pw.quiet_ms(g_dev.now_ms()) / 1000);
+  // Modos do joystick (80–81): o ativo e o do acorde que soa (uma trava leva o modo dela).
+  d[i++] = e.joy_map;
+  d[i++] = e.chord_map;
   return d;
 }
 

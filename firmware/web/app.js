@@ -6,12 +6,12 @@
   const NOTE_B = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   const noteName = (n, flats) => (flats ? NOTE_B : NOTE)[n % 12] + (Math.floor(n / 12) - 1);
   // Direções do joystick 1–8 (JoyDir, theory.h), no sentido horário a partir de cima. O que cada uma
-  // faz vem do firmware (info.joymaps, da mensagem 'ready'), do mapa ativo: hoje só existe o padrão
-  // (0); quando houver os modos do joystick, mapaJoy passa a vir do núcleo.
+  // faz vem do firmware (info.joymaps, da mensagem 'ready'), no modo do joystick ativo (mapaJoy, que
+  // vem do núcleo pelo vetor de depuração).
   const SETAS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
   let mapaJoy = 0;
-  const rotulosJoy = () => (info && info.joymaps && info.joymaps[mapaJoy]) || [];
-  const dirNome = (d) => (d ? `${SETAS[d - 1]} ${rotulosJoy()[d - 1] || ''}` : 'centro');
+  const rotulosJoy = (m = mapaJoy) => (info && info.joymaps && info.joymaps[m]) || [];
+  const dirNome = (d, m) => (d ? `${SETAS[d - 1]} ${rotulosJoy(m)[d - 1] || ''}` : 'centro');
   // Índices do vetor de depuração (bindings.cpp, sim_debug).
   const DBG = {
     sel: 0, pressed: 1, scanned: 2, raw: 3, gpio: 19, fn: 20, encSw: 21, joySw: 22, jack: 23,
@@ -21,7 +21,7 @@
     chordOn: 47, latched: 48, chordN: 49, chordNotes: 50, lastNote: 56, bend: 57, vib: 58,
     speaker: 59, ms: 60, midiSent: 61, keys: 62, brightChord: 63, brightNote: 64, flats: 65,
     chordDir: 66, bpm: 67, clockOut: 68, style: 69, fxOn: 70, dlyDiv: 71, dlyMs: 72, dlyPeak: 73,
-    power: 74, batLevel: 75, blocks: 76, usb: 77, idleS: 78, quietS: 79,
+    power: 74, batLevel: 75, blocks: 76, usb: 77, idleS: 78, quietS: 79, joyMap: 80, chordMap: 81,
   };
   const DELAY_DIVS = ['1/4', '1/8.', '1/4t', '1/8', '1/8t', '1/16', '1/16t'];  // fx.h, kDelayDivs
   const POWER = ['acordado', 'escurecido', 'repouso', 'desligando', 'desligado'];  // power.h, PowerState
@@ -359,6 +359,7 @@
   function legendasJoy() {
     joy.querySelectorAll('.dir').forEach((e) => e.remove());
     rotulosJoy().forEach((txt, i) => {
+      if (!txt) return;  // direção sem função no modo (as diagonais do EXPRESSAO)
       const a = (i * Math.PI) / 4, r = 53;  // % da largura do joystick, a partir do centro
       const el = document.createElement('span');
       el.className = 'dica placa dir';
@@ -531,6 +532,7 @@
   let lastMidiSent = 0;
   function updateDebug(d, chord, sounds) {
     if (!info) return;
+    if (d[DBG.joyMap] !== mapaJoy) { mapaJoy = d[DBG.joyMap]; legendasJoy(); }  // JOYSTICK > modo
     const flats = d[DBG.flats];
     // Multiplexador.
     for (let ch = 0; ch < 16; ch++) {
@@ -583,8 +585,9 @@
       ['hold', d[DBG.hold] ? '<span class="on">ligado</span>' : 'desligado'],
       ['tom', `${(flats ? NOTE_B : NOTE)[d[DBG.key]]} ${scale}`],
       ['acorde', d[DBG.chordOn] ? `${chord} <span class="off">(${notes.join(' ')})${d[DBG.latched] ? ' em hold' : ''}</span>` : '–'],
-      ['joystick', d[DBG.mode] === 1 ? `${dirNome(d[DBG.joyDir])} · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%`
-        : `${dirNome(d[DBG.joyDir])} <span class="off">(tipo do acorde: ${dirNome(d[DBG.chordDir])})</span>`],
+      ['joystick', d[DBG.mode] === 1 || d[DBG.joyMap] === 3
+        ? `${dirNome(d[DBG.joyDir])} · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%`
+        : `${dirNome(d[DBG.joyDir])} <span class="off">(tipo do acorde: ${dirNome(d[DBG.chordDir], d[DBG.chordMap])})</span>`],
       ['última nota', d[DBG.lastNote] >= 0 ? noteName(d[DBG.lastNote], flats) : '–'],
       ['sons', `acorde ${sounds[0]} · notas ${sounds[1]}`],
       ['oitavas', `acorde ${d[DBG.chordOct]} · notas ${d[DBG.noteOct]}`],

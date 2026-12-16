@@ -7,7 +7,8 @@ acompanharem:
 - a ordem dos pinos do simulador (`bindings.cpp` e o `PIN` do `app.js`) e o tooltip da USB-C;
 - a tabela `TAMPA[7]` do `app.js` contra "Peças" e "Furos dos controles na tampa" de
   `hardware/cad/exports/base/relatorio.md`;
-- as legendas do joystick no simulador: vêm do mapa do firmware (`kDirLabels`), não de texto fixo.
+- as legendas do joystick no simulador: vêm das tabelas de cada modo do firmware (`kJoyMaps`), não de
+  texto fixo.
   A tampa impressa não tem texto, então não há legenda para comparar com o 3D.
 
 Uso: python3 alinhamento.py <binário test_core>
@@ -172,24 +173,40 @@ for nome, peca in (("falante", "alto_falante"), ("encoder", "ky040"), ("joystick
     check(fx is not None and perto(x, fx) and perto(y, fy), f"{nome} ({x}, {y}), furo na tampa ({fx}, {fy})")
 
 # --- legendas do joystick: do firmware ---------------------------------------------------------
-# O simulador mostra as 8 direções ao passar o mouse no joystick. Elas saem de kDirLabels pela
-# ligação sim_dir_label e pela mensagem 'ready' do worklet (joymaps), e não podem estar escritas na
-# página.
+# O simulador mostra as 8 direções do modo do joystick ativo ao passar o mouse no joystick. Elas saem
+# das tabelas de cada modo (kJoyMaps em theory.cpp) pela ligação sim_dir_label e pela mensagem 'ready'
+# do worklet (joymaps), e não podem estar escritas na página.
 
-bloco_dir = re.search(r"kDirLabels\[kDirCount\] = \{(.*?)\};", ler("firmware/core/theory.cpp"), re.S)
-rotulos = re.findall(r'"([^"]*)"', bloco_dir[1]) if bloco_dir else []
-check(len(rotulos) == 9 and rotulos[0] == "", f"theory.cpp: kDirLabels com {len(rotulos)} rótulos, esperava o centro vazio e 8")
-check(re.search(r"const char\* sim_dir_label\(int map, int dir\) \{[^}]*return dir_label\(\(JoyDir\)dir\);",
-                ler("firmware/web/bindings.cpp")) is not None, "bindings.cpp: sim_dir_label não devolve dir_label do núcleo")
+theory = ler("firmware/core/theory.cpp")
+mapas = re.search(r"kJoyMaps\[kNumJoyMaps\] = \{(.*?)\n\};", theory, re.S)
+tabelas = re.findall(r'\{"([^"]*)", "[^"]*", (k\w+)\}', mapas[1]) if mapas else []
+check(len(tabelas) >= 2 and tabelas[0] == ("padrao", "kDirLabels"),
+      f"theory.cpp: kJoyMaps com {len(tabelas)} modos, esperava o padrão (kDirLabels) primeiro e os outros")
+rotulos_por_mapa = {}
+for nome, tabela in tabelas:
+    bloco = re.search(tabela + r"\[kDirCount\] = \{(.*?)\};", theory, re.S)
+    rot = re.findall(r'"([^"]*)"', bloco[1]) if bloco else []
+    # O worklet lista os modos até um ↑ vazio: todo modo tem o ↑.
+    check(len(rot) == 9 and rot[0] == "" and rot[1] != "",
+          f"theory.cpp: {tabela} ({nome}) com {len(rot)} rótulos, esperava o centro vazio, o ↑ e mais 7")
+    rotulos_por_mapa[nome] = rot
+check(re.search(r"const char\* sim_dir_label\(int map, int dir\) \{[^}]*return joy_label\(map, \(JoyDir\)dir\);",
+                ler("firmware/web/bindings.cpp")) is not None, "bindings.cpp: sim_dir_label não devolve joy_label do núcleo")
 check(re.search(r"^EXPORTS :=(?:.*\\\n)*.*\bsim_dir_label\b", ler("Makefile"), re.M) is not None,
       "Makefile: sim_dir_label fora dos EXPORTS do WASM")
 check(re.search(r"postMessage\(\{ t: 'ready',[^}]*\bjoymaps\b", ler("firmware/web/worklet.js")) is not None,
       "worklet.js: a mensagem 'ready' não leva joymaps")
-check(re.search(r"info\.joymaps\[mapaJoy\]", app) is not None, "app.js: as legendas não vêm de info.joymaps")
+check(re.search(r"info\.joymaps\[m\]", app) is not None and re.search(r"mapaJoy = d\[DBG\.joyMap\]", app) is not None,
+      "app.js: as legendas não vêm de info.joymaps no modo ativo (DBG.joyMap)")
 pagina = app + ler("firmware/web/index.html")
-for r in rotulos[1:]:
-    if re.search(r"[A-Za-z]", r):  # 7, 9 e 6 sozinhos aparecem em outros contextos
-        check(r not in pagina, f"app.js ou index.html escreve a legenda {r!r} do joystick: ela deve vir de kDirLabels")
+for nome, rot in rotulos_por_mapa.items():
+    for r in rot[1:]:
+        if not re.search(r"[A-Za-z]", r):  # 7, 9 e 6 sozinhos aparecem em outros contextos
+            continue
+        # Do padrão, nem no meio de outro texto; dos outros ("vibrato", "lidio" também aparecem nas
+        # explicações da página), não como texto entre aspas.
+        escrito = r in pagina if nome == "padrao" else re.search(r"""['"`]""" + re.escape(r) + r"""['"`]""", pagina)
+        check(not escrito, f"app.js ou index.html escreve a legenda {r!r} do joystick ({nome}): ela deve vir de theory.cpp")
 
 print(f"alinhamento simulador × circuito: {verificacoes} verificações, {len(falhas)} falhas")
 sys.exit(1 if falhas else 0)
