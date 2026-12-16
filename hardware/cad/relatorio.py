@@ -10,6 +10,7 @@ import gabinete as gb
 import montagem as mt
 import pinagem
 import verificar
+from parts import knob_encoder as kn_
 from parts import m2
 from parts import teclas as tc
 from parts import waveshare_p4_devkit as dk
@@ -376,11 +377,14 @@ def _montagem(cfg):
     n8 = sum(1 for fx in cfg.fixacoes if fx.nome.startswith("canto") and fx.L == 8)
     sus = [fx for fx in cfg.fixacoes if fx.onde.startswith("torre suspensa")]
     g = tc.geo(cfg.bloco_zt)
+    kn = mt.knob_medidas(cfg.bloco_zt)
     return [
         "## Ordem de montagem", "",
         "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto), as 7 capas e 4 "
         f"espaçadores (`espacador.stl`: Ø{f(tc.ESP_D)} × {f(g.P - tc.MX_PLACA_T - g.zp)}, furo {f(tc.ESP_FURO)}, entre a "
-        "placa perfurada e a placa das chaves); antes, uma capa da frente e uma de trás larga para o teste do canto.",
+        "placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø"
+        f"{f(kn_.D)} × {f(kn['altura'])}, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás "
+        "larga para o teste do canto, e o knob para testar o encaixe no eixo.",
         "2. Porcas M2 nos sextavados, de lado, com pinça: 4 nas torres da caixa (a da torre suspensa entra pela esquerda, "
         "por dentro), 4 nos pilares da DEV-KIT, 4 nas torres da tampa.",
         "3. Placa perfurada: 9 × 10 kΩ, os 4 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "
@@ -391,11 +395,15 @@ def _montagem(cfg):
         f"5. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os {int(mt.FIOS_MUX)} fios "
         "do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED, multiplexador e placa perfurada no "
         "3V3 (pino 1 ou 17), nunca no 5 V.",
-        "6. Tampa de cabeça para baixo: encoder, alto-falante, funções e OLED; o bloco nas torres, 4 × M2 × 10 pela placa perfurada.",
+        f"6. Cortar {f(kn['corte'])} da ponta do eixo do encoder (fica {f(kn['ponta_acima_tampa'])} acima da tampa; "
+        "conferir antes a altura real do eixo, `docs/medicoes.md`). Tampa de cabeça para baixo: encoder (com a porca da "
+        "bucha por cima da tampa), alto-falante, "
+        "funções e OLED; o bloco nas torres, 4 × M2 × 10 pela placa perfurada.",
         "7. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás da placa até o "
         "multiplexador; LiPo no MH-CD42.",
         f"8. Fechar a tampa: {n8} × M2 × 8 nos cantos" + "".join(f" e 1 × M2 × {fx.L} no {fx.nome.replace('_', ' ')} (torre suspensa)"
-                                                              for fx in sus) + "; encaixar as capas.", "",
+                                                              for fx in sus) + f"; encaixar as capas e o knob, com a saia a {f(kn_.FOLGA_PORCA)} da porca do encoder "
+        f"(o clique desce até {f(kn_.CURSO)}).", "",
     ]
 
 

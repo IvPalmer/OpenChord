@@ -3,7 +3,7 @@
 Externo: 143.78 × 116.91 × 32.40 mm (sem capas/joystick acima da tampa)
 Cavidade: 139.78 × 112.91 × 28.40 mm; fiação: solda
 
-Ponto mais alto (controle acima da tampa): 48.4 mm do fundo externo
+Ponto mais alto (controle acima da tampa): 46.4 mm do fundo externo
 
 ## Checagem de folgas
 Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabinete; folga mínima entre corpos 1,5 (alvo 2,0), salvo as exceções da tabela de folgas; pinagem da proposta do firmware contra a imagem "Pin Definitions".
@@ -175,14 +175,14 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 
 ## Ordem de montagem
 
-1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto), as 7 capas e 4 espaçadores (`espacador.stl`: Ø4,6 × 3,5, furo 2,2, entre a placa perfurada e a placa das chaves); antes, uma capa da frente e uma de trás larga para o teste do canto.
+1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto), as 7 capas e 4 espaçadores (`espacador.stl`: Ø4,6 × 3,5, furo 2,2, entre a placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø13 × 10,5, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás larga para o teste do canto, e o knob para testar o encaixe no eixo.
 2. Porcas M2 nos sextavados, de lado, com pinça: 4 nas torres da caixa (a da torre suspensa entra pela esquerda, por dentro), 4 nos pilares da DEV-KIT, 4 nas torres da tampa.
 3. Placa perfurada: 9 × 10 kΩ, os 4 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a perfurada, virar e soldar; soldar os 12 fios que descem (compridos, até o multiplexador) e os 5 do joystick.
 4. Fundo: HW-189 no berço, MH-CD42, TDA1308, PCM5102, LiPo (sem ligar), multiplexador com fita; gangorra e jacks com as porcas.
 5. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os 9 fios do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED, multiplexador e placa perfurada no 3V3 (pino 1 ou 17), nunca no 5 V.
-6. Tampa de cabeça para baixo: encoder, alto-falante, funções e OLED; o bloco nas torres, 4 × M2 × 10 pela placa perfurada.
+6. Cortar 3,5 da ponta do eixo do encoder (fica 12,5 acima da tampa; conferir antes a altura real do eixo, `docs/medicoes.md`). Tampa de cabeça para baixo: encoder (com a porca da bucha por cima da tampa), alto-falante, funções e OLED; o bloco nas torres, 4 × M2 × 10 pela placa perfurada.
 7. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás da placa até o multiplexador; LiPo no MH-CD42.
-8. Fechar a tampa: 3 × M2 × 8 nos cantos e 1 × M2 × 6 no canto 4 (torre suspensa); encaixar as capas.
+8. Fechar a tampa: 3 × M2 × 8 nos cantos e 1 × M2 × 6 no canto 4 (torre suspensa); encaixar as capas e o knob, com a saia a 1,5 da porca do encoder (o clique desce até 0,8).
 
 ## Não verificado
 
@@ -220,7 +220,8 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 - pcm5102: x[25.3, 56.9] y[24.0, 42.5] z[0.0, 6.6]
 - lipo: x[62.8, 129.8] y[2.5, 42.5] z[-0.0, 12.0]
 - mux: x[31.5, 49.1] y[44.5, 85.0] z[0.0, 7.6]
-- ky040: x[4.5, 30.5] y[48.5, 67.5] z[20.3, 46.4]
+- ky040: x[4.5, 30.5] y[48.5, 67.5] z[20.3, 42.9]
+- knob_encoder: x[8.5, 21.5] y[51.5, 64.6] z[30.4, 44.4]
 - alto_falante: x[5.0, 25.0] y[69.5, 107.5] z[21.3, 28.1]
 - porcas_tampa: x[50.2, 108.6] y[3.7, 79.5] z[24.4, 26.0]
 - porcas_fundo: x[2.2, 137.6] y[2.5, 110.4] z[0.2, 25.1]

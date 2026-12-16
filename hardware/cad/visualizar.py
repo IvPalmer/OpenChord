@@ -46,7 +46,8 @@ def _malha(shapes, cor):
     t = np.concatenate(ts)
     idx = t.astype(np.uint16) if off < 65536 else t.astype(np.uint32)
     c = list(COLORS[cor]) if isinstance(cor, str) else list(cor)
-    return {"cor": c[:3], "a": c[3] if len(c) > 3 else 1.0, "p": _b64(p), "i": _b64(idx), "i32": off >= 65536}
+    return {"cor": c[:3], "a": c[3] if len(c) > 3 else 1.0, "c": cor if isinstance(cor, str) else None, "p": _b64(p),
+            "i": _b64(idx), "i32": off >= 65536}
 
 
 def _objeto(nome, itens, **extra):
@@ -141,6 +142,7 @@ def dados_config(cfg, pecas, casco, tampa, probs) -> dict:
         "escala": ESCALA,
         "pinagem": _pinagem(),
         "header": [[n, pinagem.HEADER[n]] for n in sorted(pinagem.HEADER)],
+        "botoes": list(mt.CORES_FUNCOES),
         "objetos": objs,
     }
 
