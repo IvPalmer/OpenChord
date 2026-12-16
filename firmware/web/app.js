@@ -1,0 +1,420 @@
+// Página do simulador: desenha o aparelho, manda as entradas para o worklet (onde roda o núcleo)
+// e mostra a tela, o MIDI e o painel de depuração.
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const NOTE_B = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+  const noteName = (n, flats) => (flats ? NOTE_B : NOTE)[n % 12] + (Math.floor(n / 12) - 1);
+  const DIRS = ['centro', '↑ 7', '↗ 9', '→ add9', '↘ 6', '↓ sus4', '↙ dom7', '← paralelo', '↖ sus2'];
+  // Índices do vetor de depuração (bindings.cpp, sim_debug).
+  const DBG = {
+    sel: 0, pressed: 1, scanned: 2, raw: 3, gpio: 19, fn: 20, encSw: 21, joySw: 22, jack: 23,
+    joyRawX: 24, joyRawY: 25, joyX: 26, joyY: 27, joyDir: 28, batAdcMv: 29, batMv: 30, batPct: 31,
+    batSim: 32, vChord: 33, vNote: 34, peakL: 35, peakR: 36, clipped: 37, mode: 38, hold: 39,
+    key: 40, scale: 41, noteOct: 42, chordOct: 43, volume: 44, sndChord: 45, sndNote: 46,
+    chordOn: 47, latched: 48, chordN: 49, chordNotes: 50, lastNote: 56, bend: 57, vib: 58,
+    speaker: 59, ms: 60, midiSent: 61, keys: 62, brightChord: 63, brightNote: 64, flats: 65,
+    chordDir: 66,
+  };
+  const PIN = { SIG: 0, S0: 1, S1: 2, S2: 3, S3: 4, JOY_X: 5, JOY_Y: 6, ENC_A: 7, ENC_B: 8, ENC_SW: 9,
+    FN_GRAY: 10, FN_YELLOW: 11, FN_RED: 12, JACK: 13, PCM_BCK: 14, PCM_WS: 15, PCM_DOUT: 16,
+    MIDI_TX: 17, SDA: 18, SCL: 19, PA: 20 };
+
+  let ctx = null, node = null, starting = null;
+  let info = null;           // mensagem 'ready' do worklet
+  let variant = 7;
+  const outbox = [];         // mensagens antes do worklet existir
+  let midiOut = null;
+  const send = (m) => (node ? node.port.postMessage(m) : outbox.push(m));
+
+  // ------------------------------------------------------------------ áudio
+  function b64(s) {
+    const bin = atob(s);
+    const u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u.buffer;
+  }
+
+  async function powerOn() {
+    if (node) return;
+    if (starting) return starting;
+    starting = (async () => {
+      ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+      if (ctx.sampleRate !== 48000) $('#msg').textContent = `Aviso: o navegador abriu o áudio a ${ctx.sampleRate} Hz; o núcleo supõe 48 kHz.`;
+      const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+      await ctx.audioWorklet.addModule(url);
+      node = new AudioWorkletNode(ctx, 'grau', {
+        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+        processorOptions: { wasm: b64(WASM_B64), keys: variant },
+      });
+      node.port.onmessage = (e) => fromWorklet(e.data);
+      node.connect(ctx.destination);
+      for (const m of outbox.splice(0)) node.port.postMessage(m);
+      await ctx.resume();
+      $('#power').textContent = 'Som ligado';
+      $('#power').classList.add('on');
+      $('#msg').innerHTML = 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas mudam o acorde; <kbd>C</kbd> troca para o modo nota.';
+      send({ t: 'bat', mv: +$('#bat').value });
+      send({ t: 'jack', v: $('#jack').checked ? 1 : 0 });
+    })();
+    return starting;
+  }
+  $('#power').addEventListener('click', () => {
+    if (!node) powerOn();
+    else if (ctx.state === 'running') { ctx.suspend(); $('#power').textContent = 'Som pausado'; $('#power').classList.remove('on'); }
+    else { ctx.resume(); $('#power').textContent = 'Som ligado'; $('#power').classList.add('on'); }
+  });
+
+  function fromWorklet(m) {
+    if (m.t === 'ready') { info = m; buildKeys(); buildTables(); }
+    else if (m.t === 'fb') drawOled(m.fb);
+    else if (m.t === 'dbg') updateDebug(m.d, m.chord);
+    else if (m.t === 'midi') onMidi(m.bytes);
+    else if (m.t === 'error') $('#msg').textContent = 'Erro no núcleo: ' + m.msg;
+  }
+
+  // ------------------------------------------------------------------ OLED
+  const oled = $('#oled').getContext('2d');
+  const img = oled.createImageData(128, 64);
+  function drawOled(fb) {
+    const px = img.data;
+    for (let y = 0; y < 64; y++)
+      for (let x = 0; x < 128; x++) {
+        const on = (fb[(y >> 3) * 128 + x] >> (y & 7)) & 1;
+        const i = (y * 128 + x) * 4;
+        px[i] = on ? 169 : 0; px[i + 1] = on ? 236 : 0; px[i + 2] = on ? 255 : 0; px[i + 3] = 255;
+      }
+    oled.putImageData(img, 0, 0);
+  }
+  oled.fillStyle = '#000';
+  oled.fillRect(0, 0, 128, 64);
+
+  // ------------------------------------------------------------------ teclas
+  const KEYS_TOP = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
+  const KEYS_UP = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY', 'KeyU'];
+  const keyEls = [];
+  function buildKeys() {
+    const box = $('#keys');
+    box.innerHTML = '';
+    keyEls.length = 0;
+    const n = info ? info.keymap.length : variant;
+    $('#device').className = 'device keys' + n;
+    for (let k = 0; k < n; k++) {
+      const deg = info ? info.keymap[k].deg % 7 : k % 7;
+      const up = k >= 7;
+      const el = document.createElement('button');
+      el.className = 'key';
+      el.innerHTML = `<b>${deg + 1}</b><kbd>${up ? 'QWERTYU'[deg] : deg + 1}</kbd><em>${info ? 'C' + info.keymap[k].ch : ''}</em>`;
+      let x, y, w, h;
+      if (n === 7) {
+        w = 96;
+        if (deg % 2 === 0) { x = (deg / 2) * 116; y = 136; h = 118; }  // 1, 3, 5, 7 na frente, altas
+        else { x = ((deg - 1) / 2) * 116 + 58; y = 30; h = 78; }        // 2, 4, 6 atrás, baixas
+      } else {
+        w = 56; h = 100; x = deg * 64; y = up ? 20 : 140;
+      }
+      Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+      el.title = `grau ${deg + 1}${up ? ' (oitava de cima)' : ''}, canal ${info ? 'C' + info.keymap[k].ch : ''} do multiplexador`;
+      hold(el, (d) => { el.classList.toggle('down', d); send({ t: 'key', i: k, d: d ? 1 : 0 }); });
+      box.appendChild(el);
+      keyEls.push(el);
+    }
+  }
+
+  // Botão de segurar com ponteiro (mouse ou toque, vários dedos).
+  function hold(el, fn) {
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); powerOn(); fn(true); });
+    const up = () => fn(false);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+
+  document.querySelectorAll('.fn').forEach((el) => {
+    const i = +el.dataset.fn;
+    hold(el, (d) => { el.classList.toggle('down', d); send({ t: 'fn', i, d: d ? 1 : 0 }); });
+  });
+
+  // ------------------------------------------------------------------ encoder
+  const enc = $('#encoder'), knob = enc.querySelector('.enc-knob');
+  let encAngle = 0, wheelAcc = 0;
+  function turn(d) {
+    powerOn();
+    send({ t: 'enc', d });
+    encAngle += d * 18;
+    knob.style.transform = `rotate(${encAngle}deg)`;
+  }
+  enc.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    wheelAcc += e.deltaY;
+    while (Math.abs(wheelAcc) >= 40) { turn(wheelAcc < 0 ? 1 : -1); wheelAcc -= Math.sign(wheelAcc) * 40; }
+  }, { passive: false });
+  hold(enc, (d) => { knob.classList.toggle('down', d); send({ t: 'encsw', d: d ? 1 : 0 }); });
+  document.querySelectorAll('.enc-arrow').forEach((b) => b.addEventListener('click', () => turn(+b.dataset.enc)));
+
+  // ------------------------------------------------------------------ joystick
+  const joy = $('#joystick'), cap = $('#joycap');
+  let joyPtr = null;
+  function setJoy(x, y) {
+    const m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    cap.style.transform = `translate(${x * 30}px, ${-y * 30}px)`;
+    send({ t: 'joy', x, y });
+  }
+  function clickJoy() {
+    send({ t: 'joysw', d: 1 });
+    cap.classList.add('click');
+    setTimeout(() => { send({ t: 'joysw', d: 0 }); cap.classList.remove('click'); }, 80);
+  }
+  joy.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    powerOn();
+    joy.setPointerCapture(e.pointerId);
+    const r = joy.getBoundingClientRect();
+    joyPtr = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 };
+  });
+  joy.addEventListener('pointermove', (e) => {
+    if (!joyPtr) return;
+    joyPtr.moved = Math.max(joyPtr.moved, Math.hypot(e.clientX - joyPtr.x0, e.clientY - joyPtr.y0));
+    if (joyPtr.moved > 4) setJoy((e.clientX - joyPtr.cx) / 36, -(e.clientY - joyPtr.cy) / 36);
+  });
+  const joyUp = () => {
+    if (!joyPtr) return;
+    if (joyPtr.moved <= 4 && performance.now() - joyPtr.t0 < 350) clickJoy();
+    joyPtr = null;
+    setJoy(0, 0);
+  };
+  joy.addEventListener('pointerup', joyUp);
+  joy.addEventListener('pointercancel', joyUp);
+
+  // ------------------------------------------------------------------ teclado
+  const arrows = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
+  function arrowJoy() {
+    const x = (arrows.ArrowRight ? 1 : 0) - (arrows.ArrowLeft ? 1 : 0);
+    const y = (arrows.ArrowUp ? 1 : 0) - (arrows.ArrowDown ? 1 : 0);
+    setJoy(x, y);
+  }
+  function keyIndex(code) {
+    let i = KEYS_TOP.indexOf(code);
+    if (i >= 0) return i < keyEls.length ? i : -1;
+    i = KEYS_UP.indexOf(code);
+    if (i >= 0 && keyEls.length === 14) return 7 + i;
+    return -1;
+  }
+  function onKey(e, down) {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const c = e.code;
+    if (c in arrows) { e.preventDefault(); if (e.repeat) return; arrows[c] = down; arrowJoy(); if (down) powerOn(); return; }
+    if (e.repeat) { if (keyIndex(c) >= 0 || 'KeyZ KeyX KeyC KeyD Enter Space'.includes(c)) e.preventDefault(); return; }
+    const k = keyIndex(c);
+    if (k >= 0) { e.preventDefault(); powerOn(); keyEls[k].classList.toggle('down', down); send({ t: 'key', i: k, d: down ? 1 : 0 }); return; }
+    const fn = { KeyZ: 0, KeyX: 1, KeyC: 2 }[c];
+    if (fn !== undefined) {
+      e.preventDefault(); powerOn();
+      document.querySelector(`.fn[data-fn="${fn}"]`).classList.toggle('down', down);
+      send({ t: 'fn', i: fn, d: down ? 1 : 0 });
+      return;
+    }
+    if (c === 'KeyA' || c === 'KeyS') { if (down) { e.preventDefault(); turn(c === 'KeyS' ? 1 : -1); } return; }
+    if (c === 'KeyD') { e.preventDefault(); knob.classList.toggle('down', down); send({ t: 'encsw', d: down ? 1 : 0 }); return; }
+    if (c === 'Enter' || c === 'Space') {
+      e.preventDefault(); powerOn();
+      cap.classList.toggle('click', down);
+      send({ t: 'joysw', d: down ? 1 : 0 });
+    }
+  }
+  window.addEventListener('keydown', (e) => onKey(e, true));
+  window.addEventListener('keyup', (e) => onKey(e, false));
+  window.addEventListener('blur', () => {  // solta tudo se a janela perde o foco
+    for (let k = 0; k < keyEls.length; k++) { keyEls[k].classList.remove('down'); send({ t: 'key', i: k, d: 0 }); }
+    for (let f = 0; f < 3; f++) send({ t: 'fn', i: f, d: 0 });
+    for (const a in arrows) arrows[a] = false;
+    setJoy(0, 0);
+  });
+
+  // ------------------------------------------------------------------ painel
+  $('#variant').addEventListener('change', (e) => {
+    variant = +e.target.value;
+    info = null;
+    send({ t: 'init', keys: variant });
+    if (!node) buildKeys();
+  });
+  $('#bat').addEventListener('input', (e) => send({ t: 'bat', mv: +e.target.value }));
+  $('#jack').addEventListener('change', (e) => send({ t: 'jack', v: e.target.checked ? 1 : 0 }));
+
+  let muxRows = [], gpioCells = {};
+  function chFunction(ch) {
+    if (!info) return '';
+    const k = info.keymap.findIndex((m) => m.ch === ch);
+    if (k >= 0) { const d = info.keymap[k].deg; return `tecla ${k + 1}: grau ${(d % 7) + 1}${d >= 7 ? ' (+8ª)' : ''}`; }
+    if (ch === 9) return 'bateria (divisor)';
+    if (ch === 15) return 'clique do joystick';
+    return 'livre';
+  }
+  function buildTables() {
+    const p = info.pins;
+    $('#pin-sig').textContent = 'GPIO' + p[PIN.SIG];
+    $('#pin-s').textContent = [PIN.S0, PIN.S1, PIN.S2, PIN.S3].map((i) => 'GPIO' + p[i]).join(', ');
+    $('#pin-jack').textContent = 'GPIO' + p[PIN.JACK];
+    $('#pin-midi').textContent = 'GPIO' + p[PIN.MIDI_TX];
+    const mux = $('#mux');
+    mux.innerHTML = '<tr><th>canal</th><th>S3–S0</th><th>ligado a</th><th>ADC (12 bits)</th><th>contato</th></tr>';
+    muxRows = [];
+    for (let ch = 0; ch < 16; ch++) {
+      const tr = document.createElement('tr');
+      const bits = ch.toString(2).padStart(4, '0');
+      tr.innerHTML = `<td>C${ch}</td><td class="bits">${bits}</td><td>${chFunction(ch)}</td><td><span class="adcbar"><i></i></span><span class="v">–</span></td><td class="st">–</td>`;
+      mux.appendChild(tr);
+      muxRows.push({ tr, bar: tr.querySelector('i'), v: tr.querySelector('.v'), st: tr.querySelector('.st') });
+    }
+    const rows = [
+      ['fnGray', PIN.FN_GRAY, 'botão cinza (HOLD)'], ['fnYellow', PIN.FN_YELLOW, 'botão amarelo (SOM)'],
+      ['fnRed', PIN.FN_RED, 'botão vermelho (MODO)'], ['encA', PIN.ENC_A, 'encoder CLK'],
+      ['encB', PIN.ENC_B, 'encoder DT'], ['encSw', PIN.ENC_SW, 'encoder SW'],
+      ['jack', PIN.JACK, 'chave do jack de fone'], ['joyX', PIN.JOY_X, 'joystick VRx (ADC)'],
+      ['joyY', PIN.JOY_Y, 'joystick VRy (ADC)'], ['s', PIN.S0, 'S0–S3 do multiplexador (saída)'],
+      ['pa', PIN.PA, 'liga o amplificador do alto-falante'], ['tx', PIN.MIDI_TX, 'MIDI TX (UART)'],
+      ['i2s', PIN.PCM_BCK, 'I2S do PCM5102A: BCK/WS/DIN'], ['i2c', PIN.SDA, 'I2C: OLED 0x3C + ES8311 0x18'],
+    ];
+    const g = $('#gpio');
+    g.innerHTML = '<tr><th>GPIO</th><th>sinal</th><th>nível</th><th>leitura</th></tr>';
+    gpioCells = {};
+    for (const [id, pin, label] of rows) {
+      const tr = document.createElement('tr');
+      let gp = 'GPIO' + p[pin];
+      if (id === 's') gp = [PIN.S0, PIN.S1, PIN.S2, PIN.S3].map((i) => p[i]).join('/');
+      if (id === 'i2s') gp = [PIN.PCM_BCK, PIN.PCM_WS, PIN.PCM_DOUT].map((i) => p[i]).join('/');
+      if (id === 'i2c') gp = [PIN.SDA, PIN.SCL].map((i) => p[i]).join('/');
+      tr.innerHTML = `<td>${gp}</td><td>${label}</td><td class="lv"></td><td class="rd"></td>`;
+      g.appendChild(tr);
+      gpioCells[id] = { lv: tr.querySelector('.lv'), rd: tr.querySelector('.rd') };
+    }
+  }
+  const lvl = (h) => (h ? '<span class="lvl-h">H</span>' : '<span class="lvl-l">L</span>');
+  const kv = (pairs) => pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
+
+  let lastMidiSent = 0;
+  function updateDebug(d, chord) {
+    if (!info) return;
+    const flats = d[DBG.flats];
+    // Multiplexador.
+    for (let ch = 0; ch < 16; ch++) {
+      const r = muxRows[ch];
+      if (!r) break;
+      const scanned = (d[DBG.scanned] >> ch) & 1;
+      const raw = d[DBG.raw + ch];
+      r.tr.className = (ch === d[DBG.sel] ? 'sel' : '') + (scanned ? '' : ' idle');
+      r.bar.style.width = scanned ? (raw / 4095) * 100 + '%' : '0';
+      r.v.textContent = scanned ? raw : 'não lido';
+      if (ch === 9) r.st.innerHTML = `${d[DBG.batAdcMv]} mV`;
+      else r.st.innerHTML = scanned ? ((d[DBG.pressed] >> ch) & 1 ? '<span class="on">fechado</span>' : '<span class="off">aberto</span>') : '–';
+    }
+    // GPIOs.
+    const gp = d[DBG.gpio];
+    const fnNames = ['fnGray', 'fnYellow', 'fnRed'];
+    fnNames.forEach((id, i) => {
+      gpioCells[id].lv.innerHTML = lvl((gp >> i) & 1);
+      gpioCells[id].rd.innerHTML = (d[DBG.fn] >> i) & 1 ? '<span class="on">apertado</span>' : 'solto';
+    });
+    gpioCells.encA.lv.innerHTML = lvl((gp >> 3) & 1);
+    gpioCells.encB.lv.innerHTML = lvl((gp >> 4) & 1);
+    gpioCells.encA.rd.textContent = 'quadratura';
+    gpioCells.encB.rd.textContent = 'quadratura';
+    gpioCells.encSw.lv.innerHTML = lvl((gp >> 5) & 1);
+    gpioCells.encSw.rd.innerHTML = d[DBG.encSw] ? '<span class="on">apertado</span>' : 'solto';
+    gpioCells.jack.lv.innerHTML = lvl((gp >> 6) & 1);
+    gpioCells.jack.rd.innerHTML = d[DBG.jack] ? '<span class="on">plugue dentro</span>' : 'sem plugue';
+    gpioCells.joyX.lv.textContent = d[DBG.joyRawX];
+    gpioCells.joyY.lv.textContent = d[DBG.joyRawY];
+    gpioCells.joyX.rd.textContent = (d[DBG.joyX] / 1000).toFixed(2);
+    gpioCells.joyY.rd.textContent = (d[DBG.joyY] / 1000).toFixed(2) + ' · ' + DIRS[d[DBG.joyDir]];
+    const sel = d[DBG.sel];
+    gpioCells.s.lv.innerHTML = [3, 2, 1, 0].map((b) => lvl((sel >> b) & 1)).join('');
+    gpioCells.s.rd.textContent = 'canal C' + sel;
+    gpioCells.pa.lv.innerHTML = lvl(d[DBG.speaker]);
+    gpioCells.pa.rd.innerHTML = d[DBG.speaker] ? '<span class="on">alto-falante ligado</span>' : 'mudo (fone)';
+    const sent = d[DBG.midiSent];
+    gpioCells.tx.rd.innerHTML = sent !== lastMidiSent ? '<span class="on">transmitindo</span>' : 'ocioso';
+    lastMidiSent = sent;
+    gpioCells.i2s.rd.textContent = '48 kHz, 32 bits';
+    gpioCells.i2c.rd.textContent = '400 kHz';
+    // Estado.
+    const scale = info.scales[d[DBG.scale]];
+    const notes = [];
+    for (let i = 0; i < d[DBG.chordN]; i++) notes.push(noteName(d[DBG.chordNotes + i], flats));
+    $('#st').innerHTML = kv([
+      ['modo', d[DBG.mode] ? 'NOTA' : 'ACORDE'],
+      ['hold', d[DBG.hold] ? '<span class="on">ligado</span>' : 'desligado'],
+      ['tom', `${(flats ? NOTE_B : NOTE)[d[DBG.key]]} ${scale}`],
+      ['acorde', d[DBG.chordOn] ? `${chord} <span class="off">(${notes.join(' ')})${d[DBG.latched] ? ' em hold' : ''}</span>` : '–'],
+      ['joystick', DIRS[d[DBG.chordDir]] + (d[DBG.mode] ? ` · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%` : '')],
+      ['última nota', d[DBG.lastNote] >= 0 ? noteName(d[DBG.lastNote], flats) : '–'],
+      ['sons', `acorde ${info.presets[d[DBG.sndChord]]} · notas ${info.presets[d[DBG.sndNote]]}`],
+      ['oitavas', `acorde ${d[DBG.chordOct]} · notas ${d[DBG.noteOct]}`],
+      ['volume', d[DBG.volume] + '%'],
+      ['brilho', `acorde ${d[DBG.brightChord]}% · notas ${d[DBG.brightNote]}%`],
+    ]);
+    // Teclas reconhecidas pelo núcleo (depois do debounce).
+    keyEls.forEach((el, k) => el.classList.toggle('lit', ((d[DBG.keys] >> k) & 1) === 1));
+    // Áudio.
+    const db = (v) => (v > 0 ? (20 * Math.log10(v)).toFixed(1) + ' dB' : '-∞');
+    const pl = d[DBG.peakL] / 1000, pr = d[DBG.peakR] / 1000;
+    $('#mL').style.width = Math.min(100, pl * 100) + '%';
+    $('#mR').style.width = Math.min(100, pr * 100) + '%';
+    $('#mLv').textContent = db(pl);
+    $('#mRv').textContent = db(pr);
+    $('#audio').innerHTML = kv([
+      ['vozes', `acorde ${d[DBG.vChord]}/8 · notas ${d[DBG.vNote]}/8 (2 osciladores cada)`],
+      ['alto-falante', d[DBG.speaker] ? 'ligado' : 'mudo: fone conectado'],
+      ['saturou', d[DBG.clipped] + ' amostras'],
+    ]);
+    $('#spk-state').textContent = d[DBG.speaker] ? '' : 'mudo';
+    $('#batv').innerHTML = kv([
+      ['bateria simulada', (d[DBG.batSim] / 1000).toFixed(2) + ' V'],
+      ['no C9 (ADC)', `${d[DBG.batAdcMv]} mV · bruto ${d[DBG.raw + 9]}`],
+      ['estimada', `${(d[DBG.batMv] / 1000).toFixed(2)} V · ${d[DBG.batPct]}%`],
+    ]);
+  }
+
+  // ------------------------------------------------------------------ MIDI
+  const log = $('#midi-log');
+  function describe(s, a, b) {
+    const ch = (s & 15) + 1, t = s & 0xf0;
+    if (t === 0x90 && b > 0) return `ch${ch} Note On  ${noteName(a)} vel ${b}`;
+    if (t === 0x80 || t === 0x90) return `ch${ch} Note Off ${noteName(a)}`;
+    if (t === 0xb0) return `ch${ch} CC ${a} = ${b}`;
+    if (t === 0xe0) return `ch${ch} Pitch Bend ${((b << 7) | a) - 8192}`;
+    return `${s.toString(16)} ${a} ${b}`;
+  }
+  function onMidi(bytes) {
+    if (midiOut) { try { midiOut.send(bytes); } catch (e) { $('#midi-status').textContent = String(e); } }
+    const t0 = performance.now() / 1000;
+    for (let i = 0; i + 2 < bytes.length; i += 3) {
+      const li = document.createElement('li');
+      const hex = [bytes[i], bytes[i + 1], bytes[i + 2]].map((x) => x.toString(16).padStart(2, '0')).join(' ');
+      li.innerHTML = `<span>${t0.toFixed(2)}s ${hex}</span> ${describe(bytes[i], bytes[i + 1], bytes[i + 2])}`;
+      log.prepend(li);
+    }
+    while (log.children.length > 200) log.lastChild.remove();
+  }
+  $('#midi-on').addEventListener('click', async () => {
+    if (!navigator.requestMIDIAccess) { $('#midi-status').textContent = 'navegador sem Web MIDI'; return; }
+    try {
+      const acc = await navigator.requestMIDIAccess();
+      const sel = $('#midi-out');
+      const fill = () => {
+        const outs = [...acc.outputs.values()];
+        sel.innerHTML = '<option value="">não enviar</option>' + outs.map((o) => `<option value="${o.id}">${o.name}</option>`).join('');
+        sel.disabled = false;
+        $('#midi-status').textContent = outs.length ? `${outs.length} saída(s)` : 'nenhuma saída MIDI';
+      };
+      fill();
+      acc.onstatechange = fill;
+      sel.onchange = () => { midiOut = acc.outputs.get(sel.value) || null; };
+    } catch (e) {
+      $('#midi-status').textContent = 'sem permissão: ' + e.message;
+    }
+  });
+
+  buildKeys();
+})();

@@ -28,10 +28,14 @@ $(B)/tests/test_core: $(CORE_SRC) $(CORE_HDR) $(SIM_SRC) $(FW)/tests/test_core.c
 
 # --- simulador web ---------------------------------------------------------------------------
 EMCC := $(TC)/emsdk/upstream/emscripten/emcc
-WASM_EXPORTS := _sim_init,_sim_buf_l,_sim_buf_r,_sim_process,_sim_key,_sim_fn,_sim_enc_sw,\
-_sim_joy_sw,_sim_joystick,_sim_encoder,_sim_battery,_sim_jack,_sim_framebuffer,_sim_frame_id,\
-_sim_midi_pop,_sim_midi_buf,_sim_debug,_sim_debug_len,_sim_pin,_sim_num_keys,_sim_key_channel,\
-_sim_key_degree,_sim_preset_name,_sim_scale_name
+EXPORTS := sim_init sim_buf_l sim_buf_r sim_process sim_key sim_fn sim_enc_sw sim_joy_sw \
+  sim_joystick sim_encoder sim_battery sim_jack sim_framebuffer sim_frame_id sim_midi_pop \
+  sim_midi_buf sim_debug sim_debug_len sim_pin sim_num_keys sim_key_channel sim_key_degree \
+  sim_preset_name sim_scale_name sim_chord_name
+comma := ,
+empty :=
+space := $(empty) $(empty)
+WASM_EXPORTS := $(subst $(space),$(comma),$(addprefix _,$(strip $(EXPORTS))))
 
 sim: $(B)/sim/index.html
 

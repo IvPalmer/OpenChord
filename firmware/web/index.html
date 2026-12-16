@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grau · simulador do sintetizador de acordes</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Grau <span>simulador</span></h1>
+    <p>O mesmo firmware da placa ESP32-P4, compilado para WebAssembly. Teclado do computador, mouse ou toque.</p>
+  </div>
+  <div class="top-actions">
+    <label class="variant">Teclas
+      <select id="variant"><option value="7">7</option><option value="14">14 (duas oitavas)</option></select>
+    </label>
+    <button id="power" class="power">Ligar o som</button>
+  </div>
+</header>
+
+<main>
+  <section class="device-wrap">
+    <div id="device" class="device keys7" aria-label="Aparelho">
+      <div class="speaker" title="Alto-falante 8 Ω da placa (mudo com o fone)"><span id="spk-state"></span></div>
+
+      <div class="encoder-area">
+        <button class="enc-arrow" data-enc="-1" aria-label="Girar o encoder para a esquerda">&#9664;</button>
+        <div id="encoder" class="encoder" title="Encoder KY-040: role a roda do mouse para girar, clique para apertar">
+          <div class="enc-knob"><div class="enc-mark"></div></div>
+        </div>
+        <button class="enc-arrow" data-enc="1" aria-label="Girar o encoder para a direita">&#9654;</button>
+        <div class="cap">encoder · A / S, segurar D</div>
+      </div>
+
+      <div id="joystick" class="joystick" title="Joystick KY-023: arraste; toque rápido no topo = clique (STOP)">
+        <div class="joy-gate"></div>
+        <div id="joycap" class="joy-cap"></div>
+        <div class="cap">joystick · setas, Enter = STOP</div>
+      </div>
+
+      <div class="fn-row">
+        <button class="fn gray" data-fn="0"><span>HOLD</span><kbd>Z</kbd></button>
+        <button class="fn yellow" data-fn="1"><span>SOM</span><kbd>X</kbd></button>
+        <button class="fn red" data-fn="2"><span>MODO</span><kbd>C</kbd></button>
+      </div>
+
+      <div class="oled-bezel"><canvas id="oled" width="128" height="64"></canvas></div>
+
+      <div id="keys" class="keys"></div>
+    </div>
+    <div id="msg" class="msg">Aperte <b>Ligar o som</b> ou qualquer tecla de 1 a 7.</div>
+    <details class="help" open>
+      <summary>Como tocar</summary>
+      <table>
+        <tr><td><kbd>1</kbd>…<kbd>7</kbd></td><td>graus 1–7 (na variante de 14, <kbd>Q</kbd>…<kbd>U</kbd> são a oitava de cima)</td></tr>
+        <tr><td>setas</td><td>joystick. Modo acorde: tipo do acorde (↑ 7, ↗ 9, → add9, ↘ 6, ↓ sus4, ↙ dom7, ← paralelo, ↖ sus2). Modo nota: ←→ bend, ↑ vibrato</td></tr>
+        <tr><td><kbd>Enter</kbd></td><td>clique do joystick: STOP (solta o acorde em hold e as notas)</td></tr>
+        <tr><td><kbd>A</kbd> / <kbd>S</kbd></td><td>encoder: tom no modo acorde, oitava no modo nota. Segurando <kbd>D</kbd> (apertar o encoder): escala</td></tr>
+        <tr><td><kbd>Z</kbd> cinza</td><td>toque: HOLD liga/desliga. Segurar + encoder: volume</td></tr>
+        <tr><td><kbd>X</kbd> amarelo</td><td>toque: próximo som da camada do modo. Segurar + encoder: brilho</td></tr>
+        <tr><td><kbd>C</kbd> vermelho</td><td>toque: modo ACORDE ↔ NOTA (o acorde em hold continua). Segurar + encoder: oitava do acorde</td></tr>
+      </table>
+    </details>
+  </section>
+
+  <aside class="debug" id="debug">
+    <h2>Depuração do circuito</h2>
+
+    <section>
+      <h3>Estado</h3>
+      <div class="state" id="st"></div>
+    </section>
+
+    <section>
+      <h3>Multiplexador CD74HC4067 <small>SIG → <span id="pin-sig"></span> (ADC1), S0–S3 → <span id="pin-s"></span></small></h3>
+      <table class="mux" id="mux"></table>
+      <p class="note">Tecla solta: pull-up de 10 kΩ, o ADC satura perto de 4095. Apertada: fecha para o GND, ~0. Abaixo de 1365 vale apertada, acima de 2730 solta; 3 leituras iguais (3 ms) para mudar.</p>
+    </section>
+
+    <section>
+      <h3>GPIOs</h3>
+      <table class="gpio" id="gpio"></table>
+    </section>
+
+    <section>
+      <h3>Áudio</h3>
+      <div class="meters">
+        <div class="meter"><span>L</span><div><i id="mL"></i></div><b id="mLv"></b></div>
+        <div class="meter"><span>R</span><div><i id="mR"></i></div><b id="mRv"></b></div>
+      </div>
+      <div class="kv" id="audio"></div>
+    </section>
+
+    <section>
+      <h3>Bateria <small>C9, divisor 100k/100k</small></h3>
+      <input type="range" id="bat" min="3000" max="4300" step="10" value="3900">
+      <div class="kv" id="batv"></div>
+    </section>
+
+    <section>
+      <h3>Fone <small>contato de chave do jack → <span id="pin-jack"></span></small></h3>
+      <label class="chk"><input type="checkbox" id="jack"> plugue conectado</label>
+    </section>
+
+    <section>
+      <h3>MIDI out <small>UART TX <span id="pin-midi"></span>, 31 250 baud, TRS tipo A</small></h3>
+      <div class="midi-ctl">
+        <button id="midi-on">Ativar Web MIDI</button>
+        <select id="midi-out" disabled><option>sem saída</option></select>
+        <span id="midi-status"></span>
+      </div>
+      <ol class="midi-log" id="midi-log"></ol>
+    </section>
+  </aside>
+</main>
+
+<script>const WASM_B64 = "__WASM__"; const WORKLET_SRC = __WORKLET__;</script>
+<script>/*APP*/</script>
+</body>
+</html>
