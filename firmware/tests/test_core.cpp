@@ -1744,6 +1744,7 @@ static Sound plain_sound() {
   s.v[kSpAttack] = 5; s.v[kSpDecay] = 100; s.v[kSpSustain] = 100; s.v[kSpRelease] = 300;
   s.v[kSpCutoff] = 12000; s.v[kSpReso] = 0; s.v[kSpLfoDepth] = 0; s.v[kSpGlide] = 0;
   s.v[kSpWidth] = 0; s.v[kSpChorus] = 0;
+  s.v[kSpDrive] = 0; s.v[kSpTape] = 0; s.v[kSpFlanger] = 0; s.v[kSpDelay] = 0;  // sem efeitos
   return s;
 }
 static void syn_prep(const Sound& s, int layer = kLayerChord) {
@@ -2284,8 +2285,9 @@ static void test_delay() {
       delay_impulse(d, L, R, 2 * t + 48);
       int first_l = -1, first_r = -1;
       for (int i = 0; i < 2 * t + 48; i++) {
-        if (first_l < 0 && fabsf(L[i]) > 0.2f) first_l = i;
-        if (first_r < 0 && fabsf(R[i]) > 0.2f) first_r = i;
+        // 0,3: acima dos 30% que cada lado leva do eco do outro.
+        if (first_l < 0 && fabsf(L[i]) > 0.3f) first_l = i;
+        if (first_r < 0 && fabsf(R[i]) > 0.3f) first_r = i;
       }
       float between = 0;
       for (int i = t + 50; i < 2 * t - 1; i++) between = fmaxf(between, fmaxf(fabsf(L[i]), fabsf(R[i])));
@@ -2436,7 +2438,7 @@ static void test_tape() {
   printf("tape: wow e flutter na altura (issue #8)\n");
   const int n = 48000 * 3;
   static float x[48000 * 3], y[48000 * 3];
-  for (int i = 0; i < n; i++) x[i] = 0.2f * sinf(2.f * 3.14159265f * 1000.f * i / 48000.f);
+  for (int i = 0; i < n; i++) x[i] = (float)(0.2 * sin(2.0 * M_PI * fmod(i / 48.0, 1.0)));  // 1 kHz exato
   // Frequência de cada ciclo pelos cruzamentos do zero; o desvio em cents entre o maior e o menor.
   auto swing = [&](const float* s) {
     double lo = 1e9, hi = 0, prev = -1;
@@ -2724,10 +2726,9 @@ static void test_store_v1() {
   CHECK_STR(e.user[0].name, "U1 FELTRO");
   CHECK(e.fav[0] == kSoundUser && e.user[0].v[kSpCutoff] == 1700 && e.user[0].v[kSpTape] == 0);
   // A próxima gravação já sai na versão 2, com os 32 parâmetros.
-  int writes = b.hal.store_writes();
+  uint32_t writes = b.hal.store_writes();
   b.engine_set_param(kLayerChord, kSpDrive, 30);
-  b.menu_item(kPageSound, 11);
-  b.turn(1);
+  b.menu_item(kPageSound, 11);  // o primeiro livre é o U2
   b.click_enc();
   b.menu_close();
   CHECK(b.hal.store_writes() == writes + 1);
