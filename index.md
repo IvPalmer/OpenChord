@@ -4,8 +4,12 @@ Construção da nossa própria versão de um sintetizador de acordes de bolso, c
 HiChord como referência de interação. Pesquisa iniciada em 2026-12-15; revisada no mesmo dia com
 a leitura completa do manual, do código do site e dos clones (issue #1).
 
-**Estado:** pesquisa concluída e revisada. A plataforma ainda não foi decidida; a proposta está em
-`docs/plans/2026-12-15-plataforma.md`.
+**Estado:**
+- A pesquisa está concluída e revisada.
+- Plataforma decidida em 2026-12-16: ESP32-P4, na placa Waveshare ESP32-P4-Module-DEV-KIT
+  (comprada).
+- O firmware roda no simulador web e compila para a placa (issue #5); ainda não foi testado no
+  hardware.
 
 ## Mapa
 
@@ -15,7 +19,9 @@ a leitura completa do manual, do código do site e dos clones (issue #1).
 | `docs/research/2026-12-15-site-e-simulador.md` | Código do simulador da home, do Companion App e do updater |
 | `docs/research/2026-12-15-clones.md` | LoChord, brickchord, BRKCHRD e PiChord: o que cada um ensina e o que a licença permite |
 | `docs/research/2026-12-15-benchmark-p4-daisy.md` | Benchmark de DSP sem hardware: carga completa no ESP32-P4 contra o Daisy Seed (código em `bench/dsp/`) |
-| `docs/plans/2026-12-15-plataforma.md` | Comparação de plataformas e recomendação |
+| `docs/plans/2026-12-16-firmware.md` | Firmware: núcleo portátil em C++, simulador web (WASM) com painel de depuração, camada ESP-IDF, pinos e o que conferir na placa |
+| `firmware/` | Código do firmware; `make sim` gera o simulador, `make test` roda os testes, `make esp` compila para a placa |
+| `docs/plans/2026-12-15-plataforma.md` | Comparação de plataformas; decisão de 2026-12-16 pelo ESP32-P4 |
 | `docs/plans/2026-12-15-modelo-3d.md` | Modelo 3D paramétrico (CadQuery): lista de peças, cotas com fonte, achados, decisões e pendências do gabinete. Arranjo v2l (escolhido em 2026-12-16): acordes em 7 chaves MX Redragon num bloco (1-3-5-7 na frente, 2-4-6 atrás), funções e OLED numa fileira atrás do bloco, encoder atrás do joystick; folga mínima de 1,5 entre corpos; só parafusos M2 do kit, 4 na tampa (torre suspensa no canto de trás à direita); pinagem do header conferida contra a imagem "Pin Definitions"; áudio PCM5102 → TDA1308, energia MH-CD42 sem OR; caixa 143,78 × 116,91 × 32,4 |
 | `hardware/cad/` | Código do modelo; `exports/visualizador.html` abre o 3D interativo no navegador |
 | `refs/` (fora do git) | Clones rasos dos quatro repos; recriar com o comando abaixo |

@@ -1,0 +1,67 @@
+// Pinagem da placa: Waveshare ESP32-P4-Module-DEV-KIT. Só #defines, sem ESP-IDF: o simulador
+// inclui este arquivo para mostrar no painel de depuração os mesmos números de GPIO.
+//
+// Fontes: plano do PR #4 (docs/plans/2026-12-15-modelo-3d.md) e o esquema da Waveshare
+// (ESP32-P4-Module-DEV-KIT.pdf, conector P6 de 40 pinos e bloco Codec). O header expõe 28 GPIOs;
+// tirando USB (24/25), console (37/38), I2C do codec (7/8, compartilhado com o OLED), PA (53),
+// C6 (6, 54) e cartão (45), sobram 15 digitais e os 4 com ADC (20–23). Os sinais digitais pedidos
+// eram 16; por isso o clique do joystick vai pelo canal C15 do multiplexador.
+// Tudo marcado PROPOSTA precisa ser conferido na placa antes de soldar.
+#pragma once
+
+// Pino do header de 40 pinos de cada GPIO usado, na numeração da imagem "Pin Definitions" da
+// página da DEV-KIT (a do Raspberry Pi: ímpares numa coluna, pares na outra), a mesma do plano do
+// modelo 3D. A numeração do conector P6 no esquema troca as colunas (o 1 do esquema é o 2 daqui).
+// GPIO  -> pino
+//   0   -> 23      1 -> 22      2 -> 21      3 -> 19      4 -> 18      5 -> 16
+//   7   -> 3       8 -> 5      20 -> 13     21 -> 11     22 -> 12     23 -> 7
+//  24   -> 27     25 -> 28     26 -> 31     27 -> 38     32 -> 26     33 -> 29
+//  36   -> 24     46 -> 36     47 -> 37     48 -> 33
+//  5 V -> 2 e 4   3V3 -> 1 e 17   GND -> 6, 9, 14, 20, 25, 30, 34, 39
+//  Conferir na serigrafia e com multímetro antes de soldar.
+// CD74HC4067: canal selecionado por S0..S3, sinal no SIG (ADC1).
+#define PIN_MUX_SIG 20  // ADC1 canal 4; fixado no modelo 3D (PR #4, hardware/cad/pinagem.py)
+#define PIN_MUX_S0 0    // PROPOSTA
+#define PIN_MUX_S1 1    // PROPOSTA
+#define PIN_MUX_S2 36   // PROPOSTA: pino de strapping, por isso só como saída
+#define PIN_MUX_S3 2    // PROPOSTA
+
+// KY-023 (alimentado em 3V3): eixos no ADC1; o clique vai pelo C15 do multiplexador, com o
+// seu próprio pull-up de 10 kΩ: atrás do multiplexador não há o pull-up interno do GPIO.
+#define PIN_JOY_X 21  // ADC1 canal 5; fixado no modelo 3D (PR #4)
+#define PIN_JOY_Y 22  // ADC1 canal 6; fixado no modelo 3D (PR #4)
+
+// KY-040.
+#define PIN_ENC_A 47   // CLK, PROPOSTA
+#define PIN_ENC_B 48   // DT, PROPOSTA
+#define PIN_ENC_SW 23  // PROPOSTA
+
+// Botões de função: módulos 12×12 com pull-up de 10 kΩ no módulo, VCC em 3V3; fecham para o GND.
+#define PIN_FN_GRAY 3    // PROPOSTA
+#define PIN_FN_YELLOW 4  // PROPOSTA
+#define PIN_FN_RED 5     // PROPOSTA
+
+// Contato de chave do jack de fone nº 1 (pull-up de 10 kΩ): muta o alto-falante.
+#define PIN_JACK_DET 46  // plano do PR #4; polaridade em Config::jack_inserted_high
+
+// PCM5102A (fone): segundo I2S. SCK do módulo no GND (PLL interno), FMT no GND (I2S).
+#define PIN_PCM_BCK 32   // PROPOSTA
+#define PIN_PCM_WS 33    // PROPOSTA (LCK)
+#define PIN_PCM_DOUT 26  // PROPOSTA (DIN do módulo)
+
+// MIDI TRS tipo A: TX da UART pelo resistor de 10 Ω na ponta; 33 Ω do 3V3 no anel.
+#define PIN_MIDI_TX 27  // PROPOSTA
+
+// OLED 1,3" I2C (SH1106, endereço 0x3C) no mesmo barramento do ES8311 da placa.
+#define PIN_I2C_SDA 7  // esquema: CODEC_SDA; pino 3 do header
+#define PIN_I2C_SCL 8  // esquema: CODEC_SCL; pino 5 do header
+#define OLED_I2C_ADDR 0x3C
+
+// ES8311 + NS4150B da placa (alto-falante no conector MX1.25): pinos fixos da DEV-KIT.
+#define PIN_CODEC_MCLK 13
+#define PIN_CODEC_BCLK 12
+#define PIN_CODEC_WS 10
+#define PIN_CODEC_DOUT 9   // para o DSDIN do ES8311
+#define PIN_CODEC_DIN 11   // do ASDOUT (microfone; não usado)
+#define PIN_PA_CTRL 53     // liga o NS4150B
+#define ES8311_I2C_ADDR 0x18

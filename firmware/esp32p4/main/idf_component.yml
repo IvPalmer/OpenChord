@@ -1,0 +1,5 @@
+# Dependências do gerenciador de componentes da Espressif (baixadas no primeiro build).
+dependencies:
+  idf: ">=6.1"
+  # Driver do codec ES8311 da placa (alto-falante, via NS4150B).
+  espressif/esp_codec_dev: "^1.3"

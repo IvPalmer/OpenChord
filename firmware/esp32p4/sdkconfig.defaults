@@ -1,0 +1,12 @@
+CONFIG_IDF_TARGET="esp32p4"
+
+# Tique do FreeRTOS em 1 ms: a tarefa de controle roda a cada tique.
+CONFIG_FREERTOS_HZ=1000
+
+# Laço de áudio em ponto flutuante: otimizar para velocidade.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+
+# Revisão do chip. O padrão do ESP-IDF 6.1 exige v3.1; aceitar desde a v3.0 não custa nada.
+# Se `esptool.py chip_id` mostrar v1.x na placa, troque as duas linhas abaixo por
+# CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y, apague build/esp32p4/sdkconfig e rode make esp de novo.
+CONFIG_ESP32P4_REV_MIN_300=y

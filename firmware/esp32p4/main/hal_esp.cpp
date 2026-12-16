@@ -1,0 +1,92 @@
+#include "hal_esp.h"
+
+#include "board_pins.h"
+#include "driver/gpio.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "esp_log.h"
+#include "esp_rom_sys.h"
+
+static const char* TAG = "hal";
+
+// Tempo para o SIG do multiplexador assentar depois de trocar S0..S3 (RON ~70 Ω mais a
+// capacitância do ADC). Medir na placa e baixar se der.
+static constexpr uint32_t kMuxSettleUs = 5;
+
+static const gpio_num_t kMuxSel[4] = {(gpio_num_t)PIN_MUX_S0, (gpio_num_t)PIN_MUX_S1,
+                                      (gpio_num_t)PIN_MUX_S2, (gpio_num_t)PIN_MUX_S3};
+
+// Mesma ordem de openchord::Pin.
+static const gpio_num_t kInputs[openchord::kPinCount] = {
+    (gpio_num_t)PIN_FN_GRAY, (gpio_num_t)PIN_FN_YELLOW, (gpio_num_t)PIN_FN_RED,
+    (gpio_num_t)PIN_ENC_A,   (gpio_num_t)PIN_ENC_B,     (gpio_num_t)PIN_ENC_SW,
+    (gpio_num_t)PIN_JACK_DET};
+
+static adc_channel_t adc1_channel(int gpio) {
+  adc_unit_t unit;
+  adc_channel_t ch;
+  ESP_ERROR_CHECK(adc_oneshot_io_to_channel(gpio, &unit, &ch));
+  if (unit != ADC_UNIT_1) ESP_LOGE(TAG, "GPIO%d não é do ADC1", gpio);
+  return ch;
+}
+
+void EspHal::init() {
+  gpio_config_t out = {};
+  for (gpio_num_t p : kMuxSel) out.pin_bit_mask |= 1ULL << p;
+  out.mode = GPIO_MODE_OUTPUT;
+  ESP_ERROR_CHECK(gpio_config(&out));
+
+  // Os botões têm pull-up de 10 kΩ externo na placa de teclas; o interno fica ligado também,
+  // para a entrada não flutuar com a placa desconectada.
+  gpio_config_t in = {};
+  for (gpio_num_t p : kInputs) in.pin_bit_mask |= 1ULL << p;
+  in.mode = GPIO_MODE_INPUT;
+  in.pull_up_en = GPIO_PULLUP_ENABLE;
+  ESP_ERROR_CHECK(gpio_config(&in));
+
+  adc_oneshot_unit_init_cfg_t unit = {};
+  unit.unit_id = ADC_UNIT_1;
+  ESP_ERROR_CHECK(adc_oneshot_new_unit(&unit, &adc_));
+  adc_oneshot_chan_cfg_t chan = {};
+  chan.atten = ADC_ATTEN_DB_12;  // faixa inteira até ~3,3 V
+  chan.bitwidth = ADC_BITWIDTH_DEFAULT;  // 12 bits no P4
+  ch_sig_ = adc1_channel(PIN_MUX_SIG);
+  ch_joy_[0] = adc1_channel(PIN_JOY_X);
+  ch_joy_[1] = adc1_channel(PIN_JOY_Y);
+  const adc_channel_t chans[] = {ch_sig_, ch_joy_[0], ch_joy_[1]};
+  for (adc_channel_t ch : chans) ESP_ERROR_CHECK(adc_oneshot_config_channel(adc_, ch, &chan));
+
+  adc_cali_curve_fitting_config_t cal = {};
+  cal.unit_id = ADC_UNIT_1;
+  cal.chan = ch_sig_;
+  cal.atten = ADC_ATTEN_DB_12;
+  cal.bitwidth = ADC_BITWIDTH_DEFAULT;
+  if (adc_cali_create_scheme_curve_fitting(&cal, &cali_) != ESP_OK) {
+    cali_ = nullptr;
+    ESP_LOGW(TAG, "sem calibração de fábrica do ADC: tensão da bateria aproximada");
+  }
+}
+
+void EspHal::mux_select(uint8_t channel) {
+  for (int b = 0; b < 4; b++) gpio_set_level(kMuxSel[b], (channel >> b) & 1);
+  esp_rom_delay_us(kMuxSettleUs);
+}
+
+uint16_t EspHal::mux_read_raw() {
+  int v = 0;
+  adc_oneshot_read(adc_, ch_sig_, &v);
+  return (uint16_t)v;
+}
+
+uint16_t EspHal::raw_to_mv(uint16_t raw) {
+  int mv = 0;
+  if (cali_ && adc_cali_raw_to_voltage(cali_, raw, &mv) == ESP_OK) return (uint16_t)mv;
+  return (uint16_t)(raw * 3300u / 4095u);
+}
+
+uint16_t EspHal::joy_read_raw(uint8_t axis) {
+  int v = 2048;
+  adc_oneshot_read(adc_, ch_joy_[axis & 1], &v);
+  return (uint16_t)v;
+}
+
+bool EspHal::gpio_level(openchord::Pin pin) { return gpio_get_level(kInputs[pin]) != 0; }

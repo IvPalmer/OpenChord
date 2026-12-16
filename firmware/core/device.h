@@ -1,0 +1,55 @@
+// O aparelho inteiro, sem hardware: entrada → lógica → síntese, MIDI e tela.
+// As camadas de plataforma (simulador web e ESP-IDF) só chamam isto:
+//   init()          uma vez, com a HAL e a configuração
+//   control_tick()  a cada 1 ms (tarefa de controle)
+//   render()        quando o áudio pede amostras (tarefa de áudio)
+//   midi_pop()      bytes MIDI para a UART ou o Web MIDI
+//   framebuffer()   os 1024 bytes da tela, quando frame_id() muda
+#pragma once
+#include <stdint.h>
+
+#include "config.h"
+#include "display.h"
+#include "engine.h"
+#include "hal.h"
+#include "input.h"
+#include "midi.h"
+#include "synth.h"
+
+namespace openchord {
+
+class Device {
+ public:
+  void init(Hal* hal, const Config& cfg);
+  void control_tick();
+  void render(float* L, float* R, int n) { synth_.render(L, R, n); }
+  int midi_pop(uint8_t* out, int max) { return midi_.pop(out, max); }
+
+  const uint8_t* framebuffer() const { return display_.buffer(); }
+  uint32_t frame_id() const { return frame_id_; }
+  uint32_t now_ms() const { return ms_; }
+  // O alto-falante da placa fica mudo com o fone conectado.
+  bool speaker_enabled() const { return !input_.state().jack_inserted; }
+
+  const Config& config() const { return cfg_; }
+  const InputState& input() const { return input_.state(); }
+  const EngineState& engine() const { return engine_.state(); }
+  const Synth& synth() const { return synth_; }
+  const MidiOut& midi() const { return midi_; }
+  const EventList& last_events() const { return events_; }
+
+ private:
+  Config cfg_;
+  Hal* hal_ = nullptr;
+  Input input_;
+  Engine engine_;
+  Synth synth_;
+  MidiOut midi_;
+  Display display_;
+  EventList events_;
+  uint32_t ms_ = 0;
+  uint32_t frame_id_ = 0;
+  uint32_t frame_hash_ = 0;
+};
+
+}  // namespace openchord

@@ -1,0 +1,76 @@
+# Firmware do sintetizador de acordes: o mesmo núcleo para o simulador web e para o ESP32-P4.
+#   make test    testes do núcleo no host (clang++)
+#   make sim     simulador: build/sim/index.html (um arquivo só; abre direto no navegador)
+#   make serve   serve o simulador em http://localhost:8000
+#   make esp     compila o firmware da placa (ESP-IDF)
+#   make toolchains   instala emsdk e ESP-IDF em build/toolchains do checkout principal
+# As toolchains ficam fora do git, no checkout principal, compartilhadas pelos worktrees.
+
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+TC ?= $(abspath $(dir $(shell git -C $(ROOT) rev-parse --path-format=absolute --git-common-dir))/build/toolchains)
+B := $(ROOT)/build
+FW := $(ROOT)/firmware
+
+CORE_SRC := $(wildcard $(FW)/core/*.cpp)
+CORE_HDR := $(wildcard $(FW)/core/*.h) $(ROOT)/bench/dsp/dsp.h
+SIM_SRC := $(FW)/sim/sim_hal.cpp
+INCLUDES := -I$(FW)/core -I$(FW)/sim -I$(ROOT)/bench/dsp -I$(FW)/esp32p4/main
+CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
+
+.PHONY: test sim serve esp flash toolchains clean
+
+test: $(B)/tests/test_core
+	$(B)/tests/test_core
+
+$(B)/tests/test_core: $(CORE_SRC) $(CORE_HDR) $(SIM_SRC) $(FW)/tests/test_core.cpp
+	@mkdir -p $(dir $@)
+	clang++ $(CXXFLAGS) $(INCLUDES) -o $@ $(CORE_SRC) $(SIM_SRC) $(FW)/tests/test_core.cpp
+
+# --- simulador web ---------------------------------------------------------------------------
+EMCC := $(TC)/emsdk/upstream/emscripten/emcc
+EXPORTS := sim_init sim_buf_l sim_buf_r sim_process sim_key sim_fn sim_enc_sw sim_joy_sw \
+  sim_joystick sim_encoder sim_battery sim_jack sim_framebuffer sim_frame_id sim_midi_pop \
+  sim_midi_buf sim_debug sim_debug_len sim_pin sim_num_keys sim_key_channel sim_key_degree \
+  sim_preset_name sim_scale_name sim_chord_name
+comma := ,
+empty :=
+space := $(empty) $(empty)
+WASM_EXPORTS := $(subst $(space),$(comma),$(addprefix _,$(strip $(EXPORTS))))
+
+sim: $(B)/sim/index.html
+
+$(B)/sim/core.wasm: $(CORE_SRC) $(CORE_HDR) $(SIM_SRC) $(FW)/web/bindings.cpp $(FW)/esp32p4/main/board_pins.h
+	@test -x $(EMCC) || { echo "falta o emsdk: rode make toolchains"; exit 1; }
+	@mkdir -p $(dir $@)
+	EM_CONFIG=$(TC)/emsdk/.emscripten $(EMCC) $(CXXFLAGS) $(INCLUDES) --no-entry -sSTANDALONE_WASM \
+	  -sINITIAL_MEMORY=8MB -sSTACK_SIZE=256KB -sALLOW_MEMORY_GROWTH=0 -sFILESYSTEM=0 \
+	  -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) -o $@ $(CORE_SRC) $(SIM_SRC) $(FW)/web/bindings.cpp
+
+$(B)/sim/index.html: $(B)/sim/core.wasm $(wildcard $(FW)/web/*.html $(FW)/web/*.js $(FW)/web/*.css) $(FW)/web/build_page.py
+	python3 $(FW)/web/build_page.py $(FW)/web $(B)/sim/core.wasm $@
+	cp $(FW)/web/worklet.js $(B)/sim/worklet.js
+	@echo "simulador: $@ (abra direto no navegador ou rode make serve)"
+
+serve: sim
+	@echo "http://localhost:8000"
+	python3 -m http.server 8000 --bind 127.0.0.1 -d $(B)/sim
+
+# --- placa ESP32-P4 --------------------------------------------------------------------------
+IDF := $(TC)/esp-idf
+# sdkconfig fica no build, fora do git; o que é do projeto está em sdkconfig.defaults.
+IDFPY = cd $(FW)/esp32p4 && PATH="$(TC)/bin:$$PATH" IDF_TOOLS_PATH=$(TC)/espressif \
+	  bash -c '. $(IDF)/export.sh >/dev/null && idf.py -B $(B)/esp32p4 -D SDKCONFIG=$(B)/esp32p4/sdkconfig $(1)'
+esp:
+	@test -f $(IDF)/export.sh || { echo "falta o ESP-IDF: rode make toolchains"; exit 1; }
+	$(call IDFPY,build)
+
+# Grava e abre o monitor serial: make flash PORT=/dev/cu.usbmodemXXXX
+flash:
+	@test -n "$(PORT)" || { echo "informe a porta: make flash PORT=/dev/cu.usbmodemXXXX"; exit 1; }
+	$(call IDFPY,-p $(PORT) flash monitor)
+
+toolchains:
+	$(ROOT)/tools/toolchains.sh all
+
+clean:
+	rm -rf $(B)/tests $(B)/sim $(B)/esp32p4
