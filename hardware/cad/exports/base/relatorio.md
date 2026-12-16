@@ -1,7 +1,7 @@
 # Carrinho atual (base)
 
-Externo: 127.0 × 104.5 × 30.5 mm (sem capas/joystick acima da tampa)
-Cavidade: 123.0 × 100.5 × 26.5 mm; fiação: solda
+Externo: 127.0 × 110.5 × 30.5 mm (sem capas/joystick acima da tampa)
+Cavidade: 123.0 × 106.5 × 26.5 mm; fiação: solda
 
 Ponto mais alto (controle acima da tampa): 46.5 mm do fundo externo
 
@@ -32,18 +32,17 @@ Altura guiada (tampa + quadro) 7.45 mm; com μ = 0.30 a capa não trava enquanto
 - mhcd42: x[29.5, 46.5] y[9.5, 34.5] z[0.0, 4.0]
 - pcm5102: x[1.5, 33.1] y[48.5, 67.0] z[0.0, 6.6]
 - chave: x[-6.0, 18.5] y[67.8, 84.2] z[2.3, 18.6]
-- jack_audio: x[9.0, 20.5] y[87.1, 106.0] z[2.0, 12.0]
-- jack_midi: x[21.5, 33.0] y[87.1, 106.0] z[2.0, 12.0]
-- alto_falante: x[4.0, 24.0] y[55.0, 93.0] z[19.4, 26.2]
-- funcao_1: x[29.9, 44.9] y[52.2, 77.0] z[18.6, 31.0]
-- funcao_2: x[45.9, 60.9] y[52.2, 77.0] z[18.6, 31.0]
-- funcao_3: x[61.9, 76.9] y[52.2, 77.0] z[18.6, 31.0]
-- ky040: x[45.5, 77.5] y[80.5, 99.5] z[18.4, 44.5]
-- oled: x[77.6, 113.0] y[65.3, 98.8] z[15.1, 26.4]
-- espacador_27: x[35.1, 40.9] y[94.0, 99.0] z[4.5, 24.5]
+- jack_audio: x[9.0, 20.5] y[93.1, 112.0] z[2.0, 12.0]
+- jack_midi: x[21.5, 33.0] y[93.1, 112.0] z[2.0, 12.0]
+- ky040: x[4.5, 36.5] y[48.5, 67.5] z[18.4, 44.5]
+- alto_falante: x[7.0, 27.0] y[64.0, 102.0] z[19.4, 26.2]
+- funcao_1: x[31.5, 46.5] y[74.5, 99.2] z[18.6, 31.0]
+- funcao_2: x[47.4, 62.4] y[74.5, 99.2] z[18.6, 31.0]
+- funcao_3: x[63.4, 78.4] y[74.5, 99.2] z[18.6, 31.0]
+- oled: x[78.3, 113.8] y[65.3, 98.8] z[15.1, 26.4]
 
 - Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.
 - Alto-falante preso sob a tampa, atrás à esquerda, tocando para cima por uma grade.
 - Teclas: chave tátil SK3350 sob capa impressa; a saia corre no quadro-guia preso sob a tampa por 4 parafusos M2 que vão até porcas sob a placa.
 - Resistores de 1/4 W deitados sobre a placa das teclas (8 × 10 kΩ dentro das teclas altas; 2× 100 kΩ, 10 Ω e 5,1 kΩ na borda da frente); o 33 Ω 3 W sob a aresta de trás.
-- Encoder na tampa, ao lado do OLED: as paredes já levam USB-C, gangorra, jacks, LiPo e as portas da DEV-KIT.
+- Encoder na coluna da esquerda, com o eixo alinhado ao stick do joystick; funções e OLED numa fileira da largura das teclas.

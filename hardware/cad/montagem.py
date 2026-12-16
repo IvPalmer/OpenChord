@@ -17,10 +17,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import math
-
-import cadquery as cq
-
 from parts import energia, gy_pcm5102, ky023, ky040, oled13, painel, speaker_2030, tact12_module, tda1308, tecla_impressa
 from parts import teclas as tc
 from parts import waveshare_p4_devkit as dk
@@ -105,20 +101,24 @@ def _teclas(c: Config, x0: float, y0: float, ZT: float, recorte=None):
 def base() -> Config:
     """Carrinho atual (SmartKits + Hu Infinito) com os acordes em chaves táteis.
 
-    Tampa: coluna da esquerda com o joystick na frente (polegar esquerdo) e o alto-falante
-    atrás; à direita, as teclas em 2 fileiras (1-3-5-7 altas na frente, 2-4-6 largas atrás) e,
-    atrás delas, as 3 funções (cinza, amarela, vermelha), o encoder e o OLED.
+    Tampa: coluna da esquerda com o joystick na frente (polegar esquerdo), o encoder no mesmo
+    eixo do stick e o alto-falante atrás; à direita, as teclas em 2 fileiras (1-3-5-7 altas na
+    frente, 2-4-6 largas atrás) e, atrás delas, uma fileira só com as 3 funções (cinza, amarela,
+    vermelha) e o OLED, da largura do bloco das teclas.
     Fundo: DEV-KIT atrás, deitada em X, com USB-A/RJ45 na parede da direita (USB-C, microSD e
     UART por dentro); LiPo na frente, sob as teclas; à esquerda, sob o joystick, a HW-189 na
     parede, o TDA1308 e o MH-CD42 (sob o multiplexador); atrás, sob o alto-falante, a PCM5102,
     a gangorra na parede da esquerda e os dois PJ-324 na parede de trás.
     """
-    IX, IY = 123.0, 100.5
+    IX, IY = 123.0, 106.5
     ZT = 28.5  # face de cima da tampa, medida do chão interno (a gangorra sob o alto-falante pede 28,25)
     IZ = ZT - LID
     c = Config("base", "Carrinho atual (base)", (IX, IY, IZ))
     zb = STANDOFF
-    bx, by = IX - dk.LEN_OVER_PORTS - GAP, IY - dk.PCB_W - GAP  # rz=0: USB-C para a frente, portas na parede da direita
+    # rz=0: USB-C para a frente, portas na parede da direita; 6 mm à frente da parede de trás,
+    # para a torre do canto de trás à direita passar atrás das USB-A
+    recuo = 6.0
+    bx, by = IX - dk.LEN_OVER_PORTS - GAP, IY - dk.PCB_W - GAP - recuo
     c.pecas.append(P("devkit", dk.build, bx, by, zb, grupo="placa"))
     c.sem_porta += [("devkit", "usbc_usb", "usbc_usb_plugue"),  # dados e carga entram pela USB-C de painel
                     ("devkit", "usbc_uart", "usbc_uart_plugue"),  # UART fica por dentro (recuperação)
@@ -151,26 +151,33 @@ def base() -> Config:
     fundo = IY + (WALL - painel.PJ_PAINEL)  # face de dentro da parede afinada no jack
     for nome, x in (("jack_audio", 15.0), ("jack_midi", 27.5)):
         c.pecas.append(P(nome, painel.pj324, x, fundo, 8.0, rz=180, rx=90, grupo="audio"))
-    # alto-falante sob a tampa, atrás à esquerda (rz=−90: cabo para a frente)
-    c.pecas.append(P("alto_falante", speaker_2030.build, 14.0, 78.0, IZ - speaker_2030.H - 0.3, rz=-90, tampa=True, grupo="audio"))
-    # faixa de trás da tampa: funções, encoder e OLED (sobre a DEV-KIT; o OLED em parte sobre as
-    # USB-A, com o header na frente, à esquerda do jumper HOST/DEVICE)
-    _funcoes(c, ZT, (37.4, 53.4, 69.4), 60.0)
+    # coluna da esquerda, atrás do joystick: encoder com o eixo no eixo do stick (x 15), deitado
+    # em X com o header para a direita (rz=180: global = (X − xl, Y − yl); eixo em (X − 15,5,
+    # Y − 9,5)); a fiação do header fica atrás do quadro das teclas (y 51,7)
     ez = IZ - ky040.ENC_BODY_H - ky040.T
-    c.pecas.append(P("ky040", ky040.build, 51.5, 80.5, ez, tampa=True, grupo="controles"))
+    ey = ty + tc.Y_MAX + tc.BORDA + ky040.W / 2 + 6.35  # fiação do header (5 pinos) atrás do quadro
+    c.pecas.append(P("ky040", ky040.build, 28.0 - 13.0 + ky040.ENC_CX, ey, ez, rz=180, tampa=True, grupo="controles"))
+    # alto-falante atrás do encoder (rz=−90: cabo para a frente, por cima da borda de trás da PCB
+    # do encoder, atrás do corpo dele); x 17 para o canto arredondado passar da torre de trás
+    c.pecas.append(P("alto_falante", speaker_2030.build, 17.0, 87.0, IZ - speaker_2030.H - 0.3, rz=-90, tampa=True, grupo="audio"))
+    # fileira de trás da tampa: 3 funções + OLED, da aresta esquerda da tecla 1 à direita da
+    # tecla 7 (borda da área visível), com o mesmo vão entre os quatro; o OLED fica onde estava,
+    # sobre as USB-A, com o header na frente, à esquerda do jumper HOST/DEVICE
+    xa, xb = tx, tx + tc.X_MAX
+    oy = by + dk.PCB_W - 1.2
+    ox = xb + oled13.L / 2 - oled13.VA_L / 2  # rz=180: borda direita da área visível em xb
+    vy = oy - oled13.build().anchors["va_centro"][1]  # centro da área visível em Y
+    vao = (xb - xa - 3 * tecla_impressa.L - oled13.VA_L) / 3
+    _funcoes(c, ZT, tuple(xa + tecla_impressa.L / 2 + i * (tecla_impressa.L + vao) for i in range(3)), vy)
     oz = IZ - oled13.TOTAL_T - 0.2
-    c.pecas.append(P("oled", oled13.build, 113.0, IY - 1.7, oz, rz=180, tampa=True, grupo="controles"))  # header entre o jumper e as USB-A
-    # fixação da tampa: torres em 3 cantos + espaçador M2,5 no furo de trás à esquerda da DEV-KIT;
-    # o canto de trás à direita fica com as USB-A embaixo (ver o plano)
-    c.torres = [(4.5, 4.5), (IX - 4.5, 4.5), (4.5, IY - 3.5)]
-    h_esp = IZ - gb_LIP() - (zb + dk.PCB_T)
-    for xl, yl in ((3.5, 52.5),):  # furo da DEV-KIT (coordenadas da placa)
-        c.pecas.append(P(f"espacador_{len(c.pecas)}", espacador(h_esp), bx + xl, by + yl, zb + dk.PCB_T, grupo="placa"))
+    c.pecas.append(P("oled", oled13.build, ox, oy, oz, rz=180, tampa=True, grupo="controles"))
+    # fixação da tampa: torres nos 4 cantos (a do canto de trás à direita passa atrás das USB-A)
+    c.torres = [(4.5, 4.5), (IX - 4.5, 4.5), (4.5, IY - 3.5), (IX - 4.5, IY - 3.5)]
     c.notas.append("Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.")
     c.notas.append("Alto-falante preso sob a tampa, atrás à esquerda, tocando para cima por uma grade.")
     c.notas.append("Teclas: chave tátil SK3350 sob capa impressa; a saia corre no quadro-guia preso sob a tampa por 4 parafusos M2 que vão até porcas sob a placa.")
     c.notas.append("Resistores de 1/4 W deitados sobre a placa das teclas (8 × 10 kΩ dentro das teclas altas; 2× 100 kΩ, 10 Ω e 5,1 kΩ na borda da frente); o 33 Ω 3 W sob a aresta de trás.")
-    c.notas.append("Encoder na tampa, ao lado do OLED: as paredes já levam USB-C, gangorra, jacks, LiPo e as portas da DEV-KIT.")
+    c.notas.append("Encoder na coluna da esquerda, com o eixo alinhado ao stick do joystick; funções e OLED numa fileira da largura das teclas.")
     return c
 
 
@@ -183,27 +190,9 @@ def gb_TOL():
     return TOL
 
 
-def gb_LIP():
-    import gabinete
-    return gabinete.LIP_H
-
-
 def gb_LIP_W():
     import gabinete
     return gabinete.LIP_W
-
-
-ESP = Spec("espacador", "Espaçador M2,5 sextavado (fixação da tampa sobre a DEV-KIT)", {"projeto": "parâmetro de projeto; comprimento padrão de catálogo a escolher"})
-ESP_D = ESP.d("SEXTAVADO", 5.0, "projeto", "5 mm entre faces (M2,5 comum)", ok=False)
-
-
-def espacador(h):
-    def f():
-        p = Part("espacador", ESP)
-        p.add("corpo", cq.Workplane("XY").polygon(6, ESP_D / math.cos(math.pi / 6)).extrude(h).faces(">Z").workplane().hole(2.5), "metal")
-        p.anchor("topo", (0, 0, h))
-        return p
-    return f
 
 
 CONFIGS = {"base": base}
