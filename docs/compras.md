@@ -1,0 +1,29 @@
+# Compras
+
+Estado em 2026-12-16. As compras são decisão do Palmer: aqui fica o que foi comprado, onde e o
+que falta. A lista de peças com as medidas está em `docs/plans/2026-12-15-modelo-3d.md`.
+
+## Comprado
+
+| Loja | Itens |
+| --- | --- |
+| SmartKits (21 itens, R$ 524,94) | Waveshare ESP32-P4 (DEV-KIT), GY-PCM5102, KY-040, KY-023, OLED 1,3" I²C, MH-CD42, mini chave gangorra SK4829, multiplexador CD74HC4067, 3 módulos push button 12×12 com capa, USB-C fêmea 12 pinos (HW-189), placa perfurada 8×12, resistores 1/4 W (10 Ω, 5,1 kΩ, 10 kΩ e 100 kΩ, 10 de cada), resistor 33 Ω 3 W, capacitores 100 nF, termo-retrátil, cabo USB-C, protoboard 830, jumpers |
+| Mercado Livre | Amplificador de fone TDA1308 (chega sábado, 19/12); LiPo Rontek 3,7 V 4000 mAh 12×40×65 |
+| Amazon | Chaves Redragon Tiger A118L-PC, 38 unidades (R$ 85,99) |
+| Hu Infinito, pelo site, para retirar (R$ 84,23) | 2 jacks PJ-324, solda 0,5 mm Sn63 15 g, fluxo pastoso 10 g, malha dessoldadora 1,5 mm, cabo flat 14 vias 26 AWG, alicate de corte 4,5", alicate de decapar |
+| Em casa | Multímetro, furadeira e brocas (4 mm para o pino central das chaves e ~1,5 mm para o terminal fora da grade), filamento PETG preto |
+
+## Falta: sexta, 18/12
+
+Hu Infinito, CLN 205, bloco A, loja 21, WhatsApp (61) 3964-8800. Férias coletivas de 21/12 a 03/01, então tem de ser até sexta.
+
+- [ ] Retirar o pedido do site.
+- [ ] Comprar no balcão os parafusos M2 cabeça panela Phillips, avulsos (o kit M2 está esgotado na Hu Infinito e na SmartKits):
+  - 6 × M2 × 6 mm (o modelo usa 5: 4 na DEV-KIT e 1 no canto de trás da tampa)
+  - 4 × M2 × 8 mm (usa 3)
+  - 4 × M2 × 10 mm (usa 4)
+  - 12 porcas M2
+  - 4 arruelas M2 (os furos da DEV-KIT são de 3 mm)
+- [ ] Na papelaria: fita dupla face de espuma, para colar o multiplexador.
+
+Só se quiser reserva, porque já vieram na SmartKits: placa perfurada e resistores de 10 kΩ.
