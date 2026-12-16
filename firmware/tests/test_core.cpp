@@ -128,12 +128,14 @@ static void test_scales_and_positions() {
   CHECK(lead_position(f, 53, prev, 0) == 0);   // sem acorde anterior: fundamental
 }
 
-// Bancada: aparelho + circuito simulado.
+// Bancada: aparelho + circuito simulado. Guarda a saída MIDI com o ms em que cada byte saiu.
 struct Bench {
+  static constexpr int kMidiMax = 16384;
   Config cfg;
   SimHal hal;
   Device dev;
-  uint8_t midi[2048];
+  uint8_t midi[kMidiMax];
+  uint32_t midi_t[kMidiMax];
   int midi_n = 0;
   explicit Bench(int keys = 7) {
     if (keys == 14) config_14_keys(cfg); else config_7_keys(cfg);
@@ -146,7 +148,9 @@ struct Bench {
     for (int i = 0; i < ms; i++) {
       hal.tick();
       dev.control_tick();
-      midi_n += dev.midi_pop(midi + midi_n, (int)sizeof(midi) - midi_n);
+      int n = dev.midi_pop(midi + midi_n, kMidiMax - midi_n);
+      for (int j = 0; j < n; j++) midi_t[midi_n + j] = dev.now_ms() - 1;  // o tique que gerou
+      midi_n += n;
     }
   }
   void press(int k) { hal.set_key(k, true); run(6); }
@@ -158,13 +162,37 @@ struct Bench {
     for (int i = 0; i < (clicks < 0 ? -clicks : clicks); i++) hal.encoder_step(clicks > 0 ? 1 : -1);
     run(4 * (clicks < 0 ? -clicks : clicks) + 4);
   }
-  // Conta mensagens MIDI (status, nota) desde o índice from.
+  // Conta mensagens MIDI (status, nota) desde o índice from. Anda pelo tamanho de cada mensagem:
+  // as de tempo real (clock, start, stop) têm 1 byte.
   int count(uint8_t status, int note = -1, int from = 0) const {
     int n = 0;
-    for (int i = from; i + 2 < midi_n + 1; i += 3)
-      if (midi[i] == status && (note < 0 || midi[i + 1] == note)) n++;
+    for (int i = from; i < midi_n; i += midi_msg_len(midi[i]))
+      if (midi[i] == status && (note < 0 || (i + 1 < midi_n && midi[i + 1] == note))) n++;
     return n;
   }
+  // Mensagens de status com hora em [t0, t1).
+  int count_between(uint8_t status, uint32_t t0, uint32_t t1) const {
+    int n = 0;
+    for (int i = 0; i < midi_n; i += midi_msg_len(midi[i]))
+      if (midi[i] == status && midi_t[i] >= t0 && midi_t[i] < t1) n++;
+    return n;
+  }
+  // Índice da primeira mensagem de status (e nota) desde from, ou -1.
+  int find(uint8_t status, int note = -1, int from = 0) const {
+    for (int i = from; i < midi_n; i += midi_msg_len(midi[i]))
+      if (midi[i] == status && (note < 0 || (i + 1 < midi_n && midi[i + 1] == note))) return i;
+    return -1;
+  }
+  // Notas ligadas (note on, canal 1) desde from, na ordem, com a hora de cada uma.
+  int note_ons(int from, uint8_t* notes, uint32_t* at, int max) const {
+    int n = 0;
+    for (int i = from; i < midi_n && n < max; i += midi_msg_len(midi[i]))
+      if (midi[i] == 0x90) { notes[n] = midi[i + 1]; at[n] = midi_t[i]; n++; }
+    return n;
+  }
+  // Vermelho apertado durante f().
+  template <class F> void with_red(F f) { hal.set_fn(2, true); run(6); f(); hal.set_fn(2, false); run(6); }
+  void click_joy() { hal.set_joy_sw(true); run(6); hal.set_joy_sw(false); run(6); }
   float render_peak(int ms) {
     float L[48], R[48], pk = 0;
     for (int b = 0; b < ms; b++) {
@@ -423,6 +451,8 @@ static void test_menu() {
   const EngineState& e = b.dev.engine();
   b.click_enc();
   CHECK(e.menu_level == 1 && e.menu_page == 0);
+  b.turn(1);  // TEMPO, ACORDE, MODO
+  CHECK(e.menu_page == 1);
   b.click_enc();  // ACORDE
   CHECK(e.menu_level == 2 && e.menu_item == 0);
   b.click_enc();  // condução: mudar
@@ -524,7 +554,8 @@ static void test_hold_and_note_mode() {
   CHECK(!b.dev.engine().chord_on);
   CHECK(b.count(0x80, -1, mark) == 4);
   // Desligar o hold solta o acorde retido.
-  b.tap_fn(2);  // volta ao modo acorde
+  for (int i = 0; i < 4; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → ACORDE
+  CHECK(b.dev.engine().mode == kModeChord);
   b.press(1);
   b.release(1);
   CHECK(b.dev.engine().chord_latched);
@@ -596,7 +627,7 @@ static void test_function_shift() {
   b.tap_fn(1);
   CHECK(b.dev.engine().sound[kLayerNote] == 4);
   // Vermelho + girar: oitava do acorde.
-  b.tap_fn(2);
+  for (int i = 0; i < 4; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → ACORDE
   b.hal.set_fn(2, true);
   b.run(6);
   b.turn(1);

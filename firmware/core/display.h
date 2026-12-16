@@ -46,8 +46,7 @@ class Display {
 
 struct EngineState;
 struct InputState;
-class Synth;
-// Desenha a tela principal a partir do estado da lógica, da entrada e da síntese.
-void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth& s, bool flats);
+// Desenha a tela principal a partir do estado da lógica e da entrada.
+void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats);
 
 }  // namespace openchord

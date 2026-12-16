@@ -1,9 +1,23 @@
 // Saída MIDI: monta as mensagens e guarda os bytes numa fila para a UART (placa) ou o Web MIDI
 // (simulador). Um produtor e um consumidor na mesma tarefa de controle.
+//
+// A fila só guarda mensagens inteiras: as de canal têm 3 bytes, as de tempo real (clock, start,
+// stop) têm 1. pop() também só devolve mensagens inteiras, então quem lê pode andar pela saída
+// com midi_msg_len() sem cortar nenhuma.
 #pragma once
 #include <stdint.h>
 
 namespace openchord {
+
+enum : uint8_t { kMidiClock = 0xF8, kMidiStart = 0xFA, kMidiStop = 0xFC };
+
+// Tamanho da mensagem pelo byte de status: 1 no tempo real, 2 em program change e aftertouch de
+// canal, 3 nas outras de canal.
+inline int midi_msg_len(uint8_t status) {
+  if (status >= 0xF8) return 1;
+  uint8_t t = status & 0xF0;
+  return t == 0xC0 || t == 0xD0 ? 2 : 3;
+}
 
 class MidiOut {
  public:
@@ -15,13 +29,23 @@ class MidiOut {
     v = v < 0 ? 0 : (v > 16383 ? 16383 : v);
     msg3(0xE0 | (ch & 15), (uint8_t)(v & 127), (uint8_t)(v >> 7));
   }
+  // Tempo real, 1 byte: kMidiClock (24 por semínima), kMidiStart, kMidiStop.
+  void realtime(uint8_t status) {
+    if (free_space() < 1) return;
+    put(status);
+    count_++;
+  }
 
-  // Tira até max bytes da fila. Devolve quantos.
+  // Tira até max bytes da fila, só em mensagens inteiras. Devolve quantos.
   int pop(uint8_t* out, int max) {
     int n = 0;
-    while (n < max && tail_ != head_) {
-      out[n++] = buf_[tail_];
-      tail_ = (uint16_t)((tail_ + 1) % kSize);
+    while (tail_ != head_) {
+      int len = midi_msg_len(buf_[tail_]);
+      if (n + len > max) break;
+      for (int i = 0; i < len; i++) {
+        out[n++] = buf_[tail_];
+        tail_ = (uint16_t)((tail_ + 1) % kSize);
+      }
     }
     return n;
   }
@@ -30,13 +54,17 @@ class MidiOut {
 
  private:
   static constexpr int kSize = 512;
+  int free_space() const { return (tail_ - head_ - 1 + kSize) % kSize; }
   void put(uint8_t b) {
-    uint16_t next = (uint16_t)((head_ + 1) % kSize);
-    if (next == tail_) return;  // cheia: descarta (o consumidor drena a cada 1 ms)
     buf_[head_] = b;
-    head_ = next;
+    head_ = (uint16_t)((head_ + 1) % kSize);
   }
-  void msg3(uint8_t s, uint8_t a, uint8_t b) { put(s); put(a); put(b); count_++; }
+  // Cheia: descarta a mensagem inteira (o consumidor drena a cada 1 ms).
+  void msg3(uint8_t s, uint8_t a, uint8_t b) {
+    if (free_space() < 3) return;
+    put(s); put(a); put(b);
+    count_++;
+  }
 
   uint8_t buf_[kSize];
   uint16_t head_ = 0, tail_ = 0;
