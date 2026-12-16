@@ -162,6 +162,10 @@ int32_t* sim_debug() {
   d[i++] = e.bpm;
   d[i++] = e.clock_out;
   d[i++] = e.style;
+  d[i++] = e.fx_on;
+  d[i++] = e.dly_div;
+  d[i++] = s.delay_current() / 48;  // ms
+  d[i++] = (int32_t)(s.delay_peak() * 1000.f);
   return d;
 }
 

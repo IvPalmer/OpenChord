@@ -20,8 +20,9 @@
     key: 40, scale: 41, noteOct: 42, chordOct: 43, volume: 44, sndChord: 45, sndNote: 46,
     chordOn: 47, latched: 48, chordN: 49, chordNotes: 50, lastNote: 56, bend: 57, vib: 58,
     speaker: 59, ms: 60, midiSent: 61, keys: 62, brightChord: 63, brightNote: 64, flats: 65,
-    chordDir: 66, bpm: 67, clockOut: 68, style: 69,
+    chordDir: 66, bpm: 67, clockOut: 68, style: 69, fxOn: 70, dlyDiv: 71, dlyMs: 72, dlyPeak: 73,
   };
+  const DELAY_DIVS = ['1/4', '1/8.', '1/4t', '1/8', '1/8t', '1/16', '1/16t'];  // fx.h, kDelayDivs
   const MODES = ['ACORDE', 'NOTA', 'STRUM', 'ARP', 'REPEAT', 'SEQ', 'LOOP'];  // engine.h, Mode
   const PIN = { SIG: 0, S0: 1, S1: 2, S2: 3, S3: 4, JOY_X: 5, JOY_Y: 6, ENC_A: 7, ENC_B: 8, ENC_SW: 9,
     FN_GRAY: 10, FN_YELLOW: 11, FN_RED: 12, JACK: 13, PCM_BCK: 14, PCM_WS: 15, PCM_DOUT: 16,
@@ -598,6 +599,9 @@
       ['vozes', `acorde ${d[DBG.vChord]}/8 · notas ${d[DBG.vNote]}/8 (2 osciladores cada)`],
       ['alto-falante', d[DBG.speaker] ? 'ligado' : 'mudo: fone conectado'],
       ['saturou', d[DBG.clipped] + ' amostras'],
+      ['delay', d[DBG.fxOn]
+        ? `${DELAY_DIVS[d[DBG.dlyDiv]]} a ${d[DBG.bpm]} BPM = ${d[DBG.dlyMs]} ms · ecos ${db(d[DBG.dlyPeak] / 1000)}`
+        : 'efeitos desligados'],
     ]);
     $('#speaker').classList.toggle('mudo', !d[DBG.speaker]);
     $('#batv').innerHTML = kv([
