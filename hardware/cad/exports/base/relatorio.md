@@ -152,11 +152,11 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 | KY-023 | VRx, VRy | GPIO21, GPIO22 | 11, 12 | ADC; o clique (SW) vai ao C15 do multiplexador |
 | KY-040 | CLK, DT, SW | GPIO47, GPIO48, GPIO23 | 37, 33, 7 |  |
 | Funções | cinza, amarela, vermelha | GPIO3, GPIO4, GPIO5 | 19, 18, 16 | pull-up de 10 kΩ no módulo |
-| GY-PCM5102 | BCK, LCK, DIN | GPIO32, GPIO33, GPIO26 | 26, 29, 31 |  |
-| PJ-324 nº 2 (MIDI) | TX | GPIO27 | 38 | pelo 10 Ω na ponta; 33 Ω do 3V3 no anel |
+| GY-PCM5102 | BCK, LCK, DIN | GPIO32, GPIO33, GPIO24 | 26, 29, 27 | DIN no GPIO24 (issue #7) |
+| PJ-324 nº 2 (MIDI) | TX | GPIO25 | 28 | pelo 10 Ω na ponta; 33 Ω do 3V3 no anel; GPIO25 (issue #7) |
 | PJ-324 nº 1 | contato de chave | GPIO46 | 36 | pull-up de 10 kΩ na placa perfurada |
 | OLED + codec | SDA, SCL | GPIO7, GPIO8 | 3, 5 | I²C do codec da placa |
-| HW-189 | D−, D+ | GPIO24, GPIO25 | 27, 28 | USB1P1 |
+| HW-189 | D−, D+ | GPIO26, GPIO27 | 31, 38 | USB OTG Full-Speed (issue #7); os GPIO24/25 são do USB Serial/JTAG |
 | MH-CD42 (pela gangorra) | OUT | 5V | 2, 4 | conferir com multímetro antes de ligar |
 | todos | GND | GND | 6, 9, 14, 20, 25, 30, 34, 39 |  |
 | KY-023, KY-040, funções, OLED, multiplexador, placa perfurada | VCC | 3V3 | 1, 17 | 3V3, não 5 V: os pull-ups ficam no VCC de cada módulo e os GPIOs do P4 não toleram 5 V (OLED: conferir que o módulo funciona em 3,3 V) |
