@@ -4,15 +4,27 @@
 
 namespace openchord {
 
+// As novas (issue #8) entram no fim, para não mudar o índice das outras. Nas de 5 e 6 notas os
+// acordes vêm de uma escala de 7: maior na pentatônica maior, menor na menor, dórico no blues.
 const Scale kScales[kNumScales] = {
-    {"maior", {0, 2, 4, 5, 7, 9, 11}, 0},
-    {"menor", {0, 2, 3, 5, 7, 8, 10}, 3},
-    {"menor harm", {0, 2, 3, 5, 7, 8, 11}, 3},
-    {"dorico", {0, 2, 3, 5, 7, 9, 10}, 10},
-    {"mixolidio", {0, 2, 4, 5, 7, 9, 10}, 5},
-    {"lidio", {0, 2, 4, 6, 7, 9, 11}, 7},
-    {"frigio", {0, 1, 3, 5, 7, 8, 10}, 8},
+    {"maior", 7, {0, 2, 4, 5, 7, 9, 11}, 0, -1},
+    {"menor", 7, {0, 2, 3, 5, 7, 8, 10}, 3, -1},
+    {"menor harm", 7, {0, 2, 3, 5, 7, 8, 11}, 3, -1},
+    {"dorico", 7, {0, 2, 3, 5, 7, 9, 10}, 10, -1},
+    {"mixolidio", 7, {0, 2, 4, 5, 7, 9, 10}, 5, -1},
+    {"lidio", 7, {0, 2, 4, 6, 7, 9, 11}, 7, -1},
+    {"frigio", 7, {0, 1, 3, 5, 7, 8, 10}, 8, -1},
+    {"menor mel", 7, {0, 2, 3, 5, 7, 9, 11}, 3, -1},
+    {"penta maior", 5, {0, 2, 4, 7, 9}, 0, 0},
+    {"penta menor", 5, {0, 3, 5, 7, 10}, 3, 1},
+    {"blues", 6, {0, 3, 5, 6, 7, 10}, 3, 3},
 };
+
+int degree_offset(int scale, int degree) {
+  const Scale& s = kScales[clampi(scale, 0, kNumScales - 1)];
+  int d = clampi(degree, 0, 6);
+  return s.steps[d % s.n] + 12 * (d / s.n);
+}
 
 // Mapa próprio do joystick (não é o do HiChord): a parte de cima empilha terças da escala,
 // a de baixo troca a cor do acorde.
@@ -53,10 +65,27 @@ Chord build_chord(int key, int scale, int degree, JoyDir dir) {
   degree = clampi(degree, 0, 6);
   key = wrap12(key);
   Chord c{};
+  int off = degree_offset(scale, degree);
   c.degree = (uint8_t)degree;
-  c.root_pc = (uint8_t)wrap12(key + kScales[scale].steps[degree]);
-  int third = stack(scale, degree, 2), fifth = stack(scale, degree, 4);
-  int seventh = stack(scale, degree, 6), ninth = stack(scale, degree, 8);
+  c.root_off = (uint8_t)off;
+  c.root_pc = (uint8_t)wrap12(key + off);
+  // Grau da fundamental na escala dos acordes.
+  int h = kScales[scale].harmony < 0 ? scale : kScales[scale].harmony;
+  int hd = -1;
+  for (int i = 0; i < 7; i++)
+    if (kScales[h].steps[i] == off % 12) hd = i;
+  int third, fifth, seventh, ninth;
+  if (hd >= 0) {
+    third = stack(h, hd, 2), fifth = stack(h, hd, 4);
+    seventh = stack(h, hd, 6), ninth = stack(h, hd, 8);
+    c.roman = (uint8_t)hd;
+  } else {
+    // Nota fora da escala dos acordes (a ♭5 do blues): diminuto de passagem para o grau de cima.
+    third = 3, fifth = 6, seventh = 9, ninth = 14;
+    for (int i = 0; i < 7; i++)
+      if (kScales[h].steps[i] == (off + 1) % 12) c.roman = (uint8_t)i;
+    c.roman_acc = -1;
+  }
   auto set = [&c](std::initializer_list<int> ivs) {
     c.n = 0;
     for (int v : ivs) c.iv[c.n++] = (uint8_t)v;
@@ -80,7 +109,8 @@ Chord build_chord(int key, int scale, int degree, JoyDir dir) {
 }
 
 int voice_chord(const Chord& c, int key, int scale, int base_note, bool bass, uint8_t* out, int max) {
-  int root = base_note + wrap12(key) + kScales[clampi(scale, 0, kNumScales - 1)].steps[c.degree];
+  (void)scale;
+  int root = base_note + wrap12(key) + c.root_off;
   int n = 0;
   if (bass && n < max && root - 12 >= 0) out[n++] = (uint8_t)(root - 12);
   for (int i = 0; i < c.n && n < max; i++) {
@@ -90,10 +120,59 @@ int voice_chord(const Chord& c, int key, int scale, int base_note, bool bass, ui
   return n;
 }
 
+int voice_position(const Chord& c, int root_note, int pos, uint8_t* out, int max) {
+  int n = c.n, w = 0;
+  if (n <= 0) return 0;
+  for (int j = 0; j < n && w < max; j++) {
+    int t = j + pos;
+    int oct = t >= 0 ? t / n : -((-t + n - 1) / n);  // divisão arredondando para baixo
+    int note = root_note + c.iv[t - oct * n] + 12 * oct;
+    if (note >= 0 && note <= 127) out[w++] = (uint8_t)note;
+  }
+  return w;
+}
+
+static int mean_x4(const uint8_t* a, int n) {  // média × 4, sem ponto flutuante
+  int s = 0;
+  for (int i = 0; i < n; i++) s += a[i];
+  return n ? 4 * s / n : 0;
+}
+
+static int nearest(const uint8_t* a, int n, int v) {
+  int best = 127;
+  for (int i = 0; i < n; i++) {
+    int d = a[i] > v ? a[i] - v : v - a[i];
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+int lead_position(const Chord& c, int root_note, const uint8_t* prev, int prev_n) {
+  if (prev_n <= 0) return 0;
+  uint8_t home[kMaxChordTones], cand[kMaxChordTones];
+  int hn = voice_position(c, root_note, 0, home, kMaxChordTones);
+  int home_mean = mean_x4(home, hn);
+  int best = 0, best_cost = 1 << 30;
+  for (int p = -c.n; p <= c.n; p++) {
+    int n = voice_position(c, root_note, p, cand, kMaxChordTones);
+    int drift = mean_x4(cand, n) - home_mean;
+    if (drift < 0) drift = -drift;
+    if (n == 0 || drift > 4 * 7) continue;
+    // Distância de cada nota nova à anterior mais perto, e de cada anterior à nova mais perto.
+    int cost = 0;
+    for (int i = 0; i < n; i++) cost += nearest(prev, prev_n, cand[i]);
+    for (int i = 0; i < prev_n; i++) cost += nearest(cand, n, prev[i]);
+    cost = cost * 8 + drift;  // no empate, a mais perto da posição fundamental
+    if (cost < best_cost) { best_cost = cost; best = p; }
+  }
+  return best;
+}
+
 int scale_note(int key, int scale, int degree, int octave, int base_note) {
   scale = clampi(scale, 0, kNumScales - 1);
-  int d = ((degree % 7) + 7) % 7;
-  int note = base_note + 12 * (octave + (degree - d) / 7) + wrap12(key) + kScales[scale].steps[d];
+  int n = kScales[scale].n;
+  int d = ((degree % n) + n) % n;
+  int note = base_note + 12 * (octave + (degree - d) / n) + wrap12(key) + kScales[scale].steps[d];
   return clampi(note, 0, 127);
 }
 
@@ -182,7 +261,8 @@ void roman_name(const Chord& c, char* out, int max) {
     if (c.iv[i] == 6) dim = true;
     if (c.iv[i] == 8) aug = true;
   }
-  b.add(minor ? kLower[c.degree] : kUpper[c.degree]);
+  if (c.roman_acc < 0) b.add("b");
+  b.add(minor ? kLower[c.roman % 7] : kUpper[c.roman % 7]);
   if (minor && dim) b.add("o");
   else if (aug && !minor) b.add("+");
 }

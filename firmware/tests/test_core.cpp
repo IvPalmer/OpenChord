@@ -86,6 +86,48 @@ static void test_theory() {
   note_name(61, true, n, sizeof n); CHECK_STR(n, "Db4");
 }
 
+static void test_scales_and_positions() {
+  printf("escalas novas e posição das vozes (issue #8)\n");
+  char n[16];
+  // Menor melódica de dó: Cm, Dm, Ebaug, F, G, Adim, Bdim.
+  const char* mel[7] = {"Cm", "Dm", "Ebaug", "F", "G", "Adim", "Bdim"};
+  for (int d = 0; d < 7; d++) { name_of(0, 7, d, kDirCenter, n); CHECK_STR(n, mel[d]); }
+  // Pentatônica maior de dó: os acordes vêm de dó maior; as teclas 6 e 7 voltam a C e Dm em cima.
+  const char* pmaj[7] = {"C", "Dm", "Em", "G", "Am", "C", "Dm"};
+  for (int d = 0; d < 7; d++) { name_of(0, 8, d, kDirCenter, n); CHECK_STR(n, pmaj[d]); }
+  CHECK(degree_offset(8, 5) == 12 && degree_offset(8, 6) == 14);
+  Chord c = build_chord(0, 8, 3, kDirCenter);
+  roman_name(c, n, sizeof n); CHECK_STR(n, "V");
+  // Pentatônica menor de lá: acordes de lá menor.
+  const char* pmin[7] = {"Am", "C", "Dm", "Em", "G", "Am", "C"};
+  for (int d = 0; d < 7; d++) { name_of(9, 9, d, kDirCenter, n); CHECK_STR(n, pmin[d]); }
+  // Blues de lá: acordes de lá dórico; a b5 vira diminuto de passagem.
+  const char* blues[7] = {"Am", "C", "D", "D#dim", "Em", "G", "Am"};
+  for (int d = 0; d < 7; d++) { name_of(9, 10, d, kDirCenter, n); CHECK_STR(n, blues[d]); }
+  name_of(9, 10, 3, kDirUp, n); CHECK_STR(n, "D#dim7");
+  c = build_chord(9, 10, 3, kDirCenter);
+  roman_name(c, n, sizeof n); CHECK_STR(n, "bvo");
+  CHECK(scale_note(0, 8, 5, 0, 60) == 72);  // pentatônica: a 6ª tecla já é a oitava
+  CHECK(scale_note(9, 10, 3, 0, 60) == 75);  // blues de lá: Eb
+  // Posições: fundamental, inversões, notas de cima descendo, oitava acima.
+  uint8_t v[8];
+  c = build_chord(0, 0, 0, kDirCenter);
+  CHECK(voice_position(c, 48, 0, v, 8) == 3 && v[0] == 48 && v[1] == 52 && v[2] == 55);
+  voice_position(c, 48, 1, v, 8); CHECK(v[0] == 52 && v[1] == 55 && v[2] == 60);
+  voice_position(c, 48, 2, v, 8); CHECK(v[0] == 55 && v[1] == 60 && v[2] == 64);
+  voice_position(c, 48, -1, v, 8); CHECK(v[0] == 43 && v[1] == 48 && v[2] == 52);
+  voice_position(c, 48, 3, v, 8); CHECK(v[0] == 60 && v[1] == 64 && v[2] == 67);
+  // Condução: de C (48 52 55) o F fica C-F-A e o G fica D-G-B.
+  uint8_t prev[3] = {48, 52, 55};
+  Chord f = build_chord(0, 0, 3, kDirCenter);
+  CHECK(lead_position(f, 53, prev, 3) == -1);
+  voice_position(f, 53, -1, v, 8); CHECK(v[0] == 48 && v[1] == 53 && v[2] == 57);
+  Chord g = build_chord(0, 0, 4, kDirCenter);
+  CHECK(lead_position(g, 55, prev, 3) == -1);
+  CHECK(lead_position(c, 48, prev, 3) == 0);   // o mesmo acorde não se mexe
+  CHECK(lead_position(f, 53, prev, 0) == 0);   // sem acorde anterior: fundamental
+}
+
 // Bancada: aparelho + circuito simulado.
 struct Bench {
   Config cfg;
@@ -446,6 +488,7 @@ static void test_display() {
 
 int main() {
   test_theory();
+  test_scales_and_positions();
   test_input();
   test_chord_mode();
   test_hold_and_note_mode();
