@@ -191,9 +191,26 @@ struct Bench {
       if (midi[i] == 0x90) { notes[n] = midi[i + 1]; at[n] = midi_t[i]; n++; }
     return n;
   }
-  // Vermelho apertado durante f().
-  template <class F> void with_red(F f) { hal.set_fn(2, true); run(6); f(); hal.set_fn(2, false); run(6); }
+  // Botão f apertado durante g(). Espera 40 ms antes de g(): tecla e botão a até 30 ms um do outro
+  // valem como tocar, e aqui o botão vem primeiro.
+  static constexpr int kLate = 40;
+  template <class G> void with_fn(int f, G g) { hal.set_fn(f, true); run(kLate); g(); hal.set_fn(f, false); run(6); }
+  template <class G> void with_red(G g) { with_fn(2, g); }
+  // Tecla segurada, depois um toque curto do botão f: ajusta a tecla.
+  void edit(int f) { run(kLate); tap_fn(f); }
   void click_joy() { hal.set_joy_sw(true); run(6); hal.set_joy_sw(false); run(6); }
+  // Menu: abre, vai à página e ao item e entra nele (nível 3, mudando o valor). As páginas são
+  // contadas a partir da que o menu lembra.
+  void menu_item(int page, int item) {
+    click_enc();
+    if (page != dev.engine().menu_page) turn(page - dev.engine().menu_page);
+    click_enc();
+    if (item) turn(item);
+    click_enc();
+  }
+  void menu_close() {
+    for (int i = 0; i < 4 && dev.engine().menu_level; i++) click_enc(520);
+  }
   float render_peak(int ms) {
     float L[48], R[48], pk = 0;
     for (int b = 0; b < ms; b++) {
@@ -310,27 +327,29 @@ static void test_chord_expression() {
   printf("expressão do acorde (issue #8)\n");
   Bench b;
   const EngineState& e = b.dev.engine();
-  // Tecla apertada + encoder: inversão dela. C com baixo C2 vira E3 G3 C4 (C, com o baixo em C).
+  // Tecla segurada e depois o amarelo: próxima inversão dela. C com baixo C2 vira E3 G3 C4 (C, com o
+  // baixo em C).
   b.press(0);
   int mark = b.midi_n;
-  b.turn(1);
+  b.edit(1);
   CHECK(e.key_inv[0] == 1 && e.chord_pos == 1);
   CHECK(e.chord_n == 4 && e.chord_notes[0] == 36 && e.chord_notes[1] == 52 && e.chord_notes[3] == 60);
   CHECK(b.count(0x80, 48, mark) == 1 && b.count(0x90, 60, mark) == 1 && b.count(0x90, 36, mark) == 0);
   CHECK_STR(e.chord_name, "C");
-  b.turn(5);
-  CHECK(e.key_inv[0] == 2);  // tríade: até a 2ª inversão
+  b.edit(1);
+  CHECK(e.key_inv[0] == 2);
+  b.edit(1);
+  CHECK(e.key_inv[0] == 0 && e.chord_notes[1] == 48);  // tríade: depois da 2ª, a fundamental
+  b.edit(1);
+  b.edit(1);
+  CHECK(e.key_inv[0] == 2 && e.sound[kLayerChord] == 0);  // o amarelo não trocou o som
   b.release(0);
   // A inversão fica na tecla: tocar de novo já sai na 2ª.
   b.press(0);
   CHECK(e.chord_notes[1] == 55 && e.chord_notes[2] == 60 && e.chord_notes[3] == 64);
-  // Apertado + girar com a tecla: oitava só dela.
-  b.hal.set_enc_sw(true);
-  b.run(5);
-  b.turn(1);
-  b.hal.set_enc_sw(false);
-  b.run(5);
-  CHECK(e.key_oct[0] == 1 && e.scale == 0);
+  // Vermelho: oitava só dela, sem trocar o modo.
+  b.edit(2);
+  CHECK(e.key_oct[0] == 1 && e.scale == 0 && e.mode == kModeChord);
   CHECK(e.chord_notes[0] == 48 && e.chord_notes[1] == 67);
   b.release(0);
   b.press(1);
@@ -341,7 +360,8 @@ static void test_chord_expression() {
   const EngineState& e2 = b2.dev.engine();
   b2.dev.engine_for_test().set_bass(kBassInversion);
   b2.press(0);
-  b2.turn(2);
+  b2.edit(1);
+  b2.edit(1);
   CHECK_STR(e2.chord_name, "C/G");
   CHECK(e2.chord_notes[0] == 43);
   b2.release(0);
@@ -452,8 +472,9 @@ static void test_menu() {
   const EngineState& e = b.dev.engine();
   b.click_enc();
   CHECK(e.menu_level == 1 && e.menu_page == 0);
-  b.turn(1);  // TEMPO, ACORDE, MODO
+  b.turn(1);  // TOCAR, ACORDE, MODO, TEMPO, SOM
   CHECK(e.menu_page == 1);
+  CHECK_STR(kMenuPages[e.menu_page].name, "ACORDE");
   b.click_enc();  // ACORDE
   CHECK(e.menu_level == 2 && e.menu_item == 0);
   b.click_enc();  // condução: mudar
@@ -467,11 +488,15 @@ static void test_menu() {
   b.turn(1);
   CHECK(e.bass == kBassInversion);
   b.click_enc();
-  // As teclas tocam com o menu aberto, e o baixo novo já vale.
+  // As teclas tocam com o menu aberto, e o baixo novo já vale. Com a tecla apertada, o encoder
+  // continua no menu (mapa v2: ele não ajusta mais a tecla).
   b.press(0);
-  b.turn(1);  // tecla apertada: o encoder ajusta a inversão dela, mesmo com o menu
-  CHECK(e.key_inv[0] == 1 && e.menu_item == 1);
+  b.turn(1);
+  CHECK(e.key_inv[0] == 0 && e.menu_item == 2 && e.key == 0);
+  b.edit(1);  // a inversão vem do amarelo
+  CHECK(e.key_inv[0] == 1 && e.menu_level == 2);
   CHECK_STR(e.chord_name, "C/E");
+  b.turn(-1);
   b.release(0);
   // Trava numa tecla e "limpar travas" no menu.
   b.press(2);
@@ -483,8 +508,8 @@ static void test_menu() {
   b.joy(0, 0);
   b.release(2);
   CHECK(e.key_lock[2] == kDirUp);
-  b.turn(2);  // limpar travas
-  CHECK(e.menu_item == 3);
+  b.turn(6);  // limpar travas
+  CHECK(e.menu_item == 7);
   b.click_enc();
   CHECK(e.key_lock[2] == kDirCenter && e.menu_level == 2);
   // Segurar parado 0,5 s volta um nível; o soltar não conta como clique.
@@ -528,9 +553,11 @@ static void test_tempo() {
   Bench b;
   const EngineState& e = b.dev.engine();
   CHECK(e.bpm == 120 && !e.clock_out);
-  // Menu TEMPO (a primeira página): bpm de 1 em 1.
+  // Menu TEMPO (a quarta página): bpm de 1 em 1.
   b.click_enc();
-  CHECK(e.menu_level == 1 && e.menu_page == 0);
+  b.turn(3);
+  CHECK(e.menu_level == 1 && e.menu_page == 3);
+  CHECK_STR(kMenuPages[e.menu_page].name, "TEMPO");
   b.click_enc();
   b.click_enc();
   CHECK(e.menu_level == 3 && e.menu_item == 0);
@@ -598,6 +625,7 @@ static void test_tempo() {
   Bench c;
   const EngineState& ce = c.dev.engine();
   c.click_enc();
+  c.turn(3);
   c.click_enc();
   c.turn(2);
   CHECK(ce.menu_item == 2);
@@ -643,21 +671,23 @@ static void test_mode_select() {
     b.tap_fn(2);
     CHECK(e.mode == m && e.overlay == kOvMode);
   }
-  // Vermelho + tecla 1–5: modo direto. A tecla não toca, nem ao soltar, e o soltar do vermelho
-  // não avança o modo. 6 e 7 ficam para SEQ e LOOP.
+  // Vermelho + tecla 1–7: modo direto. A tecla não toca, nem ao soltar, e o soltar do vermelho
+  // não avança o modo. 6 e 7 (SEQ e LOOP) ainda não existem: avisam "em breve" e o modo fica.
   b.with_red([&] { b.press(3); b.release(3); });
   CHECK(e.mode == kModeArp && e.style == kModeArp && !e.chord_on);
   b.with_red([&] { b.press(1); b.release(1); });
   CHECK(e.mode == kModeNote && e.style == kModeArp);  // no NOTA, o estilo do acorde fica
   b.with_red([&] { b.press(4); b.release(4); });
   CHECK(e.mode == kModeRepeat);
-  b.with_red([&] { b.press(5); b.release(5); b.press(6); b.release(6); });
-  CHECK(e.mode == kModeRepeat);
+  b.with_red([&] { b.press(5); b.release(5); });
+  CHECK(e.mode == kModeRepeat && e.overlay == kOvSoon && e.soon == kSoonMode && e.ov_arg == kModeSeq);
+  b.with_red([&] { b.press(6); b.release(6); });
+  CHECK(e.mode == kModeRepeat && e.overlay == kOvSoon && e.ov_arg == kModeLoop);
   b.with_red([&] { b.press(0); b.release(0); });
   CHECK(e.mode == kModeChord);
   // Soltar o vermelho antes da tecla: o soltar da tecla também não toca.
   b.hal.set_fn(2, true);
-  b.run(6);
+  b.run(Bench::kLate);
   b.press(2);
   b.hal.set_fn(2, false);
   b.run(6);
@@ -931,16 +961,18 @@ static void test_repeat() {
 // Menu: páginas TEMPO e MODO, e tudo cabe nas linhas do OLED.
 static void test_menu_pages() {
   printf("menu: páginas TEMPO e MODO (issue #8)\n");
-  // Nomes em ASCII minúsculo; nome + valor cabem em 21 colunas (126 px).
+  // Nomes em ASCII minúsculo; valores em ASCII (nomes de nota, som e modo vêm em maiúsculas); nome
+  // + valor cabem em 21 colunas (126 px).
   EngineState probe;
-  bool ascii = true, fits = true;
+  bool ascii = true, fits = true, named = true;
   for (int p = 0; p < kNumMenuPages; p++)
     for (int i = 0; i < kMenuPages[p].n; i++) {
       int id = kMenuPages[p].items[i];
       const char* name = menu_item_name(id);
+      named = named && name[0];
       for (const char* c = name; *c; c++) ascii = ascii && *c >= 32 && *c < 127 && !(*c >= 'A' && *c <= 'Z');
       // Os valores mais largos de cada item.
-      for (int v = 0; v < 8; v++) {
+      for (int v = 0; v < 24; v++) {
         probe.bpm = 300;
         probe.strum_ms = kStrumMsMax;
         probe.strum_down = true;
@@ -948,14 +980,29 @@ static void test_menu_pages() {
         probe.arp_div = probe.rep_div = (uint8_t)(v % kNumDivisions);
         probe.rep_gate = 90;
         probe.clock_out = v & 1;
+        probe.key = (int8_t)(v % 12);
+        probe.scale = (int8_t)(v % kNumScales);
+        probe.mode = (Mode)(v % kNumModes);
+        probe.hold = v & 1;
+        probe.volume = 100;
+        probe.chord_octave = probe.note_octave = -2;
+        probe.lead = v & 2;
+        probe.edit_key = 13;
+        probe.key_oct[13] = -2;
+        probe.key_inv[13] = (int8_t)(v % 4);
+        probe.key_lock[13] = (JoyDir)(v % kDirCount);
+        probe.sound[0] = probe.sound[1] = (uint8_t)(v % kNumPresets);
+        probe.bright[0] = probe.bright[1] = 100;
+        for (auto& f : probe.fav) f = (uint8_t)(v % kNumPresets);
         char val[16];
         Engine::menu_value(probe, id, val, sizeof val);
-        for (const char* c = val; *c; c++) ascii = ascii && *c >= 32 && *c < 127 && !(*c >= 'A' && *c <= 'Z');
+        for (const char* c = val; *c; c++) ascii = ascii && *c >= 32 && *c < 127;
         fits = fits && 2 + Display::text_width(name) + 6 + Display::text_width(val) <= 126;
       }
     }
   CHECK(ascii);
   CHECK(fits);
+  CHECK(named);
   // Última linha da tela: o parâmetro do modo mais largo deixa um espaço (6 px) antes do tempo.
   Display scratch;
   int tempo_x = tempo_mark(scratch, 56, 300);
@@ -1070,12 +1117,18 @@ static void test_hold_and_note_mode() {
   CHECK(b.count(0x81, 60, mark) == 1 && b.count(0x81, 64, mark) == 1);
   CHECK(b.count(0x80, -1, mark) == 0);  // nada saiu do acorde
   CHECK(b.dev.engine().chord_on);
-  // Encoder no modo nota: oitava.
-  b.turn(1);
-  CHECK(b.dev.engine().note_octave == 1);
+  // Oitava das notas: vermelho + encoder (mapa v2). O encoder sozinho é o tom, também no NOTA.
+  b.with_red([&] { b.turn(1); });
+  CHECK(b.dev.engine().note_octave == 1 && b.dev.engine().key == 0 && b.dev.engine().mode == kModeNote);
   b.press(0);
   CHECK(b.count(0x91, 72, mark) == 1);
   b.release(0);
+  b.turn(2);
+  CHECK(b.dev.engine().key == 2 && b.dev.engine().note_octave == 1);
+  b.press(0);
+  CHECK(b.count(0x91, 74, mark) == 1);  // D5: grau 1 de ré, uma oitava acima
+  b.release(0);
+  b.turn(-2);
   // Joystick no modo nota: pitch bend no canal 2 e vibrato (CC1).
   b.joy(1, 0);
   CHECK(b.count(0xE1, -1, mark) >= 1);

@@ -1,20 +1,24 @@
 // Lógica do instrumento: modos, hold, tom, escala, tempo, sons e o que vai para a síntese e para o
 // MIDI. Recebe eventos da entrada; não sabe nada de pinos nem de áudio.
 //
-// Controles (issues #5 e #8):
+// Controles, mapa v2 (issue #8):
 //   7 teclas            graus 1–7 (acorde ou nota, conforme o modo); duas teclas nos modos de
 //                       acorde: a de baixo dá o baixo, a de cima o acorde (slash)
-//   joystick            modos de acorde: tipo do acorde; modo nota: bend (←→) e vibrato (↑)
-//   clique do joystick  STOP: solta o acorde em hold, as notas, o arpejo e o repeat. Com uma
-//                       tecla de acorde apertada: trava nela o tipo do joystick (no centro,
-//                       destrava). Com o vermelho apertado: tap tempo
-//   encoder             modos de acorde: tom; modo nota: oitava das notas. Com uma tecla de acorde
-//                       apertada: inversão dela (apertado + girar: oitava dela)
-//   apertar + girar     escala
-//   cinza               toque: liga/desliga o HOLD; segurar + girar: volume
-//   amarelo             toque: próximo som da camada do modo; segurar + girar: brilho
-//   vermelho            toque: próximo modo (ACORDE, NOTA, STRUM, ARP, REPEAT); segurar + tecla
-//                       1–5: modo direto; segurar + girar: parâmetro do modo
+//   joystick            só expressão: tipo do acorde; no modo nota, bend (←→) e vibrato (↑)
+//   clique do joystick  STOP. Com uma tecla de acorde apertada: trava nela o tipo do joystick (no
+//                       centro, destrava). Com o vermelho apertado: tap tempo. No SEQ e no LOOP:
+//                       transporte
+//   encoder             sempre, com ou sem tecla e em qualquer modo: girar = tom; apertar e girar
+//                       = escala; clique = menu; segurar parado 0,5 s = volta um nível
+//   tecla e depois botão  ajusta a tecla segurada (com duas, a de cima): cinza oitava −1,
+//                       vermelho oitava +1, amarelo próxima inversão. Segurar o cinza 0,5 s:
+//                       HOLD, sem mexer na oitava
+//   botão e depois tecla  a tecla escolhe: cinza + 1–4 preset, amarelo + 1–7 favorito, vermelho +
+//                       1–7 modo (ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP)
+//   botão + girar       cinza volume, amarelo brilho, vermelho parâmetro do modo
+//   toque sozinho       cinza HOLD, amarelo próximo som, vermelho próximo modo
+// Os toques disparam ao soltar; giro, combinação ou pressão longa (0,5 s) consomem o toque. Tecla
+// e botão a até 30 ms um do outro valem como tocar: a tecla soa na hora e o atalho não vale.
 //
 // Os modos STRUM, ARP e REPEAT tocam o acorde como o ACORDE (slash, inversão, trava, condução);
 // só muda como as notas dele saem.
@@ -29,15 +33,25 @@
 
 namespace openchord {
 
-// Na ordem do vermelho e de vermelho + tecla 1–5.
-enum Mode : uint8_t { kModeChord, kModeNote, kModeStrum, kModeArp, kModeRepeat, kNumModes };
-const char* mode_name(int m);  // "ACORDE", "NOTA", "STRUM", "ARP", "REPEAT"
+// Na ordem do vermelho e de vermelho + tecla 1–7. SEQ e LOOP ainda não existem: escolhê-los mostra
+// "em breve" e o modo não muda (mode_ready).
+enum Mode : uint8_t {
+  kModeChord, kModeNote, kModeStrum, kModeArp, kModeRepeat, kModeSeq, kModeLoop, kNumModes
+};
+const char* mode_name(int m);  // "ACORDE", "NOTA", "STRUM", "ARP", "REPEAT", "SEQ", "LOOP"
+bool mode_ready(int m);
 
 enum Overlay : uint8_t {
   kOvNone, kOvVolume, kOvBright, kOvSound, kOvScale, kOvKey, kOvOctave, kOvChordOctave,
   kOvMode, kOvHold, kOvStop, kOvJack, kOvInversion, kOvKeyOctave, kOvLock, kOvLocksCleared,
-  kOvBpm, kOvTap, kOvModeParam,
+  kOvBpm, kOvTap, kOvModeParam, kOvSoon, kOvFav, kOvHoldPress,
 };
+
+// O que ainda não existe e mostra "em breve" (kOvSoon). Os PRs seguintes trocam o aviso pela função.
+enum Soon : uint8_t { kSoonMode, kSoonPreset, kSoonTransport };
+
+// Sons favoritos: amarelo + tecla 1–7 põe o favorito na camada do modo.
+constexpr int kNumFavs = 7;
 
 // Tempo (issue #8).
 constexpr int kBpmMin = 40, kBpmMax = 300;
@@ -56,18 +70,24 @@ constexpr int kStrumMsMin = 5, kStrumMsMax = 250;
 // Baixo do acorde: nenhum, a fundamental, ou a nota de baixo da inversão (C/E).
 enum BassMode : uint8_t { kBassOff, kBassRoot, kBassInversion, kBassCount };
 
-// Menu do encoder: clique abre e entra; girar navega ou muda; segurar 0,5 s volta um nível.
+// Menu do encoder: clique abre e entra; girar navega ou muda; segurar 0,5 s volta um nível. Todo
+// atalho tem um item aqui. As páginas seguem a ordem do mapa v2 (TOCAR, ACORDE, MODO, LOOP, TEMPO,
+// SOM, EFEITOS, JOYSTICK, PRESET, SISTEMA); só existem as que já têm itens.
 enum MenuItemId : uint8_t {
-  kMiLead, kMiBass, kMiTwoKeys, kMiClearLocks,                          // ACORDE
-  kMiBpm, kMiTap, kMiClockOut,                                          // TEMPO
-  kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate,  // MODO
+  kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct,       // TOCAR
+  kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock,
+  kMiClearLocks,                                                                // ACORDE
+  kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate,     // MODO
+  kMiBpm, kMiTap, kMiClockOut,                                                  // TEMPO
+  kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiFav1,          // SOM, e os
+  kMiFavLast = kMiFav1 + kNumFavs - 1,                                          // 7 favoritos
 };
 struct MenuPage {
   const char* name;
   uint8_t n;
-  uint8_t items[8];
+  uint8_t items[12];
 };
-constexpr int kNumMenuPages = 3;
+constexpr int kNumMenuPages = 5;
 extern const MenuPage kMenuPages[kNumMenuPages];
 const char* menu_item_name(int id);
 bool menu_item_is_action(int id);
@@ -86,6 +106,7 @@ struct EngineState {
   uint8_t volume = 80;      // 0..100
   uint8_t bright[kNumLayers] = {60, 60};
   uint8_t sound[kNumLayers] = {0, 3};  // PAD no acorde, LEAD nas notas
+  uint8_t fav[kNumFavs] = {0, 1, 2, 3, 4, 5, 0};  // índices em kPresets: os 6 sons, e o PAD de novo
   JoyDir joy = kDirCenter;
 
   // Acorde.
@@ -110,7 +131,8 @@ struct EngineState {
   int8_t key_inv[kMaxKeys] = {};  // inversão por tecla (0 = fundamental, ou a condução decide)
   int8_t key_oct[kMaxKeys] = {};  // oitava por tecla, -2..+2
   JoyDir key_lock[kMaxKeys] = {}; // tipo travado por tecla (centro = sem trava)
-  int8_t edit_key = -1;           // tecla do último ajuste de inversão, oitava ou trava (tela)
+  int8_t edit_key = 0;            // tecla do último ajuste de inversão, oitava ou trava (tela e
+                                  // menu ACORDE, onde o item "tecla" a escolhe)
 
   // Tempo e modos (issue #8).
   uint16_t bpm = 120;
@@ -137,6 +159,9 @@ struct EngineState {
   // Tela.
   Overlay overlay = kOvNone;
   uint32_t overlay_until = 0;
+  uint8_t soon = kSoonMode;  // kOvSoon: o que ainda não existe
+  int8_t ov_arg = 0;         // kOvSoon e kOvFav: o modo, o preset ou o favorito (base 0)
+  uint8_t hold_press = 0;    // kOvHoldPress: quanto do 0,5 s do cinza já passou, 0..100
   bool jack = false;
 };
 
@@ -166,7 +191,25 @@ class Engine {
  private:
   void key_down(int k);
   void key_up(int k);
+  void fn_down(int f);
+  void fn_up(int f);
   void fn_tap(int f);
+  void fn_long(uint32_t now_ms);
+  void key_edit(int f, int k);
+  void shortcut(int f, int k);
+  void key_octave(int k, int d);
+  void key_inversion(int k, int d);
+  void set_key_lock(int k, JoyDir dir);
+  void revoice_key(int k);
+  int key_chord_n(int k) const;
+  void set_hold(bool on);
+  void set_volume(int v);
+  void set_sound(int layer, int sound);
+  void set_bright(int layer, int v);
+  void step_mode(int d);
+  void load_preset(int p);
+  void transport();
+  void soon(Soon what, int arg);
   void enc_turn(int d);
   void enc_click();
   void menu_turn(int d);
@@ -206,7 +249,14 @@ class Engine {
   int8_t stack_[kMaxKeys] = {};  // teclas de acorde apertadas, a última no topo
   int stack_n_ = 0;
   Mode key_mode_[kMaxKeys] = {};  // modo em que cada tecla foi apertada
-  bool fn_down_[kNumFn] = {}, fn_used_[kNumFn] = {};
+  uint16_t keys_down_ = 0;        // bit por tecla apertada (qualquer modo, atalhos também)
+  uint32_t key_at_ = 0;           // hora da última tecla apertada
+  // Botões de função. used: o toque já foi consumido (giro, combinação, pressão longa ou atalho).
+  // first: apertado sem tecla nenhuma, então a próxima tecla é uma escolha numerada. key: tecla de
+  // acorde segurada antes dele, que o toque ajusta (-1 = nenhuma).
+  bool fn_down_[kNumFn] = {}, fn_used_[kNumFn] = {}, fn_first_[kNumFn] = {};
+  int8_t fn_key_[kNumFn] = {};
+  uint32_t fn_at_[kNumFn] = {};
   bool enc_down_ = false, enc_used_ = false, enc_long_ = false;
   uint32_t enc_down_at_ = 0;
   // Volta do joystick ao centro com a tecla apertada: espera um pouco, porque soltar a tecla e o
@@ -221,7 +271,7 @@ class Engine {
   uint8_t upper_[kMaxChordTones] = {};  // vozes de cima do último acorde, para a condução
   int upper_n_ = 0;
   bool chord_bass_ = false;  // chord_notes[0] é o baixo, fora das vozes de cima
-  bool key_shift_[kMaxKeys] = {};  // tecla apertada com o vermelho (escolheu o modo): o soltar não toca
+  bool key_shift_[kMaxKeys] = {};  // tecla usada como escolha de um botão (atalho): o soltar não toca
   // O que soa na camada do acorde: as notas sustentadas (acorde, strum, pulso do repeat, acorde
   // do "+acorde") e a nota do arpejo, que é uma só.
   uint8_t held_[kMaxChordNotes] = {};
