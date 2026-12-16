@@ -21,8 +21,8 @@ import relatorio as rl
 
 A4 = (210.0, 297.0)
 PT = 72 / 25.4  # pontos por mm
-COR = {"funcao_1": (0.62, 0.64, 0.67), "funcao_2": (0.96, 0.82, 0.16), "funcao_3": (0.86, 0.18, 0.15)}
-NOME = {"funcao_1": "cinza", "funcao_2": "amarelo", "funcao_3": "vermelho"}
+COR = {f"funcao_{i + 1}": build.COLORS[c] for i, c in enumerate(mt.CORES_FUNCOES)}
+NOME = {"funcao_1": "HOLD", "funcao_2": "SOM", "funcao_3": "MODO"}
 
 
 def _txt(s: str) -> str:
@@ -104,8 +104,8 @@ def gerar(caminho: Path) -> Path:
     for i, s in enumerate((
         "Imprima em A4 a 100 % (tamanho real), sem \"ajustar à página\". A régua abaixo tem de medir 100 mm.",
         "Teste: segure uma tecla da fileira da frente (1, 3, 5 ou 7) e alcance os botões coloridos atrás da",
-        "fileira de trás. Mapa v2: tecla primeiro e botão depois muda a oitava (cinza -1, vermelho +1) e a",
-        "inversão (amarelo) daquela tecla. A mão esquerda fica no joystick e no encoder.",
+        "fileira de trás. Mapa v2: tecla primeiro e botão depois muda a oitava (HOLD -1, MODO +1) e a",
+        "inversão (SOM) daquela tecla. A mão esquerda fica no joystick e no encoder.",
     )):
         pg.texto(15, 276 - 5 * i, s, 3.2)
     pg.cor((0, 0, 0))

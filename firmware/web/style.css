@@ -50,10 +50,10 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .device {
   /* Cores ajustáveis (o visualizador 3D manda as dele, ver "cores" no app.js). As --tinta-* são o
      preto ou o branco legível sobre cada uma, recalculadas pelo app.js. */
-  --cor-tampa: #4a5059;     /* a placa de cima, onde ficam as teclas e o joystick */
-  --cor-laterais: #3e434b;  /* bordas e laterais */
-  --cor-hold: #c2c6cc; --cor-som: #f0da2c; --cor-modo: #e23d31;  /* botões, da esquerda para a direita */
-  --tinta-tampa: #ffffff; --tinta-hold: #000000; --tinta-som: #000000; --tinta-modo: #000000;
+  --cor-tampa: #83443b;     /* a placa de cima, onde ficam as teclas e o joystick (terracota) */
+  --cor-laterais: #ffeed4;  /* bordas e laterais (creme) */
+  --cor-hold: #7a7a7a; --cor-som: #a97945; --cor-modo: #9c5324;  /* botões, da esquerda para a direita */
+  --tinta-tampa: #ffffff; --tinta-hold: #000000; --tinta-som: #000000; --tinta-modo: #ffffff;
   position: absolute; left: 0; top: 0; transform-origin: 0 0;
   -webkit-touch-callout: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
   width: 640px; height: 520px; border-radius: 18px;
