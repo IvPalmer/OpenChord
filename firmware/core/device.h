@@ -5,6 +5,8 @@
 //   render()        quando o áudio pede amostras (tarefa de áudio)
 //   midi_pop()      bytes MIDI para a UART ou o Web MIDI
 //   framebuffer()   os 1024 bytes da tela, quando frame_id() muda
+// Os dados do usuário (slots de som e favoritos) são lidos da HAL no init() e gravados pelo
+// control_tick() quando mudam, fora da edição de um valor no menu.
 #pragma once
 #include <stdint.h>
 
@@ -51,6 +53,7 @@ class Device {
   uint32_t ms_ = 0;
   uint32_t frame_id_ = 0;
   uint32_t frame_hash_ = 0;
+  uint8_t store_buf_[kStoreMax] = {};
 };
 
 }  // namespace openchord

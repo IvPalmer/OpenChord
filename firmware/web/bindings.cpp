@@ -63,8 +63,24 @@ int sim_key_channel(int k) { return k >= 0 && k < g_cfg.num_keys ? g_cfg.keys[k]
 int sim_key_degree(int k) {  // grau + 7 × oitava
   return k >= 0 && k < g_cfg.num_keys ? g_cfg.keys[k].degree + 7 * g_cfg.keys[k].octave : -1;
 }
-const char* sim_preset_name(int i) { return i >= 0 && i < kNumPresets ? kPresets[i].name : ""; }
+const char* sim_preset_name(int i) { return i >= 0 && i < kNumFactory ? kFactory[i].name : ""; }
 const char* sim_scale_name(int i) { return i >= 0 && i < kNumScales ? kScales[i].name : ""; }
+
+// Nome do som da camada, com "*" quando foi editado e não gravado.
+const char* sim_sound_name(int layer) {
+  static char buf[16];
+  sound_label(g_dev.engine(), layer < 0 || layer >= kNumLayers ? 0 : layer, buf, sizeof buf);
+  return buf;
+}
+
+// Memória do usuário (slots de som e favoritos), o mesmo bloco que a placa guarda na NVS. A página
+// copia o que tem no localStorage para sim_store_buf e chama sim_store_load antes do sim_init; o
+// worklet devolve o bloco à página quando sim_store_writes muda.
+uint8_t* sim_store_buf() { return g_hal.store_data(); }
+int sim_store_max() { return SimHal::kStoreSize; }
+int sim_store_len() { return g_hal.store_len(); }
+void sim_store_load(int len) { g_hal.set_store_len(len); }
+uint32_t sim_store_writes() { return g_hal.store_writes(); }
 
 // Rótulo da direção dir (1–8, sentido horário a partir de cima) no mapa do joystick map. Hoje só
 // existe o mapa padrão (0), o de kDirLabels; os modos do joystick entram como mapas 1, 2...

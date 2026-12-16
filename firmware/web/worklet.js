@@ -11,7 +11,7 @@ class OpenChordProcessor extends AudioWorkletProcessor {
     this.releases = [];      // solturas adiadas: { id, at, apply }
     this.lastFrame = -1;
     this.port.onmessage = (ev) => (this.e ? this.handle(ev.data) : this.pending.push(ev.data));
-    const { wasm, keys } = options.processorOptions;
+    const { wasm, keys, store } = options.processorOptions;
     WebAssembly.compile(wasm)
       .then((mod) => {
         // O núcleo não usa nada do ambiente; qualquer import que o Emscripten deixe vira stub.
@@ -27,7 +27,7 @@ class OpenChordProcessor extends AudioWorkletProcessor {
         if (e._initialize) e._initialize();
         this.e = e;
         this.mem = e.memory;
-        this.init(keys);
+        this.init(keys, store);
         for (const m of this.pending) this.handle(m);
         this.pending = [];
       })
@@ -41,9 +41,15 @@ class OpenChordProcessor extends AudioWorkletProcessor {
     return s;
   }
 
-  init(keys) {
+  // store: os sons do usuário que a página guardou (localStorage), lidos pelo aparelho ao ligar.
+  init(keys, store) {
     const e = this.e;
+    if (store && store.byteLength && store.byteLength <= e.sim_store_max()) {
+      new Uint8Array(this.mem.buffer, e.sim_store_buf(), store.byteLength).set(new Uint8Array(store));
+      e.sim_store_load(store.byteLength);
+    }
     e.sim_init(keys);
+    this.storeWrites = e.sim_store_writes();
     this.L = new Float32Array(this.mem.buffer, e.sim_buf_l(), 128);
     this.R = new Float32Array(this.mem.buffer, e.sim_buf_r(), 128);
     const keymap = [];
@@ -92,7 +98,7 @@ class OpenChordProcessor extends AudioWorkletProcessor {
       case 'enc': e.sim_encoder(m.d); break;
       case 'bat': e.sim_battery(m.mv); break;
       case 'jack': e.sim_jack(m.v); break;
-      case 'init': this.init(m.keys); break;
+      case 'init': this.init(m.keys, m.store); break;
     }
   }
 
@@ -127,7 +133,15 @@ class OpenChordProcessor extends AudioWorkletProcessor {
         this.port.postMessage({ t: 'fb', fb }, [fb.buffer]);
       }
       const d = new Int32Array(this.mem.buffer, e.sim_debug(), e.sim_debug_len()).slice();
-      this.port.postMessage({ t: 'dbg', d, chord: this.str(e.sim_chord_name()) }, [d.buffer]);
+      const sounds = [this.str(e.sim_sound_name(0)), this.str(e.sim_sound_name(1))];
+      this.port.postMessage({ t: 'dbg', d, chord: this.str(e.sim_chord_name()), sounds }, [d.buffer]);
+      // O aparelho gravou os sons do usuário: a página guarda o bloco.
+      const w = e.sim_store_writes();
+      if (w !== this.storeWrites) {
+        this.storeWrites = w;
+        const bytes = new Uint8Array(this.mem.buffer, e.sim_store_buf(), e.sim_store_len()).slice();
+        this.port.postMessage({ t: 'store', bytes }, [bytes.buffer]);
+      }
     }
     return true;
   }

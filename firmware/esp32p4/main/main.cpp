@@ -19,6 +19,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "hal_esp.h"
+#include "nvs_flash.h"
 #include "oled.h"
 
 static const char* TAG = "openchord";
@@ -118,6 +119,15 @@ extern "C" void app_main(void) {
   bus_cfg.flags.enable_internal_pullup = true;
   i2c_master_bus_handle_t bus = nullptr;
   ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &bus));
+
+  // NVS (slots de som e favoritos). Partição cheia ou de outra versão do IDF: apaga e recomeça; o
+  // aparelho volta aos sons de fábrica.
+  esp_err_t nvs = nvs_flash_init();
+  if (nvs == ESP_ERR_NVS_NO_FREE_PAGES || nvs == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+    ESP_ERROR_CHECK(nvs_flash_erase());
+    nvs = nvs_flash_init();
+  }
+  if (nvs != ESP_OK) ESP_LOGE(TAG, "nvs: %s, os sons do usuário não serão gravados", esp_err_to_name(nvs));
 
   s_hal.init();
   midi_init();

@@ -71,6 +71,19 @@
     return u.buffer;
   }
 
+  // Sons do usuário (slots e favoritos): o bloco que a placa guarda na NVS fica aqui no localStorage,
+  // em base64, e volta ao aparelho quando ele liga. O núcleo confere o bloco e ignora o que estiver
+  // corrompido.
+  const SONS = 'openchord.sons';
+  function lerSons() {
+    try { const s = localStorage.getItem(SONS); return s ? b64(s) : null; } catch (e) { return null; }
+  }
+  function gravarSons(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    try { localStorage.setItem(SONS, btoa(s)); } catch (e) { /* sem localStorage */ }
+  }
+
   // iOS: o Web Audio fica mudo com a chave de silêncio, a menos que a sessão de áudio da página
   // seja de "playback". navigator.audioSession faz isso no iOS 17+; nos outros, um <audio> em
   // loop tocando silêncio faz o mesmo. Os dois só valem dentro de um gesto (toque ou clique).
@@ -121,7 +134,7 @@
       }
       node = new AudioWorkletNode(ctx, 'openchord', {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-        processorOptions: { wasm: b64(WASM_B64), keys: variant },
+        processorOptions: { wasm: b64(WASM_B64), keys: variant, store: lerSons() },
       });
       node.port.onmessage = (e) => fromWorklet(e.data);
       node.connect(ctx.destination);
@@ -161,7 +174,8 @@
   function fromWorklet(m) {
     if (m.t === 'ready') { info = m; buildKeys(); buildTables(); legendasJoy(); }
     else if (m.t === 'fb') drawOled(m.fb);
-    else if (m.t === 'dbg') updateDebug(m.d, m.chord);
+    else if (m.t === 'dbg') updateDebug(m.d, m.chord, m.sounds);
+    else if (m.t === 'store') gravarSons(m.bytes);
     else if (m.t === 'midi') onMidi(m.bytes);
     else if (m.t === 'error') $('#msg').textContent = 'Erro no núcleo: ' + m.msg;
   }
@@ -439,7 +453,7 @@
   $('#variant').addEventListener('change', (e) => {
     variant = +e.target.value;
     info = null;
-    send({ t: 'init', keys: variant });
+    send({ t: 'init', keys: variant, store: lerSons() });
     if (!node) buildKeys();
   });
   $('#bat').addEventListener('input', (e) => send({ t: 'bat', mv: +e.target.value }));
@@ -508,7 +522,7 @@
   const kv = (pairs) => pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
 
   let lastMidiSent = 0;
-  function updateDebug(d, chord) {
+  function updateDebug(d, chord, sounds) {
     if (!info) return;
     const flats = d[DBG.flats];
     // Multiplexador.
@@ -565,7 +579,7 @@
       ['joystick', d[DBG.mode] === 1 ? `${dirNome(d[DBG.joyDir])} · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%`
         : `${dirNome(d[DBG.joyDir])} <span class="off">(tipo do acorde: ${dirNome(d[DBG.chordDir])})</span>`],
       ['última nota', d[DBG.lastNote] >= 0 ? noteName(d[DBG.lastNote], flats) : '–'],
-      ['sons', `acorde ${info.presets[d[DBG.sndChord]]} · notas ${info.presets[d[DBG.sndNote]]}`],
+      ['sons', `acorde ${sounds[0]} · notas ${sounds[1]}`],
       ['oitavas', `acorde ${d[DBG.chordOct]} · notas ${d[DBG.noteOct]}`],
       ['volume', d[DBG.volume] + '%'],
       ['brilho', `acorde ${d[DBG.brightChord]}% · notas ${d[DBG.brightNote]}%`],

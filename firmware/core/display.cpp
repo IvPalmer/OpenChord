@@ -92,7 +92,7 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
       break;
     case kOvSound:
       t.add(layer == kLayerChord ? "SOM DO ACORDE" : "SOM DAS NOTAS");
-      v.add(kPresets[e.sound[layer]].name);
+      sound_label(e, layer, value, sizeof value);
       break;
     case kOvScale: t.add("ESCALA"); v.add(kScales[e.scale].name); break;
     case kOvKey: t.add("TOM"); key_text(value, sizeof value, e, flats); break;
@@ -139,7 +139,11 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
       break;
     case kOvFav:
       t.add("FAV ").add_int(e.ov_arg + 1).add(layer == kLayerChord ? " NO ACORDE" : " NAS NOTAS");
-      v.add(kPresets[e.sound[layer]].name);
+      sound_label(e, layer, value, sizeof value);
+      break;
+    case kOvSaved:
+      t.add("GRAVADO NO SLOT ").add_int(e.ov_arg + 1);
+      v.add(e.user[clampi(e.ov_arg, 0, kNumUserSlots - 1)].name);
       break;
     case kOvHoldPress:  // cinza segurado com uma tecla: soltar antes do fim é oitava -1
       t.add("SEGURE: HOLD");
@@ -155,13 +159,33 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
   if (pct >= 0) bar(d, 14, 45, 100, pct);
 }
 
+// Gravar por cima de um slot ocupado: a caixa fica até o clique (grava) ou o giro (cancela).
+static void draw_confirm(Display& d, const EngineState& e) {
+  char title[24];
+  StrBuf t(title, sizeof title);
+  t.add("GRAVAR POR CIMA DE");
+  d.fill(4, 10, 120, 52, false);
+  d.frame(4, 10, 120, 52);
+  centered(d, 14, title, 1);
+  centered(d, 26, e.user[clampi(e.save_slot, 0, kNumUserSlots - 1)].name, 2);
+  centered(d, 44, "clique: grava", 1);
+  centered(d, 53, "girar: cancela", 1);
+}
+
 // Menu do encoder: página ou itens, 5 linhas de 10 px, a escolhida invertida.
 static void draw_menu(Display& d, const EngineState& e) {
   const MenuPage& p = kMenuPages[e.menu_page];
-  d.label(0, 0, e.menu_level == 1 ? "MENU" : p.name);
+  char title[24];
+  StrBuf tb(title, sizeof title);
+  tb.add(e.menu_level == 1 ? "MENU" : p.name);
+  // Nas subpáginas do editor, a camada que elas ajustam.
+  if (e.menu_level > 1 && p.parent == kPageSound && p.items[0] >= kMiParam1)
+    tb.add(e.edit_layer == kLayerChord ? " ACORDE" : " NOTAS");
+  int lw = d.label(0, 0, title);
   const char* hint = e.menu_level == 3 ? "girar muda" : "clique entra";
-  d.text(127 - Display::text_width(hint), 1, hint);
-  int n = e.menu_level == 1 ? kNumMenuPages : p.n;
+  int hx = 127 - Display::text_width(hint);
+  if (hx > lw + 2) d.text(hx, 1, hint);  // a dica só cabe ao lado de um título curto
+  int n = e.menu_level == 1 ? kNumRootPages : p.n;
   int sel = e.menu_level == 1 ? e.menu_page : e.menu_item;
   int first = sel >= 5 ? sel - 4 : 0;
   for (int r = 0; r < 5 && first + r < n; r++) {
@@ -184,6 +208,7 @@ static void draw_menu(Display& d, const EngineState& e) {
       d.text(126 - w, y, val, 1, !on_row);
     }
   }
+  if (e.confirm) draw_confirm(d, e);
 }
 
 void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats) {
@@ -240,9 +265,16 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
     }
   }
   key_text(buf, sizeof buf, e, flats);
-  d.text(0, 47, buf);
-  const char* sound = kPresets[e.sound[layer]].name;
-  d.text(127 - Display::text_width(sound), 47, sound);
+  int kx = d.text(0, 47, buf);
+  {
+    // Som da camada à direita; com um tom de nome longo, o fim do nome do som é cortado.
+    char sound[16];
+    sound_label(e, layer, sound, sizeof sound);
+    int len = 0;
+    while (sound[len]) len++;
+    while (len > 0 && 127 - Display::text_width(sound) < kx + 5) sound[--len] = 0;
+    d.text(127 - Display::text_width(sound), 47, sound);
+  }
   {
     // Última linha: o parâmetro do modo (o que vermelho + encoder muda) e o tempo.
     mode_param_text(buf, sizeof buf, e);

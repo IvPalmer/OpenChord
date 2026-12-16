@@ -5,6 +5,7 @@
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_log.h"
 #include "esp_rom_sys.h"
+#include "nvs.h"
 
 static const char* TAG = "hal";
 
@@ -90,3 +91,35 @@ uint16_t EspHal::joy_read_raw(uint8_t axis) {
 }
 
 bool EspHal::gpio_level(openchord::Pin pin) { return gpio_get_level(kInputs[pin]) != 0; }
+
+// Slots de som e favoritos: um blob só na NVS (partição nvs da tabela padrão), namespace
+// "openchord", chave "sons". A NVS é iniciada no app_main. Gravar na flash desliga o cache dos dois
+// núcleos por alguns ms: a tarefa de áudio pode perder um bloco (a DMA repete silêncio). Só grava
+// quando o usuário grava um slot ou troca um favorito.
+static constexpr const char* kNvsNs = "openchord";
+static constexpr const char* kNvsKey = "sons";
+
+int EspHal::storage_read(uint8_t* buf, int max) {
+  nvs_handle_t h;
+  if (nvs_open(kNvsNs, NVS_READONLY, &h) != ESP_OK) return 0;  // nada gravado ainda
+  size_t len = (size_t)max;
+  esp_err_t err = nvs_get_blob(h, kNvsKey, buf, &len);
+  nvs_close(h);
+  if (err != ESP_OK) {
+    if (err != ESP_ERR_NVS_NOT_FOUND) ESP_LOGW(TAG, "nvs: leitura falhou (%s)", esp_err_to_name(err));
+    return 0;
+  }
+  return (int)len;
+}
+
+bool EspHal::storage_write(const uint8_t* buf, int len) {
+  nvs_handle_t h;
+  esp_err_t err = nvs_open(kNvsNs, NVS_READWRITE, &h);
+  if (err == ESP_OK) {
+    err = nvs_set_blob(h, kNvsKey, buf, (size_t)len);
+    if (err == ESP_OK) err = nvs_commit(h);
+    nvs_close(h);
+  }
+  if (err != ESP_OK) ESP_LOGW(TAG, "nvs: gravação falhou (%s)", esp_err_to_name(err));
+  return err == ESP_OK;
+}
