@@ -444,7 +444,18 @@ static void test_display() {
   CHECK(b.dev.frame_id() != id);  // a tela mudou e o aparelho avisou
 }
 
-int main() {
+// --placa: os canais do multiplexador do Config, para o alinhamento.py comparar com o modelo 3D.
+static int dump_board() {
+  Config c;
+  config_7_keys(c);
+  printf("{\"teclas\": [");
+  for (int k = 0; k < c.num_keys; k++) printf("%s%d", k ? ", " : "", c.keys[k].mux_channel);
+  printf("], \"bateria\": %d, \"clique_joystick\": %d}\n", c.battery_channel, c.joy_sw_channel);
+  return 0;
+}
+
+int main(int argc, char** argv) {
+  if (argc > 1 && strcmp(argv[1], "--placa") == 0) return dump_board();
   test_theory();
   test_input();
   test_chord_mode();
