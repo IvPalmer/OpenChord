@@ -9,22 +9,25 @@
 // Tudo marcado PROPOSTA precisa ser conferido na placa antes de soldar.
 #pragma once
 
-// Pino do header P6 de cada GPIO usado (para montar a fiação).
-// GPIO  -> pino P6
-//   0   -> 24      1 -> 21      2 -> 22      3 -> 20      4 -> 17      5 -> 15
-//   7   -> 4       8 -> 6      20 -> 14     21 -> 12     22 -> 11     23 -> 8
-//  26   -> 32     27 -> 37     32 -> 25     33 -> 30     36 -> 23     46 -> 35
-//  47   -> 38     48 -> 34     5 V -> 1 e 3   3V3 -> 2 e 18   GND -> 5, 10, 13, 19, 26, 29, 33, 40
-//  (28 GPIOs + 2 de 5 V + 2 de 3V3 + 8 GND = 40, lido do esquema; conferir com multímetro.)
-
+// Pino do header de 40 pinos de cada GPIO usado, na numeração da imagem "Pin Definitions" da
+// página da DEV-KIT (a do Raspberry Pi: ímpares numa coluna, pares na outra), a mesma do plano do
+// modelo 3D. A numeração do conector P6 no esquema troca as colunas (o 1 do esquema é o 2 daqui).
+// GPIO  -> pino
+//   0   -> 23      1 -> 22      2 -> 21      3 -> 19      4 -> 18      5 -> 16
+//   7   -> 3       8 -> 5      20 -> 13     21 -> 11     22 -> 12     23 -> 7
+//  24   -> 27     25 -> 28     26 -> 31     27 -> 38     32 -> 26     33 -> 29
+//  36   -> 24     46 -> 36     47 -> 37     48 -> 33
+//  5 V -> 2 e 4   3V3 -> 1 e 17   GND -> 6, 9, 14, 20, 25, 30, 34, 39
+//  Conferir na serigrafia e com multímetro antes de soldar.
 // CD74HC4067: canal selecionado por S0..S3, sinal no SIG (ADC1).
-#define PIN_MUX_SIG 20  // ADC1 canal 4. Plano: GPIO20 ou GPIO22
+#define PIN_MUX_SIG 20  // ADC1 canal 4. Plano do modelo 3D: GPIO20 ou GPIO22
 #define PIN_MUX_S0 0    // PROPOSTA
 #define PIN_MUX_S1 1    // PROPOSTA
 #define PIN_MUX_S2 36   // PROPOSTA: pino de strapping, por isso só como saída
 #define PIN_MUX_S3 2    // PROPOSTA
 
-// KY-023: eixos no ADC1; o clique vai pelo C15 do multiplexador.
+// KY-023 (alimentado em 3V3): eixos no ADC1; o clique vai pelo C15 do multiplexador, com o
+// seu próprio pull-up de 10 kΩ: atrás do multiplexador não há o pull-up interno do GPIO.
 #define PIN_JOY_X 21  // PROPOSTA, ADC1 canal 5
 #define PIN_JOY_Y 22  // PROPOSTA, ADC1 canal 6
 
@@ -33,7 +36,7 @@
 #define PIN_ENC_B 48   // DT, PROPOSTA
 #define PIN_ENC_SW 23  // PROPOSTA
 
-// Botões de função (pull-up, fecham para o GND).
+// Botões de função: módulos 12×12 com pull-up de 10 kΩ no módulo, VCC em 3V3; fecham para o GND.
 #define PIN_FN_GRAY 3    // PROPOSTA
 #define PIN_FN_YELLOW 4  // PROPOSTA
 #define PIN_FN_RED 5     // PROPOSTA
@@ -50,8 +53,8 @@
 #define PIN_MIDI_TX 27  // PROPOSTA
 
 // OLED 1,3" I2C (SH1106, endereço 0x3C) no mesmo barramento do ES8311 da placa.
-#define PIN_I2C_SDA 7  // esquema: CODEC_SDA, pino 4 do P6
-#define PIN_I2C_SCL 8  // esquema: CODEC_SCL, pino 6 do P6
+#define PIN_I2C_SDA 7  // esquema: CODEC_SDA; pino 3 do header
+#define PIN_I2C_SCL 8  // esquema: CODEC_SCL; pino 5 do header
 #define OLED_I2C_ADDR 0x3C
 
 // ES8311 + NS4150B da placa (alto-falante no conector MX1.25): pinos fixos da DEV-KIT.

@@ -39,57 +39,57 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .device {
   position: absolute; left: 0; top: 0; transform-origin: 0 0;
   -webkit-touch-callout: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
-  width: 640px; height: 480px; border-radius: 34px;
-  background: linear-gradient(160deg, #343941, var(--body) 45%, #22262c);
+  width: 640px; height: 520px; border-radius: 18px;
+  background: linear-gradient(160deg, #5a616b, #4a5059 45%, #3e434b);
   box-shadow: 0 20px 50px #0008, inset 0 1px 0 #ffffff14, inset 0 -2px 0 #0006;
   user-select: none; touch-action: none;
 }
-.cap { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10px; color: var(--dim); }
+.cap { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10px; color: #c3c8cf; }
 
-.speaker {
-  position: absolute; left: 28px; top: 34px; width: 104px; height: 104px; border-radius: 50%;
-  background: radial-gradient(circle, #0b0c0e 1.6px, transparent 2.2px) 0 0 / 9px 9px, #1d2026;
-  box-shadow: inset 0 2px 6px #000a;
+.speaker {  /* furos na tampa, passo de 2,4 mm */
+  position: absolute; left: 44px; top: 48px; width: 62px; height: 107px; border-radius: 12px;
+  background: radial-gradient(circle, #16181b 1.9px, transparent 2.5px) center / 10.7px 10.7px;
 }
-.speaker span { position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--dim); white-space: nowrap; }
+.speaker span { position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%); font-size: 10px; color: #c3c8cf; white-space: nowrap; }
 
-.encoder-area { position: absolute; left: 14px; top: 180px; width: 132px; height: 100px; }
-.encoder { position: absolute; left: 33px; top: 4px; width: 66px; height: 66px; border-radius: 50%; background: #16181c; box-shadow: 0 3px 8px #0009; cursor: grab; }
-.enc-knob { position: absolute; inset: 6px; border-radius: 50%; background: repeating-conic-gradient(#3b4048 0 6deg, #30343b 6deg 12deg); transition: transform 0.06s; }
-.enc-knob.down { inset: 8px; filter: brightness(0.8); }
+.encoder-area { position: absolute; left: 10px; top: 220px; width: 132px; height: 90px; }
+.encoder { position: absolute; left: 37px; top: 4px; width: 58px; height: 58px; border-radius: 50%; background: #2a2d33; box-shadow: 0 3px 8px #0009; cursor: grab; }
+.enc-knob { position: absolute; inset: 4px; border-radius: 50%; background: repeating-conic-gradient(#eceef0 0 6deg, #d4d7db 6deg 12deg); transition: transform 0.06s; }
+.enc-knob.down { inset: 6px; filter: brightness(0.8); }
 .enc-mark { position: absolute; left: 50%; top: 4px; width: 3px; height: 14px; margin-left: -1.5px; background: var(--accent); border-radius: 2px; }
-.enc-arrow { position: absolute; top: 24px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: #22262c; color: var(--dim); cursor: pointer; font-size: 10px; }
+.enc-arrow { position: absolute; top: 20px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: #22262c; color: var(--dim); cursor: pointer; font-size: 10px; }
 .enc-arrow[data-enc="-1"] { left: 0; }
 .enc-arrow[data-enc="1"] { right: 0; }
-.encoder-area .cap { top: 80px; }
+.encoder-area .cap { top: 68px; }
 
-.joystick { position: absolute; left: 26px; top: 318px; width: 108px; height: 108px; border-radius: 50%; background: #17191d; box-shadow: inset 0 3px 10px #000c; cursor: grab; }
+.joystick { position: absolute; left: 18px; top: 322px; width: 116px; height: 116px; border-radius: 50%; background: #202226; box-shadow: inset 0 3px 10px #000c; cursor: grab; }
 .joy-gate { position: absolute; inset: 18px; border-radius: 50%; border: 1px dashed #3a3f47; }
 .joy-cap {
-  position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;
+  position: absolute; left: 50%; top: 50%; width: 46%; height: 46%; margin: -23% 0 0 -23%; border-radius: 50%;
   background: radial-gradient(circle at 40% 35%, #555b65, #2b2f36 70%); box-shadow: 0 4px 10px #000b;
 }
 .joy-cap.click { filter: brightness(1.4); }
-.joystick .cap { top: 116px; }
+.joystick .cap { top: calc(100% + 5px); }
 
-.fn-row { position: absolute; left: 168px; top: 70px; display: flex; gap: 12px; }
+.fn-row { position: absolute; left: 162px; top: 74px; display: flex; gap: 17.8px; }  /* centros a 17 mm */
 .fn {
-  width: 46px; height: 46px; border-radius: 12px; border: 0; cursor: pointer; position: relative;
+  width: 58px; height: 58px; border-radius: 9px; border: 0; cursor: pointer; position: relative;
   box-shadow: 0 4px 0 #0007, inset 0 1px 0 #fff4; transition: transform 0.04s, box-shadow 0.04s;
 }
-.fn span { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
+.fn span { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); font-size: 10px; color: #c3c8cf; letter-spacing: 0.06em; }
 .fn kbd { position: absolute; top: 4px; right: 4px; font-size: 9px; padding: 0 3px; opacity: 0.7; }
-.fn.gray { background: #9aa0a8; }
-.fn.yellow { background: #e8c547; }
-.fn.red { background: #d9534f; }
+.fn.gray { background: #c2c6cc; }
+.fn.yellow { background: #f0da2c; }
+.fn.red { background: #e23d31; }
 .fn.down { transform: translateY(3px); box-shadow: 0 1px 0 #0007, inset 0 1px 0 #fff2; }
 
-.oled-bezel { position: absolute; right: 20px; top: 28px; padding: 10px; background: #0a0b0d; border-radius: 6px; box-shadow: inset 0 0 0 1px #2a2f36, 0 3px 10px #0008; }
-#oled { display: block; width: 256px; height: 128px; image-rendering: pixelated; background: #000; }
+/* janela de 34 × 19 mm; área ativa do 1,3" de 29,4 × 14,7 mm */
+.oled-bezel { position: absolute; left: 456px; top: 60px; padding: 9.6px 10.2px; background: #0a0b0d; border-radius: 4px; box-shadow: inset 0 0 0 1px #1c2a3d, 0 2px 6px #0008; }
+#oled { display: block; width: 131px; height: 65px; image-rendering: pixelated; background: #000; }
 
-.keys { position: absolute; left: 172px; top: 196px; width: 444px; height: 260px; }
+.keys { position: absolute; left: 160px; top: 192px; width: 404px; height: 269px; }
 .key {
-  position: absolute; border: 0; border-radius: 10px; cursor: pointer; color: #6d675b;
+  position: absolute; border: 0; border-radius: 7px; cursor: pointer; color: #6d675b;
   background: linear-gradient(180deg, #f6f2e8, var(--key)); box-shadow: 0 6px 0 #8f8a7e, 0 8px 14px #0007;
   transition: transform 0.04s, box-shadow 0.04s, background 0.04s;
 }
@@ -97,6 +97,12 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .key kbd { position: absolute; left: 8px; bottom: 7px; font-size: 10px; background: #0000; border-color: #b9b2a2; color: #7c7668; }
 .key em { position: absolute; right: 8px; bottom: 8px; font-size: 10px; font-style: normal; color: #8d8778; }
 .key.down { transform: translateY(5px); box-shadow: 0 1px 0 #8f8a7e, 0 2px 4px #0007; background: linear-gradient(180deg, #e3ddcf, var(--key-down)); }
+/* 2, 4 e 6: capas pretas, como no modelo 3D */
+.key.preta { background: linear-gradient(180deg, #303238, #1d1f23); box-shadow: 0 6px 0 #0b0c0e, 0 8px 14px #0007; }
+.key.preta b { color: #e2e5ea; }
+.key.preta kbd { border-color: #4a4f57; color: #a3a9b2; }
+.key.preta em { color: #8d939c; }
+.key.preta.down { box-shadow: 0 1px 0 #0b0c0e, 0 2px 4px #0007; background: linear-gradient(180deg, #1c1e22, #121316); }
 .key.lit::after { content: ""; position: absolute; left: 50%; top: 8px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
 .msg { color: var(--dim); font-size: 13px; }
@@ -143,7 +149,7 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 /* ---------------------------------------------------------------- celular em pé
    O aparelho troca de desenho (400 × 760) e a página o escala para a largura da tela. */
 .device.phone { width: 400px; height: 760px; border-radius: 30px; }
-.device.phone .speaker { display: none; }
+.device.phone .speaker, .device.phone .porta, .device.phone .parafuso { display: none; }
 .device.phone .oled-bezel { left: 12px; right: auto; top: 14px; }
 .device.phone #oled { width: 352px; height: 176px; }
 .device.phone .fn-row { left: 12px; top: 226px; }
@@ -177,3 +183,13 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
   .power { padding: 5px 10px; }
   main { padding-top: 6px; }
 }
+
+/* bordas: jacks atrás, USB-C e chave na parede da esquerda; parafusos da tampa */
+.porta {
+  position: absolute; display: flex; align-items: center; justify-content: center; font-size: 8px; letter-spacing: 0.06em;
+  color: #c3c8cf; background: #2b2e34; border-radius: 3px; box-shadow: inset 0 0 0 1px #0006;
+}
+.porta.lado { writing-mode: vertical-rl; }
+#jack-fone { cursor: pointer; }
+#jack-fone.plugado { background: #c2c6cc; color: #1d2026; }
+.parafuso { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f4f5f7, #b5bac2); }

@@ -23,6 +23,34 @@
   let ctx = null, node = null, starting = null;
   let info = null;           // mensagem 'ready' do worklet
   let variant = 7;
+
+  // Tampa do modelo 3D (PR #4, hardware/cad/exports/variantes/*/relatorio.md, "Peças"): a
+  // v2l-mx-espaco para 7 teclas e a v2k-14-teclas para 14. As caixas estão em mm na cavidade
+  // (x da esquerda, y da frente); a parede tem 2 mm. Funções e OLED: centro na mesma linha, com a
+  // barra de pinos para trás. Tecla: [x0, x1, y0, y1] da capa.
+  const MM = 4.45;  // px por mm no desenho largo
+  const TAMPA = {
+    7: {
+      w: 143.8, h: 116.9, fundo: 112.91,
+      teclas: [[34.0, 56.3, 11.4, 45.9], [34.0, 66.4, 46.5, 71.8], [56.9, 79.1, 11.4, 45.9], [67.0, 91.8, 46.5, 71.8],
+        [79.7, 102.0, 11.4, 45.9], [92.4, 124.8, 46.5, 71.8], [102.6, 124.8, 11.4, 45.9]],
+      fn: [40.9, 57.9, 74.9], linha: 91.85, oled: 102.1,
+      falante: [15, 92.5], encoder: [15, 58], joystick: [15, 29.5], jacks: [15.75, 29.25], usbc: 19, chave: 73.55,
+    },
+    14: {
+      w: 221.2, h: 112.7, fundo: 108.7,
+      teclas: [[34.0, 53.7, 11.4, 44.1], [34.0, 63.9, 44.7, 66.7], [54.3, 74.0, 11.4, 44.1], [64.5, 84.2, 44.7, 66.7],
+        [74.6, 94.4, 11.4, 44.1], [84.8, 114.7, 44.7, 66.7], [95.0, 114.7, 11.4, 44.1],
+        [133.2, 152.9, 11.4, 44.1], [133.2, 163.1, 44.7, 66.7], [153.5, 173.2, 11.4, 44.1], [163.7, 183.4, 44.7, 66.7],
+        [173.8, 193.6, 11.4, 44.1], [184.0, 213.9, 44.7, 66.7], [194.2, 213.9, 11.4, 44.1]],
+      fn: [34.5, 51.5, 68.5], linha: 87.6, oled: 95.7,
+      falante: [15, 92.5], encoder: [15, 58], joystick: [15, 29.5], jacks: [34.25, 47.75], usbc: 18, chave: 72.55,
+    },
+  };
+  for (const T of Object.values(TAMPA)) {
+    T.bx = Math.min(...T.teclas.map((t) => t[0])); T.bx1 = Math.max(...T.teclas.map((t) => t[1]));
+    T.by0 = Math.min(...T.teclas.map((t) => t[2])); T.by = Math.max(...T.teclas.map((t) => t[3]));
+  }
   const outbox = [];         // mensagens antes do worklet existir
   let midiOut = null;
   const send = (m) => (node ? node.port.postMessage(m) : outbox.push(m));
@@ -162,21 +190,19 @@
       const deg = info ? info.keymap[k].deg % 7 : k % 7;
       const up = k >= 7;
       const el = document.createElement('button');
-      el.className = 'key';
+      el.className = 'key ' + (deg % 2 && !(phone && n === 14) ? 'preta' : 'branca');
       el.innerHTML = `<b>${deg + 1}</b><kbd>${up ? 'QWERTYU'[deg] : deg + 1}</kbd><em>${info ? 'C' + info.keymap[k].ch : ''}</em>`;
       let x, y, w, h;
       if (phone && n === 7) {
-        w = 86;
-        if (deg % 2 === 0) { x = (deg / 2) * 96.6; y = 96; h = 150; }    // 1, 3, 5, 7 na frente, altas
-        else { x = ((deg - 1) / 2) * 96.6 + 48.3; y = 0; h = 86; }      // 2, 4, 6 atrás
+        // As larguras do bloco do modelo 3D; as alturas esticadas para o dedo.
+        const T = TAMPA[7], [x0, x1] = T.teclas[k], f = 376 / (T.bx1 - T.bx);
+        x = (x0 - T.bx) * f; w = (x1 - x0) * f;
+        if (deg % 2 === 0) { y = 96; h = 150; } else { y = 0; h = 86; }  // 1, 3, 5, 7 na frente; 2, 4, 6 atrás
       } else if (phone) {
         w = 48; h = 112; x = deg * 54.6; y = up ? 0 : 128;
-      } else if (n === 7) {
-        w = 96;
-        if (deg % 2 === 0) { x = (deg / 2) * 116; y = 136; h = 118; }  // 1, 3, 5, 7 na frente, altas
-        else { x = ((deg - 1) / 2) * 116 + 58; y = 30; h = 78; }        // 2, 4, 6 atrás, baixas
       } else {
-        w = 56; h = 100; x = deg * 64; y = up ? 20 : 140;
+        const T = TAMPA[n], [x0, x1, y0, y1] = T.teclas[k];
+        x = (x0 - T.bx) * MM; y = (T.by - y1) * MM; w = (x1 - x0) * MM; h = (y1 - y0) * MM;
       }
       Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
       el.title = `grau ${deg + 1}${up ? ' (oitava de cima)' : ''}, canal ${info ? 'C' + info.keymap[k].ch : ''} do multiplexador`;
@@ -184,6 +210,34 @@
       box.appendChild(el);
       keyEls.push(el);
     }
+    placeParts(n);
+    fit();
+  }
+
+  // Desenho largo: cada peça onde o modelo 3D a põe. No celular em pé vale o CSS de .phone.
+  function placeParts(n) {
+    const dev = $('#device'), T = TAMPA[n];
+    const els = ['.speaker', '.encoder-area', '.joystick', '.fn-row', '.oled-bezel', '#keys'].map((q) => $(q));
+    dev.style.width = phone ? '' : T.w * MM + 'px';
+    dev.style.height = phone ? '' : T.h * MM + 'px';
+    if (phone) { els.forEach((e) => e.removeAttribute('style')); return; }
+    const X = (x) => (x + 2) * MM, Y = (y) => (T.fundo + 2 - y) * MM;  // cavidade → px na tela
+    const put = (el, l, t, w, h) => {
+      Object.assign(el.style, { left: l + 'px', top: t + 'px' });
+      if (w) Object.assign(el.style, { width: w + 'px', height: h + 'px' });
+    };
+    put($('.speaker'), X(T.falante[0] - 7), Y(T.falante[1] + 12), 14 * MM, 24 * MM);  // grade sobre o 20 × 30
+    put($('.encoder-area'), X(T.encoder[0]) - 66, Y(T.encoder[1]) - 33);
+    put($('.joystick'), X(T.joystick[0] - 13), Y(T.joystick[1] + 13), 26 * MM, 26 * MM);
+    put($('.fn-row'), X(T.fn[0] - 6.5), Y(T.linha + 6.5));
+    put($('.oled-bezel'), X(T.oled - 17), Y(T.linha + 9.5));  // janela de 34 × 19
+    put($('#keys'), X(T.bx), Y(T.by), (T.bx1 - T.bx) * MM, (T.by - T.by0) * MM);
+    const jacks = document.querySelectorAll('.porta.jack');
+    T.jacks.forEach((x, i) => put(jacks[i], X(x - 5.75), -8, 11.5 * MM, 12));
+    put($('#usbc'), -8, Y(T.usbc + 4.5), 12, 9 * MM);
+    put($('#chave'), -8, Y(T.chave + 8), 12, 16 * MM);
+    const r = 6.5 * MM - 5;  // parafusos da tampa nas torres dos cantos (4,5 da cavidade)
+    document.querySelectorAll('.parafuso').forEach((e, i) => put(e, i % 2 ? T.w * MM - r - 10 : r, i < 2 ? r : T.h * MM - r - 10));
   }
 
   // Botão de segurar com ponteiro (mouse ou toque, vários dedos).
@@ -354,7 +408,11 @@
     if (!node) buildKeys();
   });
   $('#bat').addEventListener('input', (e) => send({ t: 'bat', mv: +e.target.value }));
-  $('#jack').addEventListener('change', (e) => send({ t: 'jack', v: e.target.checked ? 1 : 0 }));
+  $('#jack').addEventListener('change', (e) => {
+    send({ t: 'jack', v: e.target.checked ? 1 : 0 });
+    $('#jack-fone').classList.toggle('plugado', e.target.checked);
+  });
+  $('#jack-fone').addEventListener('click', () => $('#jack').click());
   // Depois de mexer num controle do painel o foco volta para a página; senão as setas e os
   // números ficariam com ele e o aparelho pararia de responder ao teclado.
   ['#variant', '#bat', '#jack', '#midi-out'].forEach((q) => $(q).addEventListener('change', (e) => e.target.blur()));
@@ -536,8 +594,8 @@
   });
 
   // ------------------------------------------------------------------ tamanho na tela
-  // Celular em pé: desenho próprio (400 × 760). Nos outros casos, o de 640 × 480. Em telas de
-  // toque o aparelho pode crescer até caber; com mouse, no máximo o tamanho original.
+  // Celular em pé: desenho próprio (400 × 760). Nos outros casos, o da tampa do modelo 3D, em
+  // escala de 4,45 px/mm (640 × 520 com 7 teclas). Toque: cresce até 1,6×; mouse, até 1,5×.
   const phoneMQ = matchMedia('(max-width: 700px) and (orientation: portrait)');
   const touch = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('touch', touch);
@@ -549,16 +607,17 @@
     const box = $('#device-fit');
     const W = box.parentElement.clientWidth;
     const H = (window.visualViewport ? visualViewport.height : innerHeight) - $('.top').offsetHeight - 16;
-    const sTall = Math.min(W / 400, H / 760), sWide = Math.min(W / 640, H / 480);
+    const T = TAMPA[info ? info.keymap.length : variant], ww = T.w * MM, wh = T.h * MM;
+    const sTall = Math.min(W / 400, H / 760), sWide = Math.min(W / ww, H / wh);
     // Toque: o desenho que deixa os controles maiores na tela de agora (celular em pé ou deitado,
     // dobrável fechado ou aberto). Mouse: o largo, salvo em janela estreita em pé.
     const was = phone;
     phone = touch ? sTall > sWide : phoneMQ.matches;
     if (phone !== was) buildKeys();
-    const s = Math.max(0.3, Math.min(phone ? sTall : sWide, touch ? 1.6 : 1));
+    const s = Math.max(0.3, Math.min(phone ? sTall : sWide, touch ? 1.6 : 1.5));
     $('#device').style.transform = `scale(${s})`;
-    box.style.width = (phone ? 400 : 640) * s + 'px';
-    box.style.height = (phone ? 760 : 480) * s + 'px';
+    box.style.width = (phone ? 400 : ww) * s + 'px';
+    box.style.height = (phone ? 760 : wh) * s + 'px';
   }
   // Dobrar ou desdobrar o aparelho muda o tamanho da janela; girar também.
   addEventListener('resize', fit);
@@ -567,5 +626,4 @@
   phoneMQ.addEventListener('change', fit);
 
   buildKeys();
-  fit();
 })();
