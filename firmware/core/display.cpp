@@ -49,6 +49,18 @@ static void battery(Display& d, int x, int y, int pct) {
   d.fill(x + 2, y + 2, 10 * clampi(pct, 0, 100) / 100, 3);
 }
 
+// Marca de andamento no canto direito, como na partitura: semínima = 120. Devolve o x onde começa.
+int tempo_mark(Display& d, int y, int bpm) {
+  char num[8];
+  StrBuf b(num, sizeof num);
+  b.add("=").add_int(bpm);
+  int x = 128 - Display::text_width(num);
+  d.text(x, y, num);
+  d.fill(x - 3, y, 1, 6);      // haste
+  d.fill(x - 5, y + 5, 3, 2);  // cabeça
+  return x - 5;
+}
+
 static void key_text(char* out, int max, const EngineState& e, bool flats) {
   StrBuf b(out, max);
   b.add(pc_name(e.key, flats)).add(" ").add(kScales[e.scale].name);
@@ -170,12 +182,13 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
   // Cabeçalho: modo, hold, fone, bateria.
   int x = d.label(0, 0, mode_name(e.mode)) + 3;
   if (e.hold) x += d.label(x, 0, "HOLD") + 3;
-  if (in.jack_inserted) d.text(x, 1, "FONE");
+  if (in.jack_inserted) x += d.text(x, 1, "FONE") + 2;
   battery(d, 110, 1, in.battery_pct);
   {
     StrBuf b(buf, sizeof buf);
     b.add_int(in.battery_pct);
-    d.text(108 - Display::text_width(buf), 1, buf);
+    int bx = 108 - Display::text_width(buf);
+    if (bx >= x) d.text(bx, 1, buf);  // sem espaço (HOLD e FONE com um modo longo), só o ícone
   }
 
   int layer = e.mode == kModeNote ? kLayerNote : kLayerChord;
@@ -219,9 +232,7 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
     // Última linha: o parâmetro do modo (o que vermelho + encoder muda) e o tempo.
     mode_param_text(buf, sizeof buf, e);
     d.text(0, 56, buf);
-    StrBuf v(buf, sizeof buf);
-    v.add_int(e.bpm).add("bpm");
-    d.text(127 - Display::text_width(buf), 56, buf);
+    tempo_mark(d, 56, e.bpm);
   }
   if (e.overlay != kOvNone) draw_overlay(d, e, flats);
 }

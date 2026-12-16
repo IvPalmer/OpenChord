@@ -16,7 +16,7 @@ const MenuPage kMenuPages[kNumMenuPages] = {
 };
 
 const Division kDivisions[kNumDivisions] = {
-    {"1/4", 96}, {"1/8", 48}, {"1/8T", 32}, {"1/16", 24}, {"1/16T", 16}, {"1/32", 12},
+    {"1/4", 96}, {"1/8", 48}, {"1/8t", 32}, {"1/16", 24}, {"1/16t", 16}, {"1/32", 12},
 };
 
 const char* mode_name(int m) {
@@ -84,8 +84,7 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   held_n_ = 0;
   arp_note_ = -1;
   strum_i_ = 0;
-  seq_ms_ = seq_acc_ = seq_idx_ = 0;
-  seq_phase_ = 0;
+  seq_ms_ = seq_pos_ = seq_idx_ = 0;
   seq_gate_on_ = false;
   seq_last_ = -1;
   clk_ms_ = clk_acc_ = 0;
@@ -454,25 +453,24 @@ void Engine::strum_run() {
   }
 }
 
-// Arpejo e repeat andam em pulsos de kPpq por semínima; o primeiro passo sai na hora.
+// Arpejo e repeat: o primeiro passo sai na hora; os outros, a cada divisão do BPM.
 void Engine::seq_start() {
   seq_ms_ = now_;
-  seq_acc_ = 0;
-  seq_phase_ = 0;
+  seq_pos_ = 0;
   seq_idx_ = 0;
   seq_last_ = -1;
   seq_step();
 }
 
-int Engine::seq_div() const {
-  return kDivisions[s_.style == kModeRepeat ? s_.rep_div : s_.arp_div].pulses;
+// Duração do passo, em pulsos × 60 000 (a unidade do acumulador: bpm × kPpq por ms).
+uint32_t Engine::seq_len() const {
+  return kDivisions[s_.style == kModeRepeat ? s_.rep_div : s_.arp_div].pulses * 60000u;
 }
 
-// Duração da nota em pulsos: metade do passo no arpejo, a do menu no repeat.
-int Engine::seq_gate() const {
-  int div = seq_div();
-  if (s_.style == kModeRepeat) return clampi(div * s_.rep_gate / 100, 1, div - 1);
-  return div / 2;
+// Duração da nota: metade do passo no arpejo, o pulso do menu (10 a 90%) no repeat.
+uint32_t Engine::seq_gate() const {
+  uint32_t len = seq_len();
+  return s_.style == kModeRepeat ? len / 100 * s_.rep_gate : len / 2;
 }
 
 // Um passo: no repeat, o acorde inteiro de novo; no arpejo, a próxima nota do padrão.
@@ -521,8 +519,8 @@ void Engine::seq_gate_off() {
 }
 
 // Relógio: MIDI clock, strum e passos do arpejo e do repeat, a cada 1 ms. Os acumuladores são
-// inteiros (bpm × pulsos por minuto contra 60 000 ms), então o tempo não escorrega; o erro é de
-// no máximo 1 ms por evento.
+// inteiros (bpm × pulsos por minuto contra 60 000 ms), então o tempo não escorrega; cada evento
+// sai no primeiro ms depois da hora exata.
 void Engine::run_tempo(uint32_t now_ms) {
   uint32_t dt = now_ms - clk_ms_;
   clk_ms_ = now_ms;
@@ -541,16 +539,14 @@ void Engine::run_tempo(uint32_t now_ms) {
     return;
   }
   if (s_.style != kModeArp && s_.style != kModeRepeat) return;
-  seq_acc_ += (uint32_t)s_.bpm * kPpq * sdt;
-  while (seq_acc_ >= 60000) {
-    seq_acc_ -= 60000;
-    seq_phase_++;
-    if (seq_gate_on_ && seq_phase_ >= seq_gate()) seq_gate_off();
-    if (seq_phase_ >= seq_div()) {
-      seq_phase_ = 0;
-      seq_idx_++;
-      seq_step();
-    }
+  seq_pos_ += (uint32_t)s_.bpm * kPpq * sdt;
+  for (;;) {
+    if (seq_gate_on_ && seq_pos_ >= seq_gate()) seq_gate_off();
+    uint32_t len = seq_len();
+    if (seq_pos_ < len) break;
+    seq_pos_ = (seq_pos_ - len) % len;  // depois de trocar para uma divisão menor, um passo só
+    seq_idx_++;
+    seq_step();
   }
 }
 

@@ -46,6 +46,8 @@ class Display {
 
 struct EngineState;
 struct InputState;
+// Marca de andamento (semínima = bpm) alinhada à direita na linha y. Devolve o x onde começa.
+int tempo_mark(Display& d, int y, int bpm);
 // Desenha a tela principal a partir do estado da lógica e da entrada.
 void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats);
 

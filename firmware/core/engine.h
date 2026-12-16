@@ -46,7 +46,7 @@ enum ArpPattern : uint8_t { kArpUp, kArpDown, kArpUpDown, kArpRandom, kArpChord,
 const char* arp_pattern_name(int p);  // "sobe", "desce", "vaivem", "aleatorio", "+acorde"
 // Divisões do arpejo e do repeat, da mais lenta à mais rápida.
 struct Division {
-  const char* name;  // "1/4", "1/8T"...
+  const char* name;  // "1/4", "1/8t"...
   uint8_t pulses;    // em kPpq por semínima
 };
 constexpr int kNumDivisions = 6;
@@ -188,8 +188,8 @@ class Engine {
   void seq_start();
   void seq_step();
   void seq_gate_off();
-  int seq_div() const;
-  int seq_gate() const;
+  uint32_t seq_len() const;
+  uint32_t seq_gate() const;
   void run_tempo(uint32_t now_ms);
   void tap();
   void mode_param(int d);
@@ -230,9 +230,8 @@ class Engine {
   // Strum: quantas notas já saíram e quando sai a próxima.
   int strum_i_ = 0;
   uint32_t strum_at_ = 0;
-  // Passos do arpejo e do repeat: pulsos (kPpq) desde o começo do passo, com acumulador inteiro.
-  uint32_t seq_ms_ = 0, seq_acc_ = 0;
-  int seq_phase_ = 0;
+  // Passos do arpejo e do repeat: quanto do passo já passou, em pulsos (kPpq) × 60 000, inteiro.
+  uint32_t seq_ms_ = 0, seq_pos_ = 0;
   uint32_t seq_idx_ = 0;
   bool seq_gate_on_ = false;
   int seq_last_ = -1;    // última nota do aleatório (índice), para não repetir
