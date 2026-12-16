@@ -1,4 +1,4 @@
-"""Visualizador 3D interativo: um HTML só, com as malhas embutidas (three.js via CDN).
+"""Visualizador 3D interativo: um HTML só, com as malhas e o three.js embutidos (sem rede; CDN só sem build/vendor).
 
 `dados_config(...)` tessela peças, exclusões, casco e tampa de uma configuração;
 `gerar(lista, caminho)` grava o HTML a partir de `visualizador_modelo.html`.
@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from pathlib import Path
 
+import cadquery as cq
 import numpy as np
 
 import montagem as mt
-from parts import cabos
-from parts.common import COLORS
+import pinagem
+from parts import cabos, m2
+from parts.common import COLORS, cyl
 
 AQUI = Path(__file__).parent
 VENDOR = AQUI.parent.parent / "build" / "vendor" / "three"  # three.js r170 (MIT), baixado fora do git
@@ -55,6 +58,51 @@ def _objeto(nome, itens, **extra):
     return {"nome": nome, "malhas": malhas, **extra}
 
 
+# peça do modelo → trechos do nome do módulo nas linhas de `pinagem.LIGACAO` (a DEV-KIT recebe todas)
+PINAGEM_PECA = {
+    "ky023": ("ky-023",), "ky040": ("ky-040",), "funcao_1": ("funções",), "funcao_2": ("funções",),
+    "funcao_3": ("funções",), "oled": ("oled",), "mux": ("cd74hc4067", "multiplexador"), "pcm5102": ("gy-pcm5102",),
+    "jack_midi": ("pj-324 nº 2",), "jack_audio": ("pj-324 nº 1",), "usbc_painel": ("hw-189",), "mhcd42": ("mh-cd42",),
+    "placa_teclas": ("placa perfurada",),
+}
+
+
+def _pinagem() -> list[dict]:
+    return [{"m": mod, "s": sinal, "g": list(nomes), "p": list(fw), "n": nota} for mod, sinal, nomes, fw, nota in pinagem.LIGACAO]
+
+
+def _pinos_da_peca(nome: str) -> list[int]:
+    """Índices das linhas de `pinagem.LIGACAO` ligadas a uma peça."""
+    if nome == "devkit":
+        return list(range(len(pinagem.LIGACAO)))
+    chaves = PINAGEM_PECA.get(nome, ())
+    return [i for i, (mod, *_) in enumerate(pinagem.LIGACAO) if any(k in mod.lower() for k in chaves)]
+
+
+def _parafusos(cfg) -> list[dict]:
+    """Os parafusos M2 de `cfg.fixacoes` (o modelo só tem as porcas e as cabeças do bloco, na placa perfurada).
+    Só para ver: ficam fora da checagem de folgas, porque a rosca passa por dentro da porca."""
+    grupos = {"canto": ("parafusos_tampa", True, "fixacao"), "bloco": ("parafusos_bloco", True, "fixacao"),
+              "devkit": ("parafusos_devkit", False, "placa")}
+    por_obj: dict = {}
+    for f in cfg.fixacoes:
+        nome, tampa, grupo = grupos[f.nome.split("_")[0]]
+        lo, hi = sorted((f.zh, f.ponta))
+        ss = por_obj.setdefault((nome, tampa, grupo), [])
+        ss.append(cyl(2.0, hi - lo, f.x, f.y, lo))
+        if f.sentido < 0:  # de cima: a cabeça fica acima de zh (as do bloco, de baixo, já estão na placa perfurada)
+            ss.append(m2.cabeca(f.x, f.y, f.zh))
+    out = []
+    for (nome, tampa, grupo), ss in por_obj.items():
+        b = cq.Compound.makeCompound(ss).BoundingBox()
+        n = sum(1 for f in cfg.fixacoes if grupos[f.nome.split("_")[0]][0] == nome)
+        Ls = sorted({f.L for f in cfg.fixacoes if grupos[f.nome.split("_")[0]][0] == nome})
+        out.append(_objeto(nome, [(s, "metal") for s in ss], tipo="peca", grupo=grupo, tampa=tampa,
+                           titulo=f"{n} parafusos M2 × {' / '.join(map(str, Ls))} cabeça panela (ISO 7045)",
+                           caixa=[round(v, 2) for v in (b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax)], exclusoes=[]))
+    return out
+
+
 def dados_config(cfg, pecas, casco, tampa, probs) -> dict:
     ix, iy, iz = cfg.inner
     objs = [
@@ -77,8 +125,10 @@ def dados_config(cfg, pecas, casco, tampa, probs) -> dict:
             titulo=p.spec.title if p.spec else p.name,
             caixa=[round(v, 2) for v in (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)],
             exclusoes=exc,
+            pinos=_pinos_da_peca(p.name),
         )
         objs.append(o)
+    objs += _parafusos(cfg)
     return {
         "nome": cfg.nome,
         "titulo": cfg.titulo,
@@ -89,17 +139,40 @@ def dados_config(cfg, pecas, casco, tampa, probs) -> dict:
         "problemas": probs,
         "notas": list(cfg.notas),
         "escala": ESCALA,
+        "pinagem": _pinagem(),
+        "header": [[n, pinagem.HEADER[n]] for n in sorted(pinagem.HEADER)],
         "objetos": objs,
     }
 
 
+def _three_embutido() -> str:
+    """three.js r170 e o OrbitControls como código do próprio módulo da página, cada um numa função.
+
+    Sem importmap nem URL data: ou blob:: só script inline, que a política de conteúdo do artefato aceita
+    (ela barra os módulos em data:). `THREE` fica com os mesmos nomes do `import * as THREE`."""
+    three = (VENDOR / "three.module.min.js").read_text(encoding="utf-8")
+    m = re.search(r"export\s*\{([^}]*)\}\s*;?\s*$", three)
+    assert m, "three.module.min.js sem o export final"
+    nomes = [x.strip().split(" as ") for x in m.group(1).split(",") if x.strip()]
+    ret = ",".join(f"{n[-1]}:{n[0]}" for n in nomes)
+    oc = (VENDOR / "OrbitControls.js").read_text(encoding="utf-8")
+    imp = re.search(r"^import\s*\{([^}]*)\}\s*from\s*'three';", oc, re.M)
+    assert imp and oc.count("export { OrbitControls };") == 1, "OrbitControls.js mudou de forma"
+    oc = oc.replace(imp.group(0), "const {" + imp.group(1) + "} = THREE;").replace("export { OrbitControls };", "")
+    for js in (three, oc):
+        assert "</script" not in js and "import.meta" not in js
+    return (f"const THREE = (() => {{\n{three[:m.start()]}\nreturn {{{ret}}};\n}})();\n"
+            f"const {{ OrbitControls }} = (() => {{\n{oc}\nreturn {{ OrbitControls }};\n}})();\n")
+
+
 def gerar(configs: list[dict], caminho: Path) -> Path:
     modelo = (AQUI / "visualizador_modelo.html").read_text(encoding="utf-8")
-    # three.js embutido (funciona sem rede) se estiver em build/vendor/three; senão, CDN
-    arqs = {f"{CDN}build/three.module.js": VENDOR / "three.module.min.js", f"{CDN}examples/jsm/controls/OrbitControls.js": VENDOR / "OrbitControls.js"}
-    if all(a.exists() for a in arqs.values()):
-        for url, a in arqs.items():
-            modelo = modelo.replace(url, "data:text/javascript;base64," + base64.b64encode(a.read_bytes()).decode("ascii"))
+    # three.js embutido (funciona sem rede) se estiver em build/vendor/three; senão, CDN pelo importmap
+    if (VENDOR / "three.module.min.js").exists() and (VENDOR / "OrbitControls.js").exists():
+        mapa = re.search(r'<script type="importmap">.*?</script>\n', modelo, re.S)
+        imports = 'import * as THREE from "three";\nimport { OrbitControls } from "three/addons/controls/OrbitControls.js";\n'
+        assert mapa and modelo.count(imports) == 1
+        modelo = modelo.replace(mapa.group(0), "").replace(imports, _three_embutido())
         lic = VENDOR / "LICENSE"
         if lic.exists():  # MIT pede o aviso junto das cópias (o OrbitControls não traz cabeçalho)
             modelo = modelo.replace("<head>", "<head>\n<!-- three.js r170 e OrbitControls embutidos abaixo:\n" + lic.read_text(encoding="utf-8") + "-->", 1)

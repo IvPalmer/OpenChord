@@ -1,6 +1,6 @@
 # Firmware do sintetizador de acordes: o mesmo núcleo para o simulador web e para o ESP32-P4.
 #   make test    testes do núcleo no host (clang++)
-#   make sim     simulador: build/sim/index.html (um arquivo só; abre direto no navegador)
+#   make sim     simulador: build/sim/index.html (abre direto no navegador), com o visualizador 3D ao lado
 #   make serve   serve o simulador em http://localhost:8000
 #   make esp     compila o firmware da placa (ESP-IDF)
 #   make toolchains   instala emsdk e ESP-IDF em build/toolchains do checkout principal
@@ -47,9 +47,13 @@ $(B)/sim/core.wasm: $(CORE_SRC) $(CORE_HDR) $(SIM_SRC) $(FW)/web/bindings.cpp $(
 	  -sINITIAL_MEMORY=8MB -sSTACK_SIZE=256KB -sALLOW_MEMORY_GROWTH=0 -sFILESYSTEM=0 \
 	  -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) -o $@ $(CORE_SRC) $(SIM_SRC) $(FW)/web/bindings.cpp
 
-$(B)/sim/index.html: $(B)/sim/core.wasm $(wildcard $(FW)/web/*.html $(FW)/web/*.js $(FW)/web/*.css) $(FW)/web/build_page.py
+# A aba 3D carrega o visualizador do modelo (hardware/cad/exports, gerado por build.py) ao lado do index.html.
+VIS3D := $(ROOT)/hardware/cad/exports/visualizador.html
+
+$(B)/sim/index.html: $(VIS3D) $(B)/sim/core.wasm $(wildcard $(FW)/web/*.html $(FW)/web/*.js $(FW)/web/*.css) $(FW)/web/build_page.py
 	python3 $(FW)/web/build_page.py $(FW)/web $(B)/sim/core.wasm $@
 	cp $(FW)/web/worklet.js $(B)/sim/worklet.js
+	cp $(VIS3D) $(B)/sim/visualizador.html
 	@echo "simulador: $@ (abra direto no navegador ou rode make serve)"
 
 serve: sim
