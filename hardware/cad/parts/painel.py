@@ -32,12 +32,14 @@ SPERF = Spec(
     {
         "smartkits": "listagem SmartKits da placa perfurada de fibra de vidro 8×12 cm (lista de peças de 2026-12-15): 80 × 120, passo 2,54",
         "projeto": "parâmetro de projeto (a listagem não publica espessura nem furo)",
+        "abra": "https://abra-electronics.com/boards/printed-circuit-boards/brd-260-dd.html (outra placa 8 × 12: '1260 Solder Holes' = 30 × 42)",
     },
 )
 P_L = SPERF.d("L", 120.0, "smartkits", "80 × 120")
 P_W = SPERF.d("W", 80.0, "smartkits", "idem")
 P_PITCH = SPERF.d("PASSO", 2.54, "smartkits", "passo 2,54")
 P_T = SPERF.d("T", 1.6, "projeto", "espessura não publicada; 1,6 é o FR-4 comum", ok=False)
+P_COLS = SPERF.d("FUROS_X", 42, "abra", "42 furos ao longo dos 120 (campo de 41 × 2,54 = 104,1, centrado); a listagem SmartKits não diz", ok=False, unit="—")
 P_FURO = SPERF.d("FURO_D", 1.0, "projeto", "furo não publicado; ≈1,0 é o comum. O terminal do 1N5822 (Ø1,2–1,3) não passa: furar a 1,5", ok=False)
 
 

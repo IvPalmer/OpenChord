@@ -1,4 +1,4 @@
-"""Renders PNG fora da tela com VTK (vem com o CadQuery): topo, frente, isométrico, explodido, corte."""
+"""Renders PNG fora da tela com VTK (vem com o CadQuery): topo, frente, lado, isométrico, explodido, cortes."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ VIEWS = {
     "frente": ((0, -1, 0.0001), (0, 0, 1)),
     "iso": ((0.9, -1.4, 1.1), (0, 0, 1)),
     "iso_tras": ((-0.9, 1.4, 1.0), (0, 0, 1)),
+    "lado": ((-1, 0.0001, 0.0001), (0, 0, 1)),
 }
 
 

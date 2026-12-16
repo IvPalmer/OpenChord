@@ -4,7 +4,6 @@ Uso (do diretório hardware/cad, com o venv de build/):
     ../../build/venv/bin/python build.py              # tudo: STEP, STL, PNGs, relatório, visualizador
     ../../build/venv/bin/python build.py base --rapido  # só checagem + vista de topo
     ../../build/venv/bin/python build.py --dupont       # checagem supondo jumpers (relatorio_dupont.md)
-    ../../build/venv/bin/python build.py --mx           # acordes em MX 2u: checagem (relatorio_mx.md) + tecla_mx_2u.stl
     ../../build/venv/bin/python build.py --doc          # só regenera a tabela do plano
 """
 
@@ -24,8 +23,9 @@ from parts import cabos  # noqa: E402
 import gabinete as gb  # noqa: E402
 import montagem as mt  # noqa: E402
 import verificar  # noqa: E402
-from parts import ky023, ky040, mx_2u, oled13, painel, tact12_module, tecla_impressa  # noqa: E402
-from parts.common import box, loc, rbox  # noqa: E402
+from parts import ky023, ky040, oled13, painel, tact12_module, tecla_impressa  # noqa: E402
+from parts import teclas_hall as th  # noqa: E402
+from parts.common import cyl  # noqa: E402
 from parts.common import COLORS, REGISTRY, SPECS  # noqa: E402
 
 OUT = HERE / "exports"
@@ -39,25 +39,6 @@ def parede_mais_proxima(cfg, p):
     return min(d, key=d.get)
 
 
-def recortes_mx(cfg, a, nome):
-    """Recortes de uma tecla MX na tampa: chave 14 × 14, dois estabilizadores e o afinamento
-    da tampa a `mx_2u.PLACA_T` por baixo, girados com a peça."""
-    cx, cy, _ = a["mx_centro"]
-    ex, ey, _ = a["mx_eixo"]
-    ang = math.degrees(math.atan2(ey - cy, ex - cx))
-    L = loc(cx, cy, 0, rz=ang)
-    iz = cfg.inner[2]
-    out = []
-    for rot, rets in mx_2u.recortes_locais(gb.TOL).items():
-        for x0, y0, lx, ly, raio in rets:
-            if rot == "rebaixo":
-                s = box(lx, ly, gb.LIP_H + 1 + mt.LID - mx_2u.PLACA_T, x0, y0, iz - gb.LIP_H - 1)
-            else:
-                s = rbox(lx, ly, mt.LID + gb.LIP_H + 2, raio, x0, y0, iz - gb.LIP_H - 1) if raio else box(lx, ly, mt.LID + gb.LIP_H + 2, x0, y0, iz - gb.LIP_H - 1)
-            out.append(gb.Recorte("tampa", s.moved(L), f"{nome}_{rot}"))
-    return out
-
-
 def recortes(cfg, pecas):
     r = []
     pil = []
@@ -66,9 +47,14 @@ def recortes(cfg, pecas):
     for spec, p in pecas:
         a = p.anchors
         n = p.name
-        if "mx_centro" in a:  # acorde em MX: a tampa vira a placa (recortes + afinamento)
-            r += recortes_mx(cfg, a, n)
-        elif n.startswith(("acorde_", "funcao_")):
+        if n == "chassi_teclas":  # uma janela para as 7 teclas Hall + parafusos M2 do chassi
+            (xa, ya, _), (xb, yb, _) = a["janela_a"], a["janela_b"]
+            r.append(gb.janela_tampa(cfg, xa, ya, xb - xa, yb - ya, "teclas_hall", r=1.0))
+            for k, (x, y, _) in a.items():
+                if k.startswith("fixa_"):
+                    r.append(gb.furo_tampa(cfg, x, y, 2.4, f"teclas_{k}"))
+                    r.append(gb.Recorte("tampa", cyl(4.0, 1.2, x, y, cfg.inner[2] + mt.LID - 1.2), f"teclas_{k}_cabeca"))
+        elif n.startswith("funcao_"):
             x, y, _ = a["topo_capa"]
             if "tecla" in a:  # tecla impressa: janela quadrada; a aba fica por baixo
                 h = tecla_impressa.L / 2 + T
@@ -127,13 +113,15 @@ def montar(nome):
     return cfg, pecas, casco, tampa
 
 
-def assembly(cfg, pecas, casco, tampa, explode: float = 0.0, cut_y: float | None = None, sem_tampa=False):
+def assembly(cfg, pecas, casco, tampa, explode: float = 0.0, cut_y: float | None = None, sem_tampa=False, cut_x: float | None = None):
     a = cq.Assembly(name=cfg.nome)
     def clip(s):
-        if cut_y is None:
-            return s
         ix, iy, iz = cfg.inner
-        return s.intersect(cq.Solid.makeBox(ix + 40, iy - cut_y + 20, iz + 80, cq.Vector(-20, cut_y, -40)))  # fica a parte de trás; a vista de frente mostra o corte
+        if cut_y is not None:  # fica a parte de trás; a vista de frente mostra o corte
+            s = s.intersect(cq.Solid.makeBox(ix + 40, iy - cut_y + 20, iz + 80, cq.Vector(-20, cut_y, -40)))
+        if cut_x is not None:  # fica a parte da direita; a vista de lado mostra o corte
+            s = s.intersect(cq.Solid.makeBox(ix - cut_x + 20, iy + 40, iz + 80, cq.Vector(cut_x, -20, -40)))
+        return s
     a.add(clip(casco), name="casco", color=cq.Color(*COLORS["case"]))
     if not sem_tampa:
         a.add(clip(tampa).moved(cq.Location(cq.Vector(0, 0, explode * 2.2))), name="tampa", color=cq.Color(*COLORS["case_top"], 1.0))
@@ -141,7 +129,7 @@ def assembly(cfg, pecas, casco, tampa, explode: float = 0.0, cut_y: float | None
         dz = explode * (1.6 if spec.tampa else (0.0 if spec.grupo == "placa" else 0.6))
         sub = cq.Assembly(name=p.name)
         for i, (lb, s, c) in enumerate(p.items):
-            s2 = clip(s) if cut_y is not None else s
+            s2 = clip(s) if (cut_y is not None or cut_x is not None) else s
             if s2 is None or (hasattr(s2, "Solids") and not s2.Solids()):
                 continue
             sub.add(s2.moved(cq.Location(cq.Vector(0, 0, dz))), name=f"{lb}_{i}", color=cq.Color(*COLORS[c]))
@@ -157,6 +145,7 @@ def relatorio(cfg, pecas, casco, tampa, probs):
     zmax = max(p.bbox().zmax for _, p in pecas)
     linhas.append(f"Ponto mais alto (controle acima da tampa): {zmax + mt.FLOOR:.1f} mm do fundo externo")
     linhas.append("")
+    linhas += folgas_hall(cfg)
     linhas.append("## Checagem de folgas")
     linhas += [f"- {p}" for p in probs] or ["- nenhuma interferência ou exclusão violada"]
     linhas.append("")
@@ -166,6 +155,31 @@ def relatorio(cfg, pecas, casco, tampa, probs):
         linhas.append(f"- {p.name}: x[{b.xmin:.1f}, {b.xmax:.1f}] y[{b.ymin:.1f}, {b.ymax:.1f}] z[{b.zmin:.1f}, {b.zmax:.1f}]")
     linhas += ["", *[f"- {n}" for n in cfg.notas]]
     return "\n".join(linhas) + "\n"
+
+
+def folgas_hall(cfg):
+    """Folga ímã–elemento Hall calculada pela geometria do modelo (estimativa, sem bancada)."""
+    g = th.geo(cfg.inner[2] + mt.LID, mt.LID)
+    f = th.folgas(g)
+    out = ["## Teclas Hall: folga ímã–sensor (calculada; valores de projeto são estimativa)", "",
+           "| Estado | Ângulo | Vertical (centro da face) | Distância (centro) | Mínima (face inteira) |",
+           "| --- | --- | --- | --- | --- |"]
+    for nome, d in f.items():
+        out.append(f"| {nome} | {d['angulo']:.2f}° | {d['vertical']:.2f} mm | {d['centro']:.2f} mm | {d['minima']:.2f} mm |")
+    out += ["", f"Mangueira esmagada {f_esmaga(g):.2f} mm no aftertouch completo. Folga mínima aceita: {th.FOLGA_MIN:.1f} mm (abaixo disso o build falha).", ""]
+    return out
+
+
+def f_esmaga(g):
+    """Esmagamento da mangueira entre o fundo e o aftertouch completo, no centro dela."""
+    zf = g.z_topo - th.TOPO_T
+    e = (th.EIXO_Y, g.z_eixo)
+    return th._sob(zf, th.TUBO_Y, g.phi_bo, e) - th._sob(zf, th.TUBO_Y, g.phi_at, e)
+
+
+def falha_hall(cfg):
+    f = th.folgas(th.geo(cfg.inner[2] + mt.LID, mt.LID))
+    return [f"folga ímã–sensor {d['minima']:.2f} mm no estado '{n}': abaixo de {th.FOLGA_MIN:.1f}" for n, d in f.items() if d["minima"] < th.FOLGA_MIN]
 
 
 def tabela_doc():
@@ -204,8 +218,6 @@ def main(argv):
     nomes = [a for a in argv if not a.startswith("--")] or list(mt.CONFIGS)
     if "--dupont" in argv:
         cabos.FIACAO = "dupont"
-    if "--mx" in argv:
-        mt.TECLAS = "mx"
     if so_doc:
         for n in mt.CONFIGS:
             mt.CONFIGS[n]()  # registra parâmetros
@@ -218,19 +230,18 @@ def main(argv):
     for n in nomes:
         cfg, pecas, casco, tampa = montar(n)
         ign = getattr(cfg, "ignorar", ())
-        probs = verificar.checar(pecas, casco, tampa, ign)
+        probs = verificar.checar(pecas, casco, tampa, ign) + falha_hall(cfg)
         d = OUT / n
         d.mkdir(parents=True, exist_ok=True)
-        suf = ("_dupont" if cabos.FIACAO == "dupont" else "") + ("_mx" if mt.TECLAS == "mx" else "")
+        suf = "_dupont" if cabos.FIACAO == "dupont" else ""
         rel = relatorio(cfg, pecas, casco, tampa, probs)
         (d / f"relatorio{suf}.md").write_text(rel, encoding="utf-8")
         print(rel)
+        if falha_hall(cfg):
+            raise SystemExit("falha: folga ímã–sensor abaixo do mínimo (ver relatório)")
         if rapido:
             render(assembly(cfg, pecas, casco, tampa, sem_tampa=True), str(d / "debug_topo.png"), "topo", ortho=True)
             continue
-        if mt.TECLAS == "mx":  # a tecla 2u impressa, virada com o tampo na mesa (sem suporte)
-            tk = mx_2u.tecla().shape().rotate((0, 0, 0), (1, 0, 0), 180)
-            cq.exporters.export(tk, str(d / "tecla_mx_2u.stl"), tolerance=0.02, angularTolerance=0.1)
         if suf:
             continue
         vis.append(visualizar.dados_config(cfg, pecas, casco, tampa, probs))
@@ -240,15 +251,20 @@ def main(argv):
         cq.exporters.export(tampa, str(d / f"tampa_{n}.step"))
         cq.exporters.export(casco, str(d / f"casco_{n}.stl"), tolerance=0.05, angularTolerance=0.2)
         cq.exporters.export(tampa.rotate((0, 0, 0), (1, 0, 0), 180), str(d / f"tampa_{n}.stl"), tolerance=0.05, angularTolerance=0.2)
-        tk = tecla_impressa.build(mt.LID).shape()  # uma tecla, em pé como imprime (topo para cima, encaixe embaixo)
+        tk = tecla_impressa.build(mt.LID).shape()  # tecla das funções, em pé como imprime (topo para cima, encaixe embaixo)
         cq.exporters.export(tk, str(d / "tecla.stl"), tolerance=0.02, angularTolerance=0.1)
+        g = th.geo(cfg.inner[2] + mt.LID, mt.LID)  # tecla Hall deitada de lado (face −X na mesa), sem ímã
+        cq.exporters.export(th.tecla_peca(g).rotate((0, 0, 0), (0, 1, 0), 90), str(d / "tecla_hall.stl"), tolerance=0.02, angularTolerance=0.1)
+        cq.exporters.export(th.eixo(cfg.inner[2] + mt.LID, mt.LID).shape(), str(d / "eixo_hall.stl"), tolerance=0.01, angularTolerance=0.1)
         render(full, str(d / "iso.png"), "iso", zoom=1.15)
         render(assembly(cfg, pecas, casco, tampa, sem_tampa=True), str(d / "topo_sem_tampa.png"), "topo", ortho=True, zoom=1.1)
         render(full, str(d / "topo.png"), "topo", ortho=True, zoom=1.1)
         render(full, str(d / "frente.png"), "frente", ortho=True, zoom=1.1)
         render(assembly(cfg, pecas, casco, tampa, explode=18.0), str(d / "explodido.png"), "iso", zoom=1.1)
-        cy = getattr(cfg, "corte_y", cfg.inner[1] / 2)
+        cy = cfg.corte_y if cfg.corte_y is not None else cfg.inner[1] / 2
         render(assembly(cfg, pecas, casco, tampa, cut_y=cy), str(d / "corte.png"), "frente", ortho=True, zoom=1.1)
+        tk2 = next(p for _, p in pecas if p.name == "tecla_hall_2").anchors["ima"][0]  # corte pelo meio da tecla 2
+        render(assembly(cfg, pecas, casco, tampa, cut_x=tk2), str(d / "corte_tecla.png"), "lado", ortho=True, zoom=2.0)
         print(f"exportado em {d}")
     if vis:
         print(visualizar.gerar(vis, OUT / "visualizador.html"))
