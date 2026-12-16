@@ -35,13 +35,48 @@
     return u.buffer;
   }
 
+  // iOS: o Web Audio fica mudo com a chave de silêncio, a menos que a sessão de áudio da página
+  // seja de "playback". navigator.audioSession faz isso no iOS 17+; nos outros, um <audio> em
+  // loop tocando silêncio faz o mesmo. Os dois só valem dentro de um gesto (toque ou clique).
+  let keepAlive = null;
+  function silentWav() {
+    const n = 4000, b = new Uint8Array(44 + n);
+    const v = new DataView(b.buffer);
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, 'data'); v.setUint32(40, n, true);
+    b.fill(128, 44);  // 8 bits sem sinal: 128 é o zero
+    let bin = '';
+    for (const x of b) bin += String.fromCharCode(x);
+    return 'data:audio/wav;base64,' + btoa(bin);
+  }
+  function playbackSession() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    if (!keepAlive) {
+      keepAlive = new Audio(silentWav());
+      keepAlive.loop = true;
+      keepAlive.setAttribute('playsinline', '');
+    }
+    if (keepAlive.paused) keepAlive.play().catch(() => {});
+  }
+
+  // O botão mostra o estado real do áudio (no iPhone ele pode ficar suspenso até um toque).
+  function audioStatus() {
+    const b = $('#power');
+    if (!ctx) return;
+    const on = ctx.state === 'running';
+    b.textContent = on ? 'Som ligado' : paused ? 'Som pausado' : 'Toque para ativar o som';
+    b.classList.toggle('on', on);
+  }
+
   async function powerOn() {
     if (node) return;
     if (starting) return starting;
     starting = (async () => {
       ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+      ctx.onstatechange = audioStatus;
       if (ctx.sampleRate !== 48000) $('#msg').textContent = `Aviso: o navegador abriu o áudio a ${ctx.sampleRate} Hz; o núcleo supõe 48 kHz.`;
-      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}  // iOS: toca com a chave de silêncio
       try {
         const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
         await ctx.audioWorklet.addModule(url);
@@ -56,26 +91,36 @@
       node.connect(ctx.destination);
       for (const m of outbox.splice(0)) node.port.postMessage(m);
       ctx.resume().catch(() => {});  // no toque, o navegador só libera o áudio ao levantar o dedo
-      $('#power').textContent = 'Som ligado';
-      $('#power').classList.add('on');
+      audioStatus();
       $('#msg').innerHTML = touch
         ? 'Vários dedos valem. Segure uma tecla e arraste o joystick para mudar o acorde; com o HOLD, o joystick muda o acorde retido. MODO troca para notas.'
         : 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas com a tecla apertada mudam o acorde; com o HOLD (<kbd>Z</kbd>), o joystick muda o acorde retido. <kbd>C</kbd> troca para o modo nota.';
       send({ t: 'bat', mv: +$('#bat').value });
       send({ t: 'jack', v: $('#jack').checked ? 1 : 0 });
-    })();
+    })().catch((e) => {
+      $('#msg').textContent = 'O áudio não iniciou: ' + (e && e.message ? e.message : e);
+      starting = null;
+      node = null;
+    });
     return starting;
   }
   let paused = false;
   $('#power').addEventListener('click', () => {
-    if (!node) powerOn();
-    else if (ctx.state === 'running') { paused = true; ctx.suspend(); $('#power').textContent = 'Som pausado'; $('#power').classList.remove('on'); }
-    else { paused = false; ctx.resume(); $('#power').textContent = 'Som ligado'; $('#power').classList.add('on'); }
+    if (!node) { paused = false; powerOn(); }
+    else if (ctx.state === 'running') { paused = true; ctx.suspend().then(audioStatus); if (keepAlive) keepAlive.pause(); }
+    else { paused = false; ctx.resume().then(audioStatus, audioStatus); }
+    playbackIfOn();
   });
+  const playbackIfOn = () => { if (!paused) playbackSession(); };
   // Toque não conta como gesto no pointerdown (só no pointerup/touchend): é aí que o áudio destrava.
-  const unlock = () => { if (ctx && !paused && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  const unlock = () => {
+    if (!ctx || paused) return;
+    playbackSession();
+    if (ctx.state !== 'running') ctx.resume().then(audioStatus, audioStatus);
+  };
   window.addEventListener('pointerup', unlock, true);
   window.addEventListener('touchend', unlock, true);
+  window.addEventListener('click', unlock, true);
 
   function fromWorklet(m) {
     if (m.t === 'ready') { info = m; buildKeys(); buildTables(); }
@@ -435,6 +480,7 @@
     $('#mLv').textContent = db(pl);
     $('#mRv').textContent = db(pr);
     $('#audio').innerHTML = kv([
+      ['Web Audio', ctx ? `${ctx.state} · ${ctx.sampleRate} Hz · latência ${Math.round((ctx.baseLatency || 0) * 1000)} ms` : '–'],
       ['vozes', `acorde ${d[DBG.vChord]}/8 · notas ${d[DBG.vNote]}/8 (2 osciladores cada)`],
       ['alto-falante', d[DBG.speaker] ? 'ligado' : 'mudo: fone conectado'],
       ['saturou', d[DBG.clipped] + ' amostras'],
