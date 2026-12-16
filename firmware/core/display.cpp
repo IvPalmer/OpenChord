@@ -78,6 +78,24 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
     case kOvHold: t.add("HOLD"); v.add(e.hold ? "LIGADO" : "DESLIGADO"); break;
     case kOvStop: t.add("STOP"); v.add("silencio"); break;
     case kOvJack: t.add("FONE"); v.add(e.jack ? "CONECTADO" : "DESCONECTADO"); break;
+    case kOvInversion: {
+      int inv = e.edit_key >= 0 ? e.key_inv[e.edit_key] : 0;
+      t.add("INVERSAO DA TECLA ").add_int(e.edit_key + 1);
+      if (inv == 0) v.add(e.lead ? "auto" : "fundamental");
+      else v.add_int(inv).add("a");
+      break;
+    }
+    case kOvKeyOctave:
+      t.add("OITAVA DA TECLA ").add_int(e.edit_key + 1);
+      v.add_signed(e.edit_key >= 0 ? e.key_oct[e.edit_key] : 0);
+      break;
+    case kOvLock: {
+      JoyDir l = e.edit_key >= 0 ? e.key_lock[e.edit_key] : kDirCenter;
+      t.add("TRAVA DA TECLA ").add_int(e.edit_key + 1);
+      v.add(l == kDirCenter ? "solta" : dir_label(l));
+      break;
+    }
+    case kOvLocksCleared: t.add("TRAVAS"); v.add("limpas"); break;
     default: return;
   }
   d.fill(6, 12, 116, 42, false);
@@ -87,8 +105,44 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
   if (pct >= 0) bar(d, 14, 45, 100, pct);
 }
 
+// Menu do encoder: página ou itens, 5 linhas de 10 px, a escolhida invertida.
+static void draw_menu(Display& d, const EngineState& e) {
+  const MenuPage& p = kMenuPages[e.menu_page];
+  d.label(0, 0, e.menu_level == 1 ? "MENU" : p.name);
+  const char* hint = e.menu_level == 3 ? "girar muda" : "clique entra";
+  d.text(127 - Display::text_width(hint), 1, hint);
+  int n = e.menu_level == 1 ? kNumMenuPages : p.n;
+  int sel = e.menu_level == 1 ? e.menu_page : e.menu_item;
+  int first = sel >= 5 ? sel - 4 : 0;
+  for (int r = 0; r < 5 && first + r < n; r++) {
+    int i = first + r, y = 12 + r * 10;
+    bool on_row = i == sel && e.menu_level != 3;
+    if (on_row) d.fill(0, y - 1, 128, 9);
+    if (e.menu_level == 1) {
+      d.text(2, y, kMenuPages[i].name, 1, !on_row);
+      continue;
+    }
+    int id = p.items[i];
+    d.text(2, y, menu_item_name(id), 1, !on_row);
+    char val[16];
+    Engine::menu_value(e, id, val, sizeof val);
+    int w = Display::text_width(val);
+    if (i == sel && e.menu_level == 3) {
+      d.fill(125 - w, y - 1, w + 3, 9);
+      d.text(126 - w, y, val, 1, false);
+    } else {
+      d.text(126 - w, y, val, 1, !on_row);
+    }
+  }
+}
+
 void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth& s, bool flats) {
   d.clear();
+  if (e.menu_level) {
+    draw_menu(d, e);
+    if (e.overlay != kOvNone) draw_overlay(d, e, flats);
+    return;
+  }
   char buf[32];
   // Cabeçalho: modo, hold, fone, bateria.
   int x = d.label(0, 0, e.mode == kModeChord ? "ACORDE" : "NOTA") + 3;
@@ -110,8 +164,10 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth
       b.add(e.chord_roman);
       if (e.chord_latched) b.add("  hold");
       d.text(0, 38, buf);
-      const char* lbl = dir_label(e.chord_dir);
-      if (lbl[0]) d.text(127 - Display::text_width(lbl), 38, lbl);
+      StrBuf l(buf, sizeof buf);
+      if (e.chord_locked) l.add("trava ");
+      l.add(dir_label(e.chord_dir));
+      if (buf[0]) d.text(127 - Display::text_width(buf), 38, buf);
     } else {
       centered(d, 13, pc_name(e.key, flats), 3);
       centered(d, 38, "toque um grau", 1);

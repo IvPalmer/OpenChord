@@ -153,6 +153,7 @@ struct Bench {
   void release(int k) { hal.set_key(k, false); run(6); }
   void tap_fn(int f) { hal.set_fn(f, true); run(6); hal.set_fn(f, false); run(6); }
   void joy(float x, float y) { hal.set_joystick(x, y); run(12); }
+  void click_enc(int hold_ms = 6) { hal.set_enc_sw(true); run(hold_ms); hal.set_enc_sw(false); run(6); }
   void turn(int clicks) {
     for (int i = 0; i < (clicks < 0 ? -clicks : clicks); i++) hal.encoder_step(clicks > 0 ? 1 : -1);
     run(4 * (clicks < 0 ? -clicks : clicks) + 4);
@@ -415,6 +416,61 @@ static void test_chord_expression() {
   b6.release(3);
 }
 
+// Menu do encoder: abrir, entrar, mudar, voltar e fechar sozinho.
+static void test_menu() {
+  printf("menu do encoder (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  b.click_enc();
+  CHECK(e.menu_level == 1 && e.menu_page == 0);
+  b.click_enc();  // ACORDE
+  CHECK(e.menu_level == 2 && e.menu_item == 0);
+  b.click_enc();  // condução: mudar
+  CHECK(e.menu_level == 3);
+  b.turn(1);
+  CHECK(e.lead && e.key == 0);  // girar no menu não muda o tom
+  b.click_enc();  // confirma
+  CHECK(e.menu_level == 2);
+  b.turn(1);  // baixo
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.bass == kBassInversion);
+  b.click_enc();
+  // As teclas tocam com o menu aberto, e o baixo novo já vale.
+  b.press(0);
+  b.turn(1);  // tecla apertada: o encoder ajusta a inversão dela, mesmo com o menu
+  CHECK(e.key_inv[0] == 1 && e.menu_item == 1);
+  CHECK_STR(e.chord_name, "C/E");
+  b.release(0);
+  // Trava numa tecla e "limpar travas" no menu.
+  b.press(2);
+  b.joy(0, 1);
+  b.hal.set_joy_sw(true);
+  b.run(6);
+  b.hal.set_joy_sw(false);
+  b.run(6);
+  b.joy(0, 0);
+  b.release(2);
+  CHECK(e.key_lock[2] == kDirUp);
+  b.turn(2);  // limpar travas
+  CHECK(e.menu_item == 3);
+  b.click_enc();
+  CHECK(e.key_lock[2] == kDirCenter && e.menu_level == 2);
+  // Segurar parado 0,5 s volta um nível; o soltar não conta como clique.
+  b.click_enc(520);
+  CHECK(e.menu_level == 1);
+  b.click_enc(520);
+  CHECK(e.menu_level == 0);
+  // Sem uso por 8 s, fecha sozinho.
+  b.click_enc();
+  CHECK(e.menu_level == 1);
+  b.run(8100);
+  CHECK(e.menu_level == 0);
+  // Fechado, girar volta a mudar o tom.
+  b.turn(1);
+  CHECK(e.key == 1);
+}
+
 static void test_hold_and_note_mode() {
   printf("hold e modo nota (issue #5)\n");
   Bench b;
@@ -637,6 +693,7 @@ int main() {
   test_input();
   test_chord_mode();
   test_chord_expression();
+  test_menu();
   test_hold_and_note_mode();
   test_joystick_on_held_chord();
   test_function_shift();

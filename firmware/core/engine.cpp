@@ -5,6 +5,34 @@
 namespace openchord {
 
 static constexpr uint32_t kOverlayMs = 1500;
+static constexpr uint32_t kMenuIdleMs = 8000;
+static constexpr uint32_t kEncLongMs = 500;
+
+const MenuPage kMenuPages[kNumMenuPages] = {
+    {"ACORDE", 4, {kMiLead, kMiBass, kMiTwoKeys, kMiClearLocks}},
+};
+
+const char* menu_item_name(int id) {
+  switch (id) {
+    case kMiLead: return "conducao";
+    case kMiBass: return "baixo";
+    case kMiTwoKeys: return "2 teclas";
+    case kMiClearLocks: return "limpar travas";
+    default: return "";
+  }
+}
+
+bool menu_item_is_action(int id) { return id == kMiClearLocks; }
+
+void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
+  StrBuf b(out, max);
+  switch (id) {
+    case kMiLead: b.add(e.lead ? "ligada" : "deslig"); break;
+    case kMiBass: b.add(e.bass == kBassOff ? "nenhum" : e.bass == kBassRoot ? "fundamental" : "inversao"); break;
+    case kMiTwoKeys: b.add(e.two_key_slash ? "slash" : "troca"); break;
+    default: break;
+  }
+}
 
 void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   cfg_ = &cfg;
@@ -57,10 +85,14 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       }
       break;
     case kEvEncTurn: enc_turn(ev.a); break;
-    case kEvEncDown: enc_down_ = true; enc_used_ = false; break;
+    case kEvEncDown:
+      enc_down_ = true;
+      enc_used_ = enc_long_ = false;
+      enc_down_at_ = now_ms;
+      break;
     case kEvEncUp:
       enc_down_ = false;
-      if (!enc_used_) s_.overlay = kOvNone;  // clique curto fecha o aviso da tela
+      if (!enc_used_ && !enc_long_) enc_click();
       break;
     case kEvJoyDir:
       s_.joy = (JoyDir)ev.a;
@@ -332,7 +364,7 @@ void Engine::enc_turn(int d) {
     return;
   }
   if (s_.mode == kModeChord && s_.chord_key >= 0) {
-    // Tecla de acorde apertada: o encoder ajusta só ela.
+    // Tecla de acorde apertada: o encoder ajusta só ela (mesmo com o menu aberto).
     int k = s_.chord_key;
     s_.edit_key = (int8_t)k;
     if (enc_down_) {
@@ -345,6 +377,11 @@ void Engine::enc_turn(int d) {
       show(kOvInversion);
     }
     voice_current(false);
+    return;
+  }
+  if (s_.menu_level) {
+    if (enc_down_) enc_used_ = true;
+    menu_turn(d);
     return;
   }
   if (enc_down_) {
@@ -364,7 +401,56 @@ void Engine::enc_turn(int d) {
   }
 }
 
+// Clique curto do encoder: abre o menu, entra na página, entra no item ou confirma o valor.
+void Engine::enc_click() {
+  s_.overlay = kOvNone;
+  s_.menu_until = now_ + kMenuIdleMs;
+  switch (s_.menu_level) {
+    case 0: s_.menu_level = 1; break;
+    case 1: s_.menu_level = 2; s_.menu_item = 0; break;
+    case 2: {
+      int id = kMenuPages[s_.menu_page].items[s_.menu_item];
+      if (menu_item_is_action(id)) {
+        if (id == kMiClearLocks) clear_locks();
+      } else {
+        s_.menu_level = 3;
+      }
+      break;
+    }
+    default: s_.menu_level = 2; break;
+  }
+}
+
+void Engine::menu_turn(int d) {
+  s_.menu_until = now_ + kMenuIdleMs;
+  const MenuPage& p = kMenuPages[s_.menu_page];
+  if (s_.menu_level == 1) {
+    s_.menu_page = (uint8_t)(((s_.menu_page + d) % kNumMenuPages + kNumMenuPages) % kNumMenuPages);
+  } else if (s_.menu_level == 2) {
+    s_.menu_item = (uint8_t)(((s_.menu_item + d) % p.n + p.n) % p.n);
+  } else {
+    switch (p.items[s_.menu_item]) {
+      case kMiLead: s_.lead = !s_.lead; break;
+      case kMiBass: set_bass(((s_.bass + d) % kBassCount + kBassCount) % kBassCount); break;
+      case kMiTwoKeys: s_.two_key_slash = !s_.two_key_slash; break;
+      default: break;
+    }
+  }
+}
+
+void Engine::menu_back() {
+  if (s_.menu_level == 0) return;
+  s_.menu_level--;
+  s_.menu_until = now_ + kMenuIdleMs;
+}
+
 void Engine::tick(const InputState& in, uint32_t now_ms) {
+  if (enc_down_ && !enc_used_ && !enc_long_ && now_ms - enc_down_at_ >= kEncLongMs) {
+    enc_long_ = true;  // segurar parado: volta um nível do menu; o soltar não conta como clique
+    now_ = now_ms;
+    menu_back();
+  }
+  if (s_.menu_level && (int32_t)(now_ms - s_.menu_until) >= 0) s_.menu_level = 0;
   if (pending_ != kPendNone && (int32_t)(now_ms - pending_at_) >= 0) {
     Pending p = pending_;
     pending_ = kPendNone;

@@ -34,6 +34,18 @@ enum Overlay : uint8_t {
 // Baixo do acorde: nenhum, a fundamental, ou a nota de baixo da inversão (C/E).
 enum BassMode : uint8_t { kBassOff, kBassRoot, kBassInversion, kBassCount };
 
+// Menu do encoder: clique abre e entra; girar navega ou muda; segurar 0,5 s volta um nível.
+enum MenuItemId : uint8_t { kMiLead, kMiBass, kMiTwoKeys, kMiClearLocks };
+struct MenuPage {
+  const char* name;
+  uint8_t n;
+  uint8_t items[8];
+};
+constexpr int kNumMenuPages = 1;
+extern const MenuPage kMenuPages[kNumMenuPages];
+const char* menu_item_name(int id);
+bool menu_item_is_action(int id);
+
 constexpr int kMaxChordNotes = kMaxChordTones + 1;  // + baixo
 
 struct EngineState {
@@ -79,6 +91,11 @@ struct EngineState {
   int16_t bend = 0;        // -8192..8191
   uint8_t vibrato = 0;     // 0..100
 
+  // Menu do encoder.
+  uint8_t menu_level = 0;  // 0 fechado, 1 páginas, 2 itens, 3 mudando o valor do item
+  uint8_t menu_page = 0, menu_item = 0;
+  uint32_t menu_until = 0;  // fecha sozinho sem uso
+
   // Tela.
   Overlay overlay = kOvNone;
   uint32_t overlay_until = 0;
@@ -96,6 +113,7 @@ class Engine {
   void set_bass(int mode) { s_.bass = (uint8_t)(mode < 0 || mode >= kBassCount ? kBassRoot : mode); revoice(); }
   void set_two_key_slash(bool on) { s_.two_key_slash = on; }
   void clear_locks();
+  static void menu_value(const EngineState& e, int id, char* out, int max);  // "" nas ações
   const EngineState& state() const { return s_; }
   bool flats() const { return key_uses_flats(s_.key, s_.scale); }
   int active_layer() const { return s_.mode == kModeChord ? kLayerChord : kLayerNote; }
@@ -105,6 +123,9 @@ class Engine {
   void key_up(int k);
   void fn_tap(int f);
   void enc_turn(int d);
+  void enc_click();
+  void menu_turn(int d);
+  void menu_back();
   void play_chord(int k, bool retrigger);
   void voice_current(bool retrigger);
   int choose_pos(int k);
@@ -125,7 +146,8 @@ class Engine {
   int stack_n_ = 0;
   Mode key_mode_[kMaxKeys] = {};  // modo em que cada tecla foi apertada
   bool fn_down_[kNumFn] = {}, fn_used_[kNumFn] = {};
-  bool enc_down_ = false, enc_used_ = false;
+  bool enc_down_ = false, enc_used_ = false, enc_long_ = false;
+  uint32_t enc_down_at_ = 0;
   // Volta do joystick ao centro com a tecla apertada: espera um pouco, porque soltar a tecla e o
   // joystick juntos não pode desfazer o acorde escolhido.
   bool center_pending_ = false;
