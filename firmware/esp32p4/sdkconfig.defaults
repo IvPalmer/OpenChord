@@ -10,3 +10,9 @@ CONFIG_COMPILER_OPTIMIZATION_PERF=y
 # Se `esptool.py chip_id` mostrar v1.x na placa, troque as duas linhas abaixo por
 # CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y, apague build/esp32p4/sdkconfig e rode make esp de novo.
 CONFIG_ESP32P4_REV_MIN_300=y
+
+# Console só na UART0 (GPIO37/38), pela USB-C "Type-C UART" da DEV-KIT (CH343P): os pads do USB
+# Serial/JTAG (GPIO24/25) viram PCM DIN e MIDI TX (issue #7). O módulo continua com clock, porque
+# o gpio_pullup_dis do GPIO25 escreve no registrador dele; a ROM ainda o usa durante o boot.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

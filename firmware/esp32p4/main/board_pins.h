@@ -3,10 +3,16 @@
 //
 // Fontes: plano do PR #4 (docs/plans/2026-12-15-modelo-3d.md) e o esquema da Waveshare
 // (ESP32-P4-Module-DEV-KIT.pdf, conector P6 de 40 pinos e bloco Codec). O header expõe 28 GPIOs;
-// tirando USB (24/25), console (37/38), I2C do codec (7/8, compartilhado com o OLED), PA (53),
+// tirando a USB OTG da HW-189 (26/27), console (37/38), I2C do codec (7/8, compartilhado com o OLED), PA (53),
 // C6 (6, 54) e cartão (45), sobram 15 digitais e os 4 com ADC (20–23). Os sinais digitais pedidos
 // eram 16; por isso o clique do joystick vai pelo canal C15 do multiplexador.
 // Tudo marcado PROPOSTA precisa ser conferido na placa antes de soldar.
+//
+// USB (issue #7): o P4 tem dois PHYs Full-Speed internos. O PHY 0 (GPIO24 D−, GPIO25 D+) é do USB
+// Serial/JTAG; o PHY 1 (GPIO26 D−, GPIO27 D+) é do USB OTG 1.1, o que aceita classes de
+// dispositivo (MIDI, áudio, CDC). A HW-189 vai no PHY 1, e o PCM DIN e o MIDI TX ficam nos
+// GPIO24/25 como GPIO comum. O driver de GPIO do ESP-IDF desliga o pad USB quando o I2S ou a UART
+// tomam o pino (gpio_ll_func_sel); o pull-up do D+ (GPIO25) o firmware desliga em main.cpp.
 #pragma once
 
 // Pino do header de 40 pinos de cada GPIO usado, na numeração da imagem "Pin Definitions" da
@@ -47,10 +53,14 @@
 // PCM5102A (fone): segundo I2S. SCK do módulo no GND (PLL interno), FMT no GND (I2S).
 #define PIN_PCM_BCK 32   // PROPOSTA
 #define PIN_PCM_WS 33    // PROPOSTA (LCK)
-#define PIN_PCM_DOUT 26  // PROPOSTA (DIN do módulo)
+#define PIN_PCM_DOUT 24  // PROPOSTA (DIN do módulo). Pad D− do PHY 0 da USB, usado como GPIO
 
 // MIDI TRS tipo A: TX da UART pelo resistor de 10 Ω na ponta; 33 Ω do 3V3 no anel.
-#define PIN_MIDI_TX 27  // PROPOSTA
+#define PIN_MIDI_TX 25  // PROPOSTA. Pad D+ do PHY 0 da USB, usado como GPIO (sem o pull-up do D+)
+
+// USB-C da HW-189 no USB OTG Full-Speed (PHY 1). O firmware ainda não usa (issue #7).
+#define PIN_USB_DM 26
+#define PIN_USB_DP 27
 
 // OLED 1,3" I2C (SH1106, endereço 0x3C) no mesmo barramento do ES8311 da placa.
 #define PIN_I2C_SDA 7  // esquema: CODEC_SDA; pino 3 do header
