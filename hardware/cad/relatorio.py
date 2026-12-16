@@ -343,10 +343,12 @@ def _pinagem():
 def _montagem(cfg):
     n8 = sum(1 for fx in cfg.fixacoes if fx.nome.startswith("canto") and fx.L == 8)
     sus = [fx for fx in cfg.fixacoes if fx.onde.startswith("torre suspensa")]
+    g = tc.geo(cfg.bloco_zt)
     return [
         "## Ordem de montagem", "",
-        "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto) e as 7 capas; antes, uma "
-        "capa da frente e uma de trás larga para o teste do canto.",
+        "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto), as 7 capas e 4 "
+        f"espaçadores (`espacador.stl`: Ø{f(tc.ESP_D)} × {f(g.P - tc.MX_PLACA_T - g.zp)}, furo {f(tc.ESP_FURO)}, entre a "
+        "placa perfurada e a placa das chaves); antes, uma capa da frente e uma de trás larga para o teste do canto.",
         "2. Porcas M2 nos sextavados, de lado, com pinça: 4 nas torres da caixa (a da torre suspensa entra pela esquerda, "
         "por dentro), 4 nos pilares da DEV-KIT, 4 nas torres da tampa.",
         "3. Placa perfurada: 9 × 10 kΩ, os 4 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "

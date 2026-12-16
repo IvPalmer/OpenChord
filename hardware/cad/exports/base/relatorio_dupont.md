@@ -174,7 +174,7 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 
 ## Ordem de montagem
 
-1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto) e as 7 capas; antes, uma capa da frente e uma de trás larga para o teste do canto.
+1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto), as 7 capas e 4 espaçadores (`espacador.stl`: Ø4,6 × 3,5, furo 2,2, entre a placa perfurada e a placa das chaves); antes, uma capa da frente e uma de trás larga para o teste do canto.
 2. Porcas M2 nos sextavados, de lado, com pinça: 4 nas torres da caixa (a da torre suspensa entra pela esquerda, por dentro), 4 nos pilares da DEV-KIT, 4 nas torres da tampa.
 3. Placa perfurada: 9 × 10 kΩ, os 4 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a perfurada, virar e soldar; soldar os 12 fios que descem (compridos, até o multiplexador) e os 5 do joystick.
 4. Fundo: HW-189 no berço, MH-CD42, TDA1308, PCM5102, LiPo (sem ligar), multiplexador com fita; gangorra e jacks com as porcas.

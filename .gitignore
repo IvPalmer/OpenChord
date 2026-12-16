@@ -5,3 +5,7 @@ build/
 node_modules/
 .DS_Store
 __pycache__/
+# Variantes do arranjo: só relatorio.md e topo.png de cada uma (README em hardware/cad/exports/variantes/)
+hardware/cad/exports/variantes/*/*
+!hardware/cad/exports/variantes/*/relatorio.md
+!hardware/cad/exports/variantes/*/topo.png

@@ -51,7 +51,7 @@ Depois do build completo, apague os `exports/*/debug_topo.png` antes de versiona
 | `relatorio.py` | seções do relatório: caixa, teclas, chave, portas, parafusos, folgas, fios, pinagem, montagem |
 | `build.py` | recortes a partir das âncoras, exportação, renders, relatórios |
 | `visualizar.py`, `visualizador_modelo.html` | visualizador 3D interativo |
-| `exports/base/` | `montagem_base.step`, `casco_base.step/.stl`, `tampa_base.step/.stl` (tampa virada para imprimir), `tecla.stl` (funções), `capa_mx_*.stl` (uma por tipo de capa, de cabeça para baixo), `placa_chaves_mx.stl`, PNGs (`corte_canto.png`: a torre suspensa), relatórios |
+| `exports/base/` | `montagem_base.step`, `casco_base.step/.stl`, `tampa_base.step/.stl` (tampa virada para imprimir), `tecla.stl` (funções), `capa_mx_*.stl` (uma por tipo de capa, de cabeça para baixo), `placa_chaves_mx.stl`, `espacador.stl` (imprimir 4), PNGs (`corte_canto.png`: a torre suspensa), relatórios |
 
 ## Licenças das fontes
 
