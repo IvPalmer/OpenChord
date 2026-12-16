@@ -4,8 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>OpenChord · simulador do sintetizador de acordes</title>
-<meta name="claude:search" content="Simulador tocável de um sintetizador de acordes de bolso: sete teclas de grau, joystick que muda o tipo do acorde, encoder, botões de hold, som e modo, e uma tela OLED. Funciona com teclado, mouse ou vários dedos no celular, com um painel de depuração do circuito (multiplexador, GPIOs, MIDI, bateria). Parecido com um chord synth ou omnichord de bolso.">
+<meta name="claude:search" content="Simulador tocável de um sintetizador de acordes de bolso: sete teclas de grau, joystick que muda o tipo do acorde, encoder, botões de hold, som e modo, e uma tela OLED. Funciona com teclado, mouse ou vários dedos no celular, com um painel de depuração do circuito (multiplexador, GPIOs, MIDI, bateria). Parecido com um chord synth ou omnichord de bolso. Uma segunda aba mostra o modelo 3D do aparelho (gabinete, placa, módulos e pinagem) para girar, cortar e explodir.">
 <style>/*CSS*/</style>
+<style>
+  main[hidden], .aba-3d[hidden] { display: none; }
+  .abas { display: flex; gap: 4px; padding: 10px 24px 0; border-bottom: 1px solid var(--line); }
+  .abas button { font: inherit; font-weight: 600; color: var(--dim); background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px 10px; min-height: 44px; cursor: pointer; }
+  .abas button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .abas button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .aba-3d { padding: 12px 24px 20px; }
+  .aba-3d iframe { display: block; width: 100%; height: 70vh; min-height: 420px; border: 1px solid var(--line); border-radius: 10px; background: #eef0f3; }
+  .aba-3d p { margin: 8px 0 0; color: var(--dim); font-size: 13px; }
+  @media (max-width: 700px) { .abas { padding: 6px 12px 0; } .aba-3d { padding: 8px 12px 12px; } }
+</style>
 </head>
 <body>
 <header class="top">
@@ -21,7 +32,12 @@
   </div>
 </header>
 
-<main>
+<nav class="abas" role="tablist" aria-label="Vistas">
+  <button id="aba-synth" role="tab" aria-selected="true" aria-controls="painel-synth">Synth</button>
+  <button id="aba-3d" role="tab" aria-selected="false" aria-controls="painel-3d">3D</button>
+</nav>
+
+<main id="painel-synth" role="tabpanel" aria-labelledby="aba-synth">
   <section class="device-wrap">
     <div id="device-fit" class="device-fit">
     <div id="device" class="device keys7" aria-label="Aparelho">
@@ -127,7 +143,34 @@
   </aside>
 </main>
 
+<section id="painel-3d" class="aba-3d" role="tabpanel" aria-labelledby="aba-3d" hidden>
+  <iframe id="vis3d" title="Modelo 3D do OpenChord" data-src="visualizador.html"></iframe>
+  <p>O modelo do <code>hardware/cad</code>: arraste para girar, clique numa peça para ver medidas e pinos. Gerado por <code>build.py</code> a partir do repositório.</p>
+</section>
+
 <script>const WASM_B64 = "__WASM__"; const WORKLET_SRC = __WORKLET__;</script>
 <script>/*APP*/</script>
+<script>
+{
+  // Abas: Synth (o simulador) e 3D (o visualizador do hardware/cad num iframe, carregado na primeira vez).
+  const abas = { synth: [document.getElementById("aba-synth"), document.getElementById("painel-synth")],
+                 "modelo-3d": [document.getElementById("aba-3d"), document.getElementById("painel-3d")] };
+  const vis = document.getElementById("vis3d");
+  let atual = "synth";
+  const ajustar = () => { if (atual === "modelo-3d") vis.style.height = Math.max(420, innerHeight - vis.getBoundingClientRect().top - 48) + "px"; };
+  const mostrar = (nome) => {
+    atual = abas[nome] ? nome : "synth";
+    for (const [k, [bt, painel]] of Object.entries(abas)) { bt.setAttribute("aria-selected", k === atual); painel.hidden = k !== atual; }
+    if (atual === "modelo-3d") { if (!vis.src) vis.src = vis.dataset.src; ajustar(); }
+  };
+  abas.synth[0].addEventListener("click", () => { history.replaceState(null, "", "#synth"); mostrar("synth"); });
+  abas["modelo-3d"][0].addEventListener("click", () => { history.replaceState(null, "", "#modelo-3d"); mostrar("modelo-3d"); });
+  // Com o 3D na frente, as teclas do computador não tocam o aparelho escondido.
+  addEventListener("keydown", (e) => { if (atual !== "synth") e.stopImmediatePropagation(); }, true);
+  addEventListener("hashchange", () => mostrar(location.hash.slice(1)));
+  addEventListener("resize", ajustar);
+  mostrar(location.hash.slice(1));
+}
+</script>
 </body>
 </html>

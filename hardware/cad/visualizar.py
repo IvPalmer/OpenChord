@@ -11,11 +11,13 @@ import base64
 import json
 from pathlib import Path
 
+import cadquery as cq
 import numpy as np
 
 import montagem as mt
-from parts import cabos
-from parts.common import COLORS
+import pinagem
+from parts import cabos, m2
+from parts.common import COLORS, cyl
 
 AQUI = Path(__file__).parent
 VENDOR = AQUI.parent.parent / "build" / "vendor" / "three"  # three.js r170 (MIT), baixado fora do git
@@ -55,6 +57,51 @@ def _objeto(nome, itens, **extra):
     return {"nome": nome, "malhas": malhas, **extra}
 
 
+# peça do modelo → trechos do nome do módulo nas linhas de `pinagem.LIGACAO` (a DEV-KIT recebe todas)
+PINAGEM_PECA = {
+    "ky023": ("ky-023",), "ky040": ("ky-040",), "funcao_1": ("funções",), "funcao_2": ("funções",),
+    "funcao_3": ("funções",), "oled": ("oled",), "mux": ("cd74hc4067", "multiplexador"), "pcm5102": ("gy-pcm5102",),
+    "jack_midi": ("pj-324 nº 2",), "jack_audio": ("pj-324 nº 1",), "usbc_painel": ("hw-189",), "mhcd42": ("mh-cd42",),
+    "placa_teclas": ("placa perfurada",),
+}
+
+
+def _pinagem() -> list[dict]:
+    return [{"m": mod, "s": sinal, "g": list(nomes), "p": list(fw), "n": nota} for mod, sinal, nomes, fw, nota in pinagem.LIGACAO]
+
+
+def _pinos_da_peca(nome: str) -> list[int]:
+    """Índices das linhas de `pinagem.LIGACAO` ligadas a uma peça."""
+    if nome == "devkit":
+        return list(range(len(pinagem.LIGACAO)))
+    chaves = PINAGEM_PECA.get(nome, ())
+    return [i for i, (mod, *_) in enumerate(pinagem.LIGACAO) if any(k in mod.lower() for k in chaves)]
+
+
+def _parafusos(cfg) -> list[dict]:
+    """Os parafusos M2 de `cfg.fixacoes` (o modelo só tem as porcas e as cabeças do bloco, na placa perfurada).
+    Só para ver: ficam fora da checagem de folgas, porque a rosca passa por dentro da porca."""
+    grupos = {"canto": ("parafusos_tampa", True, "fixacao"), "bloco": ("parafusos_bloco", True, "fixacao"),
+              "devkit": ("parafusos_devkit", False, "placa")}
+    por_obj: dict = {}
+    for f in cfg.fixacoes:
+        nome, tampa, grupo = grupos[f.nome.split("_")[0]]
+        lo, hi = sorted((f.zh, f.ponta))
+        ss = por_obj.setdefault((nome, tampa, grupo), [])
+        ss.append(cyl(2.0, hi - lo, f.x, f.y, lo))
+        if f.sentido < 0:  # de cima: a cabeça fica acima de zh (as do bloco, de baixo, já estão na placa perfurada)
+            ss.append(m2.cabeca(f.x, f.y, f.zh))
+    out = []
+    for (nome, tampa, grupo), ss in por_obj.items():
+        b = cq.Compound.makeCompound(ss).BoundingBox()
+        n = sum(1 for f in cfg.fixacoes if grupos[f.nome.split("_")[0]][0] == nome)
+        Ls = sorted({f.L for f in cfg.fixacoes if grupos[f.nome.split("_")[0]][0] == nome})
+        out.append(_objeto(nome, [(s, "metal") for s in ss], tipo="peca", grupo=grupo, tampa=tampa,
+                           titulo=f"{n} parafusos M2 × {' / '.join(map(str, Ls))} cabeça panela (ISO 7045)",
+                           caixa=[round(v, 2) for v in (b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax)], exclusoes=[]))
+    return out
+
+
 def dados_config(cfg, pecas, casco, tampa, probs) -> dict:
     ix, iy, iz = cfg.inner
     objs = [
@@ -77,8 +124,10 @@ def dados_config(cfg, pecas, casco, tampa, probs) -> dict:
             titulo=p.spec.title if p.spec else p.name,
             caixa=[round(v, 2) for v in (bb.xmin, bb.ymin, bb.zmin, bb.xmax, bb.ymax, bb.zmax)],
             exclusoes=exc,
+            pinos=_pinos_da_peca(p.name),
         )
         objs.append(o)
+    objs += _parafusos(cfg)
     return {
         "nome": cfg.nome,
         "titulo": cfg.titulo,
@@ -89,6 +138,8 @@ def dados_config(cfg, pecas, casco, tampa, probs) -> dict:
         "problemas": probs,
         "notas": list(cfg.notas),
         "escala": ESCALA,
+        "pinagem": _pinagem(),
+        "header": [[n, pinagem.HEADER[n]] for n in sorted(pinagem.HEADER)],
         "objetos": objs,
     }
 

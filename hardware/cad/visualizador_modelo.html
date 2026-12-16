@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sintetizador de acordes: modelo 3D</title>
+<title>OpenChord: modelo 3D</title>
 <style>
   :root { --bg: #eef0f3; --painel: #ffffffee; --texto: #1d2127; --sutil: #6a717c; --linha: #d9dde3; --acento: #2b6cd8; --erro: #c23b2a; --ok: #23864a; }
   * { box-sizing: border-box; }
@@ -36,6 +36,22 @@
   #detalhe { position: fixed; right: 10px; top: 10px; width: 270px; background: var(--painel); border: 1px solid var(--linha); border-radius: 10px; padding: 10px 12px; display: none; }
   #detalhe h3 { margin: 0 0 4px; font-size: 14px; }
   #ajuda { position: fixed; right: 10px; bottom: 10px; color: var(--sutil); font-size: 11px; text-align: right; }
+  .pinagem { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .pinagem td { padding: 2px 4px 2px 0; border-top: 1px solid var(--linha); vertical-align: top; }
+  .pinagem td:last-child { white-space: nowrap; text-align: right; color: var(--sutil); }
+  .pinagem tr.sel td { background: #e3ecfb; }
+  .header40 { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; font-size: 11px; margin-top: 6px; }
+  .header40 span { padding: 0 3px; border-radius: 3px; color: var(--sutil); }
+  .header40 span.usado { color: var(--texto); background: #eef3fb; }
+  .header40 span:nth-child(odd) { text-align: right; }
+  #painel-bt { display: none; }
+  @media (max-width: 720px) {
+    #painel { width: auto; right: 10px; bottom: auto; max-height: 48vh; }
+    #painel.fechado > :not(#painel-bt) { display: none; }
+    #painel-bt { display: block; width: 100%; margin-bottom: 6px; padding: 4px; border: 1px solid var(--linha); border-radius: 6px; background: #fff; }
+    #detalhe { top: auto; bottom: 10px; left: 10px; right: 10px; width: auto; max-height: 34vh; overflow-y: auto; }
+    #ajuda { display: none; }
+  }
   #erro { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; color: var(--erro); font-size: 15px; padding: 40px; text-align: center; }
 </style>
 <script type="importmap">
@@ -48,6 +64,7 @@
 <body>
 <div id="cena"></div>
 <div id="painel">
+  <button id="painel-bt" type="button">Painel</button>
   <h1>Modelo 3D do sintetizador</h1>
   <div class="sub">Medidas em mm. Gerado por <code>hardware/cad/build.py</code>.</div>
   <select id="config"></select>
@@ -75,6 +92,11 @@
 
   <h2>Peças</h2>
   <div id="pecas"></div>
+
+  <h2>Pinagem (header de 40 pinos da DEV-KIT)</h2>
+  <table class="pinagem" id="pinagem"></table>
+  <div class="header40" id="header40"></div>
+  <div class="sub" style="margin-top:6px">Numeração do Raspberry Pi: ímpares na coluna 1, pares na 2. Conferir a serigrafia antes de soldar. Fonte: <code>hardware/cad/pinagem.py</code>.</div>
 </div>
 <div id="detalhe"></div>
 <div id="dica"></div>
@@ -87,7 +109,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 const DADOS = JSON.parse(document.getElementById("dados").textContent);
 const $ = (id) => document.getElementById(id);
-const GRUPOS = { placa: "Placa (DEV-KIT)", energia: "Energia", audio: "Áudio", controles: "Controles", outros: "Outros" };
+const GRUPOS = { placa: "Placa (DEV-KIT)", energia: "Energia", audio: "Áudio", controles: "Controles", fixacao: "Parafusos", outros: "Outros" };
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ligacao = (r) => r.g.length === r.p.length ? r.g.map((g, i) => `${g} (${r.p[i]})`).join(", ") : `${r.g.join(", ")} (${r.p.join(", ")})`;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -188,6 +212,10 @@ function preencherPainel(cfg) {
     el.addEventListener("click", () => selecionar(el.parentElement.dataset.n));
     el.addEventListener("dblclick", () => centralizar(el.parentElement.dataset.n));
   });
+  const pin = cfg.pinagem || [];
+  $("pinagem").innerHTML = pin.map((r, i) => `<tr data-i="${i}" title="${esc(r.n)}"><td><b>${esc(r.m)}</b> · ${esc(r.s)}</td><td>${esc(ligacao(r))}</td></tr>`).join("");
+  const usados = new Set(pin.flatMap((r) => r.p));
+  $("header40").innerHTML = (cfg.header || []).map(([n, nome]) => `<span class="${usados.has(n) ? "usado" : ""}">${n % 2 ? `${esc(nome)} <b>${n}</b>` : `<b>${n}</b> ${esc(nome)}`}</span>`).join("");
 }
 
 function aplicar() {
@@ -232,16 +260,19 @@ function selecionar(nome) {
   document.querySelectorAll(".peca").forEach((el) => el.classList.toggle("sel", el.dataset.n === nome));
   selecionado = nome;
   const d = $("detalhe");
-  if (!nome || !atual.objs[nome]) { d.style.display = "none"; return; }
+  if (!nome || !atual.objs[nome]) { d.style.display = "none"; document.querySelectorAll(".pinagem tr").forEach((tr) => tr.classList.remove("sel")); return; }
   const o = atual.objs[nome];
   for (const m of o.mats) m.emissive.setHex(0x1b3f8a);
   const c = o.dados.caixa;
   const exc = (o.dados.exclusoes || []).map((e) => e.nome).join(", ");
+  const pin = (o.dados.pinos || []).map((i) => atual.cfg.pinagem[i]);
+  document.querySelectorAll(".pinagem tr").forEach((tr) => tr.classList.toggle("sel", (o.dados.pinos || []).includes(+tr.dataset.i)));
   d.innerHTML = `<h3>${nome}</h3><div class="sub">${o.dados.titulo || o.dados.tipo}</div>` + (c ? `<div class="medidas">
     <span>Grupo</span><b>${GRUPOS[o.dados.grupo] || o.dados.grupo}${o.dados.tampa ? " · presa na tampa" : ""}</b>
     <span>Envelope</span><b>${(c[3] - c[0]).toFixed(1)} × ${(c[4] - c[1]).toFixed(1)} × ${(c[5] - c[2]).toFixed(1)}</b>
     <span>X</span><b>${c[0].toFixed(1)} … ${c[3].toFixed(1)}</b><span>Y</span><b>${c[1].toFixed(1)} … ${c[4].toFixed(1)}</b><span>Z</span><b>${c[2].toFixed(1)} … ${c[5].toFixed(1)}</b>
-    ${exc ? `<span>Exclusões</span><b>${exc}</b>` : ""}</div><div class="sub" style="margin-top:6px">Z a partir do chão interno; X/Y a partir do canto frente-esquerda da cavidade.</div>` : "");
+    ${exc ? `<span>Exclusões</span><b>${exc}</b>` : ""}
+    ${nome !== "devkit" ? pin.map((r) => `<span>${esc(r.s)}</span><b>${esc(ligacao(r))}</b>`).join("") : pin.length ? `<span>Pinos</span><b>${pin.length} ligações (tabela no painel)</b>` : ""}</div><div class="sub" style="margin-top:6px">Z a partir do chão interno; X/Y a partir do canto frente-esquerda da cavidade.</div>` : "");
   d.style.display = "block";
 }
 
@@ -300,6 +331,8 @@ renderer.domElement.addEventListener("pointermove", (ev) => {
   d.style.top = ev.clientY + 14 + "px";
 });
 
+$("painel-bt").addEventListener("click", () => $("painel").classList.toggle("fechado"));
+if (innerWidth <= 720) $("painel").classList.add("fechado");
 for (const id of ["v-tampa", "v-casco", "v-exc", "explode", "opac", "corte-on", "corte-eixo", "corte"]) $(id).addEventListener("input", aplicar);
 document.querySelectorAll(".botoes button").forEach((b) => b.addEventListener("click", () => vista(b.dataset.v)));
 $("config").innerHTML = DADOS.configs.map((c, i) => `<option value="${i}">${c.titulo}</option>`).join("");
