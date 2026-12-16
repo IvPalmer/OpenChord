@@ -233,7 +233,7 @@ void Engine::voice_current(bool retrigger) {
     bass_pc = build_chord(s_.key, s_.scale, cfg_->keys[s_.slash_key].degree, kDirCenter).root_pc;
   else if (s_.bass == kBassRoot) bass_pc = s_.chord.root_pc;
   else if (s_.bass == kBassInversion && un > 0) bass_pc = up[0] % 12;
-  uint8_t notes[kMaxChordNotes];
+  uint8_t notes[kMaxChordNotes] = {};
   int n = 0;
   if (bass_pc >= 0) {
     int bass = root - 12 + wrap12(bass_pc - s_.chord.root_pc);  // até uma oitava abaixo da fundamental
