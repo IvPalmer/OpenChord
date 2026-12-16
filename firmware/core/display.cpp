@@ -238,7 +238,7 @@ static void draw_shutdown(Display& d) {
   d.frame(0, 0, 128, 64);
   centered(d, 8, "BATERIA", 2);
   centered(d, 26, "CRITICA", 2);
-  centered(d, 46, "salvando e desligando", 1);
+  centered(d, 46, "salvo, desligando", 1);
 }
 
 void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats) {
