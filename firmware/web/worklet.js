@@ -54,8 +54,15 @@ class OpenChordProcessor extends AudioWorkletProcessor {
     for (let i = 0; this.str(e.sim_scale_name(i)); i++) scales.push(this.str(e.sim_scale_name(i)));
     const pins = [];
     for (let i = 0; e.sim_pin(i) >= 0; i++) pins.push(e.sim_pin(i));
+    // Legendas do joystick por mapa: joymaps[mapa][d - 1], d = 1–8 no sentido horário a partir de cima.
+    const joymaps = [];
+    for (let m = 0; this.str(e.sim_dir_label(m, 1)); m++) {
+      const l = [];
+      for (let d = 1; d <= 8; d++) l.push(this.str(e.sim_dir_label(m, d)));
+      joymaps.push(l);
+    }
     this.lastFrame = -1;
-    this.port.postMessage({ t: 'ready', keys, keymap, presets, scales, pins });
+    this.port.postMessage({ t: 'ready', keys, keymap, presets, scales, pins, joymaps });
   }
 
   // Um clique rápido do mouse (ou o primeiro clique, que liga o som e chega junto com a soltura)

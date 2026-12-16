@@ -51,6 +51,8 @@ static void test_theory() {
   name_of(0, 0, 0, kDirDownRight, n); CHECK_STR(n, "C6");
   name_of(0, 0, 5, kDirDownRight, n); CHECK_STR(n, "Am6");
   name_of(0, 0, 6, kDirDownRight, n); CHECK_STR(n, "Bdim7");
+  // Rótulos curtos das direções (a tela e as legendas do simulador leem daqui).
+  CHECK_STR(dir_label(kDirCenter), ""); CHECK_STR(dir_label(kDirUp), "7"); CHECK_STR(dir_label(kDirLeft), "M/m");
   // Tons com bemóis.
   const char* eb[7] = {"Eb", "Fm", "Gm", "Ab", "Bb", "Cm", "Ddim"};
   for (int d = 0; d < 7; d++) { name_of(3, 0, d, kDirCenter, n); CHECK_STR(n, eb[d]); }

@@ -36,7 +36,7 @@ static const char* const kDirLabels[kDirCount] = {
     "6",      // ↘ tríade + 6ª maior
     "sus4",   // ↓ 1-4-5
     "dom7",   // ↙ dominante no grau (1-3-5-♭7)
-    "paral",  // ← troca maior/menor (paralelo)
+    "M/m",    // ← troca maior e menor (paralelo)
     "sus2",   // ↖ 1-2-5
 };
 

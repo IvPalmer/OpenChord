@@ -32,7 +32,7 @@ EMCC := $(TC)/emsdk/upstream/emscripten/emcc
 EXPORTS := sim_init sim_buf_l sim_buf_r sim_process sim_key sim_fn sim_enc_sw sim_joy_sw \
   sim_joystick sim_encoder sim_battery sim_jack sim_framebuffer sim_frame_id sim_midi_pop \
   sim_midi_buf sim_debug sim_debug_len sim_pin sim_num_keys sim_key_channel sim_key_degree \
-  sim_preset_name sim_scale_name sim_chord_name
+  sim_preset_name sim_scale_name sim_chord_name sim_dir_label
 comma := ,
 empty :=
 space := $(empty) $(empty)
