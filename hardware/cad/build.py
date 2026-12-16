@@ -24,7 +24,7 @@ import gabinete as gb  # noqa: E402
 import montagem as mt  # noqa: E402
 import verificar  # noqa: E402
 from parts import ky023, ky040, oled13, painel, tact12_module, tecla_impressa  # noqa: E402
-from parts import teclas_hall as th  # noqa: E402
+from parts import teclas as tc  # noqa: E402
 from parts.common import cyl  # noqa: E402
 from parts.common import COLORS, REGISTRY, SPECS  # noqa: E402
 
@@ -47,9 +47,11 @@ def recortes(cfg, pecas):
     for spec, p in pecas:
         a = p.anchors
         n = p.name
-        if n == "chassi_teclas":  # uma janela para as 7 teclas Hall + parafusos M2 do chassi
+        if n.startswith("tecla_") and "janela_a" in a:  # acorde: janela da capa (continua a guia do quadro)
             (xa, ya, _), (xb, yb, _) = a["janela_a"], a["janela_b"]
-            r.append(gb.janela_tampa(cfg, xa, ya, xb - xa, yb - ya, "teclas_hall", r=1.0))
+            f = tc.FOLGA_GUIA
+            r.append(gb.janela_tampa(cfg, xa - f, ya - f, xb - xa + 2 * f, yb - ya + 2 * f, n, r=tc.RAIO + f))
+        elif n == "quadro_teclas":  # parafusos M2 da tampa até as porcas sob a placa
             for k, (x, y, _) in a.items():
                 if k.startswith("fixa_"):
                     r.append(gb.furo_tampa(cfg, x, y, 2.4, f"teclas_{k}"))
@@ -75,14 +77,16 @@ def recortes(cfg, pecas):
             r.append(gb.janela_tampa(cfg, x - oled13.VA_L / 2 - 0.8, y - oled13.VA_W / 2 - 0.8, oled13.VA_L + 1.6, oled13.VA_W + 1.6, n))
         elif n == "alto_falante":
             x, y, _ = a["frente"]
-            r.append(gb.grade_tampa(cfg, x, y, 24.0, 15.0, n))
+            b = p.bbox()  # grade no sentido do alto-falante
+            lx, ly = (24.0, 15.0) if b.xlen > b.ylen else (15.0, 24.0)
+            r.append(gb.grade_tampa(cfg, x, y, lx, ly, n))
         elif n == "devkit":
             for k in ("usbc_uart", "usbc_usb"):
                 if (n, k) in fechadas:
                     continue
                 face = parede_mais_proxima(cfg, a[k])
                 r.append(gb.porta_parede(cfg, face, a[k], cabos.USBC_PLUG_W + 2 * T, cabos.USBC_PLUG_H + 2 * T, k, r=1.0))
-            if "microsd" in a:
+            if "microsd" in a and (n, "microsd") not in fechadas:
                 face = parede_mais_proxima(cfg, a["microsd"])
                 r.append(gb.porta_parede(cfg, face, a["microsd"], 14.0, 3.4, "microsd", r=0.8))
             for k in ("furo_1", "furo_2", "furo_3", "furo_4"):
@@ -145,7 +149,7 @@ def relatorio(cfg, pecas, casco, tampa, probs):
     zmax = max(p.bbox().zmax for _, p in pecas)
     linhas.append(f"Ponto mais alto (controle acima da tampa): {zmax + mt.FLOOR:.1f} mm do fundo externo")
     linhas.append("")
-    linhas += folgas_hall(cfg)
+    linhas += guia_teclas(cfg)
     linhas.append("## Checagem de folgas")
     linhas += [f"- {p}" for p in probs] or ["- nenhuma interferência ou exclusão violada"]
     linhas.append("")
@@ -157,29 +161,14 @@ def relatorio(cfg, pecas, casco, tampa, probs):
     return "\n".join(linhas) + "\n"
 
 
-def folgas_hall(cfg):
-    """Folga ímã–elemento Hall calculada pela geometria do modelo (estimativa, sem bancada)."""
-    g = th.geo(cfg.inner[2] + mt.LID, mt.LID)
-    f = th.folgas(g)
-    out = ["## Teclas Hall: folga ímã–sensor (calculada; valores de projeto são estimativa)", "",
-           "| Estado | Ângulo | Vertical (centro da face) | Distância (centro) | Mínima (face inteira) |",
-           "| --- | --- | --- | --- | --- |"]
-    for nome, d in f.items():
-        out.append(f"| {nome} | {d['angulo']:.2f}° | {d['vertical']:.2f} mm | {d['centro']:.2f} mm | {d['minima']:.2f} mm |")
-    out += ["", f"Mangueira esmagada {f_esmaga(g):.2f} mm no aftertouch completo. Folga mínima aceita: {th.FOLGA_MIN:.1f} mm (abaixo disso o build falha).", ""]
-    return out
-
-
-def f_esmaga(g):
-    """Esmagamento da mangueira entre o fundo e o aftertouch completo, no centro dela."""
-    zf = g.z_topo - th.TOPO_T
-    e = (th.EIXO_Y, g.z_eixo)
-    return th._sob(zf, th.TUBO_Y, g.phi_bo, e) - th._sob(zf, th.TUBO_Y, g.phi_at, e)
-
-
-def falha_hall(cfg):
-    f = th.folgas(th.geo(cfg.inner[2] + mt.LID, mt.LID))
-    return [f"folga ímã–sensor {d['minima']:.2f} mm no estado '{n}': abaixo de {th.FOLGA_MIN:.1f}" for n, d in f.items() if d["minima"] < th.FOLGA_MIN]
+def guia_teclas(cfg):
+    """Regra da gaveta das capas (estimativa: o atrito não foi medido)."""
+    g = tc.guia(cfg.inner[2] + mt.LID, mt.LID)
+    return ["## Teclas: guia contra o tombamento (regra da gaveta; atrito estimado)", "",
+            f"Altura guiada (tampa + quadro) {g['L']:.2f} mm; com μ = {tc.MU:.2f} a capa não trava enquanto ex + ey < {g['e_max']:.1f} mm "
+            f"(ex, ey: afastamento da força em relação à chave). Meio da ponta da tecla alta: {g['alta_ponta']:.1f}; "
+            f"canto da tecla alta: {g['alta_canto']:.1f}; canto da tecla larga: {g['larga_canto']:.1f}. "
+            "Nos cantos a capa inclina na folga e apoia a aba sob o quadro; com 0,25 de curso a chave ainda deve acionar (conferir numa impressão).", ""]
 
 
 def tabela_doc():
@@ -230,15 +219,13 @@ def main(argv):
     for n in nomes:
         cfg, pecas, casco, tampa = montar(n)
         ign = getattr(cfg, "ignorar", ())
-        probs = verificar.checar(pecas, casco, tampa, ign) + falha_hall(cfg)
+        probs = verificar.checar(pecas, casco, tampa, ign)
         d = OUT / n
         d.mkdir(parents=True, exist_ok=True)
         suf = "_dupont" if cabos.FIACAO == "dupont" else ""
         rel = relatorio(cfg, pecas, casco, tampa, probs)
         (d / f"relatorio{suf}.md").write_text(rel, encoding="utf-8")
         print(rel)
-        if falha_hall(cfg):
-            raise SystemExit("falha: folga ímã–sensor abaixo do mínimo (ver relatório)")
         if rapido:
             render(assembly(cfg, pecas, casco, tampa, sem_tampa=True), str(d / "debug_topo.png"), "topo", ortho=True)
             continue
@@ -253,9 +240,11 @@ def main(argv):
         cq.exporters.export(tampa.rotate((0, 0, 0), (1, 0, 0), 180), str(d / f"tampa_{n}.stl"), tolerance=0.05, angularTolerance=0.2)
         tk = tecla_impressa.build(mt.LID).shape()  # tecla das funções, em pé como imprime (topo para cima, encaixe embaixo)
         cq.exporters.export(tk, str(d / "tecla.stl"), tolerance=0.02, angularTolerance=0.1)
-        g = th.geo(cfg.inner[2] + mt.LID, mt.LID)  # tecla Hall deitada de lado (face −X na mesa), sem ímã
-        cq.exporters.export(th.tecla_peca(g).rotate((0, 0, 0), (0, 1, 0), 90), str(d / "tecla_hall.stl"), tolerance=0.02, angularTolerance=0.1)
-        cq.exporters.export(th.eixo(cfg.inner[2] + mt.LID, mt.LID).shape(), str(d / "eixo_hall.stl"), tolerance=0.01, angularTolerance=0.1)
+        zt = cfg.inner[2] + mt.LID  # capas dos acordes como imprimem (aba na mesa) e o quadro de cabeça para baixo
+        for nome, grau in (("tecla_alta", 1), ("tecla_larga", 2)):
+            cq.exporters.export(tc.capa(grau, zt, mt.LID), str(d / f"{nome}.stl"), tolerance=0.02, angularTolerance=0.1)
+        q = tc.quadro(zt, mt.LID).shape().rotate((0, 0, 0), (1, 0, 0), 180)
+        cq.exporters.export(q.translate((0, 0, -q.BoundingBox().zmin)), str(d / "quadro_teclas.stl"), tolerance=0.02, angularTolerance=0.1)
         render(full, str(d / "iso.png"), "iso", zoom=1.15)
         render(assembly(cfg, pecas, casco, tampa, sem_tampa=True), str(d / "topo_sem_tampa.png"), "topo", ortho=True, zoom=1.1)
         render(full, str(d / "topo.png"), "topo", ortho=True, zoom=1.1)
@@ -263,8 +252,6 @@ def main(argv):
         render(assembly(cfg, pecas, casco, tampa, explode=18.0), str(d / "explodido.png"), "iso", zoom=1.1)
         cy = cfg.corte_y if cfg.corte_y is not None else cfg.inner[1] / 2
         render(assembly(cfg, pecas, casco, tampa, cut_y=cy), str(d / "corte.png"), "frente", ortho=True, zoom=1.1)
-        tk2 = next(p for _, p in pecas if p.name == "tecla_hall_2").anchors["ima"][0]  # corte pelo meio da tecla 2
-        render(assembly(cfg, pecas, casco, tampa, cut_x=tk2), str(d / "corte_tecla.png"), "lado", ortho=True, zoom=2.0)
         print(f"exportado em {d}")
     if vis:
         print(visualizar.gerar(vis, OUT / "visualizador.html"))

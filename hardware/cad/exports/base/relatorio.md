@@ -1,53 +1,49 @@
 # Carrinho atual (base)
 
-Externo: 160.0 × 94.0 × 31.0 mm (sem capas/joystick acima da tampa)
-Cavidade: 156.0 × 90.0 × 27.0 mm; fiação: solda
+Externo: 127.0 × 104.5 × 30.5 mm (sem capas/joystick acima da tampa)
+Cavidade: 123.0 × 100.5 × 26.5 mm; fiação: solda
 
-Ponto mais alto (controle acima da tampa): 47.0 mm do fundo externo
+Ponto mais alto (controle acima da tampa): 46.5 mm do fundo externo
 
-## Teclas Hall: folga ímã–sensor (calculada; valores de projeto são estimativa)
+## Teclas: guia contra o tombamento (regra da gaveta; atrito estimado)
 
-| Estado | Ângulo | Vertical (centro da face) | Distância (centro) | Mínima (face inteira) |
-| --- | --- | --- | --- | --- |
-| repouso | 0.00° | 8.70 mm | 8.70 mm | 8.70 mm |
-| fundo | 6.56° | 5.70 mm | 5.71 mm | 5.71 mm |
-| aftertouch | 8.09° | 5.00 mm | 5.01 mm | 5.01 mm |
-
-Mangueira esmagada 0.90 mm no aftertouch completo. Folga mínima aceita: 4.0 mm (abaixo disso o build falha).
+Altura guiada (tampa + quadro) 7.45 mm; com μ = 0.30 a capa não trava enquanto ex + ey < 12.4 mm (ex, ey: afastamento da força em relação à chave). Meio da ponta da tecla alta: 12.0; canto da tecla alta: 21.1; canto da tecla larga: 16.6. Nos cantos a capa inclina na folga e apoia a aba sob o quadro; com 0,25 de curso a chave ainda deve acionar (conferir numa impressão).
 
 ## Checagem de folgas
 - nenhuma interferência ou exclusão violada
 
 ## Peças (caixa envolvente na cavidade)
-- devkit: x[98.7, 155.5] y[1.2, 89.5] z[0.7, 20.8]
-- tecla_hall_1: x[2.5, 20.5] y[5.0, 47.0] z[20.1, 31.0]
-- tecla_hall_2: x[21.5, 39.5] y[5.0, 47.0] z[20.1, 31.0]
-- tecla_hall_3: x[40.5, 58.5] y[5.0, 47.0] z[20.1, 31.0]
-- tecla_hall_4: x[59.5, 77.5] y[5.0, 47.0] z[20.1, 31.0]
-- tecla_hall_5: x[78.5, 96.5] y[5.0, 47.0] z[20.1, 31.0]
-- tecla_hall_6: x[97.5, 115.5] y[5.0, 47.0] z[20.1, 31.0]
-- tecla_hall_7: x[116.5, 134.5] y[5.0, 47.0] z[20.1, 31.0]
-- chassi_teclas: x[1.7, 135.3] y[1.7, 50.7] z[17.3, 27.0]
-- eixo_hall: x[2.0, 135.0] y[40.5, 43.5] z[21.8, 24.8]
-- placa_hall: x[8.5, 128.5] y[11.4, 38.7] z[13.8, 22.4]
-- lipo: x[1.0, 68.0] y[2.0, 42.0] z[-0.0, 12.0]
-- ky023: x[5.0, 47.0] y[51.3, 78.3] z[11.0, 43.0]
-- pcm5102: x[23.3, 54.9] y[46.5, 65.0] z[0.0, 6.6]
-- mhcd42: x[13.0, 38.0] y[66.0, 83.0] z[0.0, 4.0]
-- funcao_1: x[49.9, 64.9] y[51.7, 76.5] z[19.1, 31.5]
-- funcao_2: x[65.9, 80.9] y[51.7, 76.5] z[19.1, 31.5]
-- funcao_3: x[81.9, 96.9] y[51.7, 76.5] z[19.1, 31.5]
-- tda1308: x[67.0, 87.0] y[52.0, 72.0] z[0.0, 8.6]
-- oled: x[98.0, 133.4] y[54.8, 88.3] z[15.6, 26.9]
-- alto_falante: x[133.9, 153.9] y[51.5, 89.5] z[19.9, 26.7]
-- ky040: x[135.3, 154.3] y[19.0, 51.0] z[18.9, 45.0]
-- usbc_painel: x[0.3, 22.8] y[46.0, 64.0] z[2.0, 6.9]
-- chave: x[48.9, 65.2] y[71.5, 96.0] z[2.3, 18.6]
-- jack_audio: x[66.0, 77.5] y[76.6, 95.5] z[2.0, 12.0]
-- jack_midi: x[79.0, 90.5] y[76.6, 95.5] z[2.0, 12.0]
-- espacador_26: x[148.3, 154.1] y[2.5, 7.5] z[4.5, 25.0]
+- devkit: x[34.1, 122.5] y[43.2, 100.0] z[0.7, 20.8]
+- lipo: x[47.5, 114.5] y[1.5, 41.5] z[-0.0, 12.0]
+- tecla_1: x[31.8, 51.5] y[7.3, 32.7] z[19.8, 31.0]
+- tecla_2: x[42.0, 61.7] y[33.8, 50.2] z[19.8, 30.0]
+- tecla_3: x[52.1, 71.8] y[7.3, 32.7] z[19.8, 31.0]
+- tecla_4: x[62.3, 82.0] y[33.8, 50.2] z[19.8, 30.0]
+- tecla_5: x[72.4, 92.1] y[7.3, 32.7] z[19.8, 31.0]
+- tecla_6: x[82.6, 102.3] y[33.8, 50.2] z[19.8, 30.0]
+- tecla_7: x[92.8, 112.5] y[7.3, 32.7] z[19.8, 31.0]
+- quadro_teclas: x[30.3, 114.0] y[2.0, 51.7] z[18.0, 26.5]
+- chaves_teclas: x[35.0, 109.2] y[14.0, 48.0] z[14.9, 26.0]
+- mux: x[29.3, 46.9] y[2.2, 42.8] z[7.8, 16.4]
+- placa_teclas: x[29.0, 114.5] y[2.0, 52.2] z[10.9, 20.6]
+- ky023: x[1.5, 28.5] y[4.5, 46.5] z[10.5, 42.5]
+- usbc_painel: x[0.3, 22.8] y[9.0, 27.0] z[2.0, 6.9]
+- tda1308: x[3.0, 23.0] y[28.0, 48.0] z[0.0, 8.6]
+- mhcd42: x[29.5, 46.5] y[9.5, 34.5] z[0.0, 4.0]
+- pcm5102: x[1.5, 33.1] y[48.5, 67.0] z[0.0, 6.6]
+- chave: x[-6.0, 18.5] y[67.8, 84.2] z[2.3, 18.6]
+- jack_audio: x[9.0, 20.5] y[87.1, 106.0] z[2.0, 12.0]
+- jack_midi: x[21.5, 33.0] y[87.1, 106.0] z[2.0, 12.0]
+- alto_falante: x[4.0, 24.0] y[55.0, 93.0] z[19.4, 26.2]
+- funcao_1: x[29.9, 44.9] y[52.2, 77.0] z[18.6, 31.0]
+- funcao_2: x[45.9, 60.9] y[52.2, 77.0] z[18.6, 31.0]
+- funcao_3: x[61.9, 76.9] y[52.2, 77.0] z[18.6, 31.0]
+- ky040: x[45.5, 77.5] y[80.5, 99.5] z[18.4, 44.5]
+- oled: x[77.6, 113.0] y[65.3, 98.8] z[15.1, 26.4]
+- espacador_27: x[35.1, 40.9] y[94.0, 99.0] z[4.5, 24.5]
 
 - Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.
-- Alto-falante preso sob a tampa, sobre a RJ45 da DEV-KIT, tocando para cima por uma grade.
-- Teclas Hall: exclusão `curso` = tecla, ímã e calço varridos do repouso ao aftertouch completo.
-- Resistores (33 Ω 3 W, 10 Ω, 5,1 kΩ, 10 kΩ, 2× 100 kΩ) deitados sob a faixa das teclas Hall.
+- Alto-falante preso sob a tampa, atrás à esquerda, tocando para cima por uma grade.
+- Teclas: chave tátil SK3350 sob capa impressa; a saia corre no quadro-guia preso sob a tampa por 4 parafusos M2 que vão até porcas sob a placa.
+- Resistores de 1/4 W deitados sobre a placa das teclas (8 × 10 kΩ dentro das teclas altas; 2× 100 kΩ, 10 Ω e 5,1 kΩ na borda da frente); o 33 Ω 3 W sob a aresta de trás.
+- Encoder na tampa, ao lado do OLED: as paredes já levam USB-C, gangorra, jacks, LiPo e as portas da DEV-KIT.

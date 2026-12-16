@@ -1,9 +1,9 @@
 """Montagem paramétrica: posições das peças, gabinete e checagem de folgas.
 
-Uma configuração (`CONFIGS`): `base`, a lista de peças definitiva de 2026-12-15 (DEV-KIT,
-LiPo + MH-CD42 sem OR, PCM5102 + TDA1308, 7 teclas Hall nos acordes, 3 módulos 12×12 com
-tecla impressa nas funções, KY-040, KY-023, OLED, USB-C HW-189, dois PJ-324, chave gangorra;
-os resistores vão sob a faixa das teclas Hall).
+Uma configuração (`CONFIGS`): `base`, a lista de peças definitiva de 2026-12-15 com as
+mudanças de 2026-12-16 (DEV-KIT, LiPo + MH-CD42 sem OR, PCM5102 + TDA1308, 7 chaves táteis
+SK3350 com capa impressa nos acordes, 3 módulos 12×12 com tecla impressa nas funções, KY-040,
+KY-023, OLED, USB-C HW-189, dois PJ-324, chave gangorra; os resistores vão na placa das teclas).
 
 Coordenadas da montagem: X para a direita, Y para trás (o usuário fica em Y=0),
 Z para cima; origem no canto interno frente-esquerda-chão da cavidade. O gabinete
@@ -22,7 +22,7 @@ import math
 import cadquery as cq
 
 from parts import energia, gy_pcm5102, ky023, ky040, oled13, painel, speaker_2030, tact12_module, tda1308, tecla_impressa
-from parts import teclas_hall as th
+from parts import teclas as tc
 from parts import waveshare_p4_devkit as dk
 from parts.common import Part, Spec, loc
 
@@ -85,88 +85,98 @@ def _funcoes(c: Config, ZT: float, cxs, cy: float):
     zaba = m.anchors["aba_topo"][2]
     pz = ZT - LID - tecla_impressa.FOLGA_TAMPA - zaba
     sx, sy = tact12_module.SW_X0 + tact12_module.SW / 2, tact12_module.W - tact12_module.SW / 2
-    for i, (cx, cor) in enumerate(zip(cxs, ("plastic_white", "plastic_yellow", "plastic_red"))):
+    for i, (cx, cor) in enumerate(zip(cxs, ("cap_grey", "plastic_yellow", "plastic_red"))):
         # rz=−90: global = (X + yl, Y − xl); centro da chave em (cx, cy)
         c.pecas.append(P(f"funcao_{i + 1}", _tact(cor), cx - sy, cy + sx, pz, rz=-90, tampa=True, grupo="controles"))
 
 
-def _teclas_hall(c: Config, x0: float, y0: float, ZT: float):
-    """Os 7 acordes: teclas Hall (`parts/teclas_hall.py`), presas na tampa. Quatro peças para a
-    checagem: as 7 teclas (com a exclusão do curso), o chassi, o eixo e a faixa de placa."""
-    for i in range(th.N):
-        c.pecas.append(P(f"tecla_hall_{i + 1}", (lambda i=i: th.tecla(i, ZT, LID)), x0, y0, 0, tampa=True, grupo="controles"))
-    c.pecas.append(P("chassi_teclas", lambda: th.chassi(ZT, LID), x0, y0, 0, tampa=True, grupo="controles"))
-    c.pecas.append(P("eixo_hall", lambda: th.eixo(ZT, LID), x0, y0, 0, tampa=True, grupo="controles"))
-    c.pecas.append(P("placa_hall", lambda: th.placa(ZT, LID), x0, y0, 0, tampa=True, grupo="controles"))
+def _teclas(c: Config, x0: float, y0: float, ZT: float, recorte=None):
+    """Os 7 acordes (`parts/teclas.py`), presos na tampa: uma peça por capa, o quadro-guia, as
+    chaves, a placa e o multiplexador, todos no mesmo P(x0, y0, 0). Terminais atravessam a
+    placa: placa × chaves e placa × mux não se conferem."""
+    for g in tc.GRAUS:
+        c.pecas.append(P(f"tecla_{g}", (lambda g=g: tc.tecla(g, ZT, LID)), x0, y0, 0, tampa=True, grupo="controles"))
+    for nome, f in (("quadro_teclas", tc.quadro), ("chaves_teclas", tc.chaves), ("mux", tc.mux)):
+        c.pecas.append(P(nome, (lambda f=f: f(ZT, LID)), x0, y0, 0, tampa=True, grupo="controles"))
+    c.pecas.append(P("placa_teclas", lambda: tc.placa(ZT, LID, recorte), x0, y0, 0, tampa=True, grupo="controles"))
+    c.ignorar += [("placa_teclas", "chaves_teclas"), ("placa_teclas", "mux")]
 
 
 def base() -> Config:
-    """Carrinho atual (SmartKits + Hu Infinito) com os acordes em teclas Hall.
+    """Carrinho atual (SmartKits + Hu Infinito) com os acordes em chaves táteis.
 
-    DEV-KIT girada 90° à direita (USB-A/RJ45 na parede de trás; as USB-C dela ficam por
-    dentro). Frente: a faixa das 7 teclas Hall (x 2–135), com a LiPo por baixo; encoder na
-    coluna da frente à direita, sobre a DEV-KIT. Atrás, à esquerda da DEV-KIT: joystick sobre
-    a HW-189 (parede esquerda), a PCM5102 e o MH-CD42; as 3 funções sobre o TDA1308, a gangorra
-    e os dois PJ-324, os três na parede de trás. Sobre a DEV-KIT, atrás: OLED por cima das
-    USB-A e o alto-falante por cima da RJ45. Sem OR nem LM386 nem 2200 µF, a cavidade volta a
-    90 em Y (era 96 com eles; ver o plano).
+    Tampa: coluna da esquerda com o joystick na frente (polegar esquerdo) e o alto-falante
+    atrás; à direita, as teclas em 2 fileiras (1-3-5-7 altas na frente, 2-4-6 largas atrás) e,
+    atrás delas, as 3 funções (cinza, amarela, vermelha), o encoder e o OLED.
+    Fundo: DEV-KIT atrás, deitada em X, com USB-A/RJ45 na parede da direita (USB-C, microSD e
+    UART por dentro); LiPo na frente, sob as teclas; à esquerda, sob o joystick, a HW-189 na
+    parede, o TDA1308 e o MH-CD42 (sob o multiplexador); atrás, sob o alto-falante, a PCM5102,
+    a gangorra na parede da esquerda e os dois PJ-324 na parede de trás.
     """
-    IX, IY = 156.0, 90.0
-    ZT = 29.0  # face de cima da tampa, medida do chão interno (28,5 passa na checagem, mas com 0,1–0,4 de folga)
+    IX, IY = 123.0, 100.5
+    ZT = 28.5  # face de cima da tampa, medida do chão interno (a gangorra sob o alto-falante pede 28,25)
     IZ = ZT - LID
     c = Config("base", "Carrinho atual (base)", (IX, IY, IZ))
     zb = STANDOFF
-    bx, by = IX - 0.78 - GAP, IY - 88.0 - GAP  # rz=90: global = (bx - yl, by + xl)
-    c.pecas.append(P("devkit", dk.build, bx, by, zb, rz=90, grupo="placa"))
-    # teclas Hall na frente: a viga da frente fica logo atrás do ressalto da tampa
-    tx = 2.5
-    ty = gb_TOL() + gb_LIP_W() + 0.25 + th.VIGA_T + th.JAN_FRENTE
-    _teclas_hall(c, tx, ty, ZT)
-    c.corte_y = ty + th.IMA_Y  # corte da vista de frente na linha dos ímãs
-    # sob as teclas: LiPo deitada (fios para +X)
-    c.pecas.append(P("lipo", energia.lipo, 1.0, 1.0 + energia.LP_SWELL, 0, grupo="energia"))
-    # joystick atrás das teclas, à esquerda; por baixo dele só peças baixas (até 11,5)
-    jz = ZT + 2.0 - ky023.CAP_Z0
-    c.pecas.append(P("ky023", ky023.build, 13.0, 51.8, jz, grupo="controles"))
-    c.pecas.append(P("pcm5102", gy_pcm5102.build, 23.3, 48.0, 0, grupo="audio"))
-    c.pecas.append(P("mhcd42", energia.mhcd42, 13.0, 66.0, 0, grupo="energia"))
-    c.sem_porta += [("pcm5102", "jack", "jack_plugue"),
-                    ("devkit", "usbc_usb", "usbc_usb_plugue"),  # dados e carga entram pela USB-C de painel
+    bx, by = IX - dk.LEN_OVER_PORTS - GAP, IY - dk.PCB_W - GAP  # rz=0: USB-C para a frente, portas na parede da direita
+    c.pecas.append(P("devkit", dk.build, bx, by, zb, grupo="placa"))
+    c.sem_porta += [("devkit", "usbc_usb", "usbc_usb_plugue"),  # dados e carga entram pela USB-C de painel
                     ("devkit", "usbc_uart", "usbc_uart_plugue"),  # UART fica por dentro (recuperação)
-                    ("devkit", "pwr5v", "pwr5v_plugue")]  # 5 V entra pelo pino de 5 V do header, não pelo SH1.0
-    _funcoes(c, ZT, (57.4, 73.4, 89.4), 59.5)
-    # TDA1308 sob as funções 2 e 3: entrada da PCM5102 à esquerda, saída para o PJ-324 nº 1 atrás
-    c.pecas.append(P("tda1308", tda1308.build, 67.0, 52.0, 0, grupo="audio"))
-    # sobre a DEV-KIT: OLED virado (header para a frente, longe das USB-A) e o alto-falante sobre a RJ45
-    oz = IZ - oled13.TOTAL_T - 0.2
-    c.pecas.append(P("oled", oled13.build, 133.4, IY - 1.7, oz, rz=180, tampa=True, grupo="controles"))
-    c.pecas.append(P("alto_falante", speaker_2030.build, IX - 12.1, IY - 23.5, IZ - speaker_2030.H - 0.3, rz=90, tampa=True, grupo="audio"))
-    # encoder na coluna da frente à direita (rz=90: global = (X − yl, Y + xl); eixo em (X − 9,5, Y + 15,5))
-    ez = IZ - ky040.ENC_BODY_H - ky040.T
-    c.pecas.append(P("ky040", ky040.build, IX - 1.7, 25.0, ez, rz=90, tampa=True, grupo="controles"))
-    # parede esquerda (rz=−90: global = (X + yl, Y − xl)): USB-C única de dados + carga (HW-189 num berço)
+                    ("devkit", "pwr5v", "pwr5v_plugue"),  # 5 V entra pelo pino de 5 V do header, não pelo SH1.0
+                    ("devkit", "microsd", "microsd_acesso"),  # cartão a 34 da parede: troca com a tampa aberta
+                    ("pcm5102", "jack", "jack_plugue")]
+    # LiPo na frente, sob as teclas, fios para a esquerda (rz=180: global = (X − xl, Y − yl));
+    # a ponta direita para antes da torre da frente direita
+    lx1 = IX - 4.5 - gabinete_torre() / 2 - GAP
+    c.pecas.append(P("lipo", energia.lipo, lx1, 0.5 + energia.LP_SWELL + energia.LP_W, 0, rz=180, grupo="energia"))
+    # teclas: quadro 2 da parede da frente; a placa vai de x 29 a 114,5
+    tx, ty = 32.5, 8.0
+    rj = (bx + dk.RJ45_X0 - GAP - tx, by + dk.RJ45_Y - dk.RJ45_W / 2 - GAP - ty)  # a placa não passa sobre a RJ45
+    _teclas(c, tx, ty, ZT, rj)
+    c.corte_y = ty + tc.ALTA_D / 2  # corte da vista de frente na fileira das teclas altas
+    # coluna da esquerda: joystick (rz=90: global = (X − yl, Y + xl); stick em (X − 13, Y + 18,5))
+    jz = ZT + 2.0 - ky023.CAP_Z0
+    c.pecas.append(P("ky023", ky023.build, 28.0, 12.5, jz, rz=90, grupo="controles"))
+    # sob o joystick: USB-C de painel na parede (HW-189 num berço), TDA1308 e MH-CD42
     hb, hp = 3.0, 1.0
-    ux, uy = 0.3 + painel.HW_UOUT, 64.0
+    ux, uy = 0.3 + painel.HW_UOUT, 27.0
     c.pecas.append(P("usbc_painel", painel.usbc_hw189, ux, uy, hb - hp, rz=-90, grupo="energia"))
     c.bercos.append((ux - 0.5, uy - painel.HW_W - 0.5, painel.HW_L + 1.0, painel.HW_W + 0.9, hb,
                      (ux - gb_TOL(), uy - painel.HW_W - gb_TOL(), painel.HW_L + 2 * gb_TOL(), painel.HW_W + 2 * gb_TOL(), hp)))
-    # parede de trás (rx=90, rz=180: Z local para +Y, Y local para cima): a gangorra, baixa, sob a
-    # função 1, e os dois PJ-324 (nº 1 fone/linha, nº 2 MIDI)
-    c.pecas.append(P("chave", painel.rocker, 57.0, IY + WALL + painel.R_FLANGE_T, 10.5, rz=180, rx=90, grupo="energia"))
+    c.pecas.append(P("tda1308", tda1308.build, 3.0, 28.0, 0, grupo="audio"))
+    c.pecas.append(P("mhcd42", energia.mhcd42, 46.5, 9.5, 0, rz=90, grupo="energia"))  # rz=90: fios para a frente
+    # atrás, à esquerda da DEV-KIT: PCM5102, gangorra (parede da esquerda) e os dois PJ-324 (parede de trás)
+    c.pecas.append(P("pcm5102", gy_pcm5102.build, 1.5, 50.0, 0, grupo="audio"))
+    c.pecas.append(P("chave", painel.rocker, -(WALL + painel.R_FLANGE_T), 76.0, 10.5, rz=-90, rx=90, grupo="energia"))
     fundo = IY + (WALL - painel.PJ_PAINEL)  # face de dentro da parede afinada no jack
-    for nome, x in (("jack_audio", 72.0), ("jack_midi", 85.0)):
+    for nome, x in (("jack_audio", 15.0), ("jack_midi", 27.5)):
         c.pecas.append(P(nome, painel.pj324, x, fundo, 8.0, rz=180, rx=90, grupo="audio"))
-    # fixação da tampa: três torres atrás + espaçador M2,5 num furo da DEV-KIT (frente direita);
-    # o chassi das teclas parafusa na tampa (3 × M2) e fica preso a ela
-    c.torres = [(4.5, IY - 3.5), (44.0, IY - 3.5), (94.5, IY - 3.5)]
+    # alto-falante sob a tampa, atrás à esquerda (rz=−90: cabo para a frente)
+    c.pecas.append(P("alto_falante", speaker_2030.build, 14.0, 78.0, IZ - speaker_2030.H - 0.3, rz=-90, tampa=True, grupo="audio"))
+    # faixa de trás da tampa: funções, encoder e OLED (sobre a DEV-KIT; o OLED em parte sobre as
+    # USB-A, com o header na frente, à esquerda do jumper HOST/DEVICE)
+    _funcoes(c, ZT, (37.4, 53.4, 69.4), 60.0)
+    ez = IZ - ky040.ENC_BODY_H - ky040.T
+    c.pecas.append(P("ky040", ky040.build, 51.5, 80.5, ez, tampa=True, grupo="controles"))
+    oz = IZ - oled13.TOTAL_T - 0.2
+    c.pecas.append(P("oled", oled13.build, 113.0, IY - 1.7, oz, rz=180, tampa=True, grupo="controles"))  # header entre o jumper e as USB-A
+    # fixação da tampa: torres em 3 cantos + espaçador M2,5 no furo de trás à esquerda da DEV-KIT;
+    # o canto de trás à direita fica com as USB-A embaixo (ver o plano)
+    c.torres = [(4.5, 4.5), (IX - 4.5, 4.5), (4.5, IY - 3.5)]
     h_esp = IZ - gb_LIP() - (zb + dk.PCB_T)
-    for xl, yl in ((3.5, 3.5),):  # furo da DEV-KIT (coordenadas da placa)
-        c.pecas.append(P(f"espacador_{len(c.pecas)}", espacador(h_esp), bx - yl, by + xl, zb + dk.PCB_T, grupo="placa"))
+    for xl, yl in ((3.5, 52.5),):  # furo da DEV-KIT (coordenadas da placa)
+        c.pecas.append(P(f"espacador_{len(c.pecas)}", espacador(h_esp), bx + xl, by + yl, zb + dk.PCB_T, grupo="placa"))
     c.notas.append("Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.")
-    c.notas.append("Alto-falante preso sob a tampa, sobre a RJ45 da DEV-KIT, tocando para cima por uma grade.")
-    c.notas.append("Teclas Hall: exclusão `curso` = tecla, ímã e calço varridos do repouso ao aftertouch completo.")
-    c.notas.append("Resistores (33 Ω 3 W, 10 Ω, 5,1 kΩ, 10 kΩ, 2× 100 kΩ) deitados sob a faixa das teclas Hall.")
+    c.notas.append("Alto-falante preso sob a tampa, atrás à esquerda, tocando para cima por uma grade.")
+    c.notas.append("Teclas: chave tátil SK3350 sob capa impressa; a saia corre no quadro-guia preso sob a tampa por 4 parafusos M2 que vão até porcas sob a placa.")
+    c.notas.append("Resistores de 1/4 W deitados sobre a placa das teclas (8 × 10 kΩ dentro das teclas altas; 2× 100 kΩ, 10 Ω e 5,1 kΩ na borda da frente); o 33 Ω 3 W sob a aresta de trás.")
+    c.notas.append("Encoder na tampa, ao lado do OLED: as paredes já levam USB-C, gangorra, jacks, LiPo e as portas da DEV-KIT.")
     return c
+
+
+def gabinete_torre():
+    import gabinete
+    return gabinete.BOSS_D
 
 
 def gb_TOL():
