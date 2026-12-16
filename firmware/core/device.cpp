@@ -15,6 +15,7 @@ void Device::init(Hal* hal, const Config& cfg) {
   input_.init(cfg_, *hal_);
   engine_.init(cfg_, &synth_, &midi_);
   engine_.set_jack(input_.state().jack_inserted);
+  engine_.load_store(store_buf_, hal_->storage_read(store_buf_, (int)sizeof store_buf_));
   draw_ui(display_, engine_.state(), input_.state(), engine_.flats());
 }
 
@@ -23,6 +24,12 @@ void Device::control_tick() {
   input_.tick(*hal_, events_);
   for (int i = 0; i < events_.n; i++) engine_.handle(events_.ev[i], ms_);
   engine_.tick(input_.state(), ms_);
+  // Slots e favoritos mudaram: grava, mas não a cada clique do encoder num favorito (nível 3).
+  if (engine_.store_dirty() && engine_.state().menu_level != 3) {
+    int n = engine_.save_store(store_buf_, (int)sizeof store_buf_);
+    if (n > 0) hal_->storage_write(store_buf_, n);
+    engine_.store_saved();
+  }
   if (ms_ % kFrameMs == 0) {
     draw_ui(display_, engine_.state(), input_.state(), engine_.flats());
     uint32_t h = 2166136261u;  // FNV-1a: só avisa a plataforma quando a tela mudou

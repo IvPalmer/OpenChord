@@ -19,6 +19,8 @@
 //                       modo (ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP)
 //   botão + girar       HOLD volume, SOM brilho, MODO parâmetro do modo
 //   toque sozinho       HOLD liga/desliga o HOLD, SOM próximo som, MODO próximo modo
+// O editor de som fica na página SOM do menu: cada parâmetro de sound.h, ouvido na hora, e gravar
+// num dos 8 slots do usuário (por cima de um ocupado, pede confirmação).
 // Os toques disparam ao soltar; giro, combinação ou pressão longa (0,5 s) consomem o toque. Tecla
 // e botão a até 30 ms um do outro valem como tocar: a tecla soa na hora e o atalho não vale.
 //
@@ -46,14 +48,15 @@ bool mode_ready(int m);
 enum Overlay : uint8_t {
   kOvNone, kOvVolume, kOvBright, kOvSound, kOvScale, kOvKey, kOvOctave, kOvChordOctave,
   kOvMode, kOvHold, kOvStop, kOvJack, kOvInversion, kOvKeyOctave, kOvLock, kOvLocksCleared,
-  kOvBpm, kOvTap, kOvModeParam, kOvSoon, kOvFav, kOvHoldPress,
+  kOvBpm, kOvTap, kOvModeParam, kOvSoon, kOvFav, kOvHoldPress, kOvSaved,
 };
 
 // O que ainda não existe e mostra "em breve" (kOvSoon). Os PRs seguintes trocam o aviso pela função.
 enum Soon : uint8_t { kSoonMode, kSoonPreset, kSoonTransport };
 
-// Sons favoritos: amarelo + tecla 1–7 põe o favorito na camada do modo.
-constexpr int kNumFavs = 7;
+// Sons favoritos: SOM + tecla 1–7 põe o favorito na camada do modo. Apontam para sons de fábrica ou
+// do usuário (ids de sound.h) e ficam gravados junto com os slots.
+constexpr int kNumFavs = kStoreFavs;
 
 // Tempo (issue #8).
 constexpr int kBpmMin = 40, kBpmMax = 300;
@@ -75,6 +78,8 @@ enum BassMode : uint8_t { kBassOff, kBassRoot, kBassInversion, kBassCount };
 // Menu do encoder: clique abre e entra; girar navega ou muda; segurar 0,5 s volta um nível. Todo
 // atalho tem um item aqui. As páginas seguem a ordem do mapa v2 (TOCAR, ACORDE, MODO, LOOP, TEMPO,
 // SOM, EFEITOS, JOYSTICK, PRESET, SISTEMA); só existem as que já têm itens.
+// A página SOM tem subpáginas (OSC, ENVELOPE, FILTRO, LFO, VOZ, FAVORITOS): um item com ">" entra
+// nela, e segurar 0,5 s volta para a SOM. Elas não aparecem na lista da raiz.
 enum MenuItemId : uint8_t {
   kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct,       // TOCAR
   kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock,
@@ -83,16 +88,26 @@ enum MenuItemId : uint8_t {
   kMiBpm, kMiTap, kMiClockOut,                                                  // TEMPO
   kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiFav1,          // SOM, e os
   kMiFavLast = kMiFav1 + kNumFavs - 1,                                          // 7 favoritos
+  kMiEditLayer,  // qual camada o editor ajusta
+  kMiSave,       // gravar o som da camada num slot do usuário
+  kMiSubOsc, kMiSubEnv, kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFavs,      // subpáginas
+  kMiParam1,     // um item por parâmetro do som, na ordem de SoundParam
+  kMiParamLast = kMiParam1 + kNumSoundParams - 1,
 };
+constexpr uint8_t kNoParent = 0xFF;
 struct MenuPage {
   const char* name;
   uint8_t n;
   uint8_t items[12];
+  uint8_t parent;  // página de onde se entra (kNoParent nas da raiz)
 };
-constexpr int kNumMenuPages = 5;
+constexpr int kNumRootPages = 5;   // TOCAR, ACORDE, MODO, TEMPO, SOM
+constexpr int kPageSound = 4;
+constexpr int kNumMenuPages = 11;  // as da raiz e as subpáginas da SOM
 extern const MenuPage kMenuPages[kNumMenuPages];
 const char* menu_item_name(int id);
 bool menu_item_is_action(int id);
+int menu_submenu(int id);  // página que o item abre, ou -1
 
 constexpr int kMaxChordNotes = kMaxChordTones + 1;  // + baixo
 
@@ -107,9 +122,20 @@ struct EngineState {
   int8_t chord_octave = 0;  // -2..+2
   uint8_t volume = 80;      // 0..100
   uint8_t bright[kNumLayers] = {60, 60};
-  uint8_t sound[kNumLayers] = {0, 3};  // PAD no acorde, LEAD nas notas
-  uint8_t fav[kNumFavs] = {0, 1, 2, 3, 4, 5, 0};  // índices em kPresets: os 6 sons, e o PAD de novo
+  uint8_t sound[kNumLayers] = {0, 5};  // ids de sound.h: NUVEM no acorde, RAIO nas notas
+  // NUVEM, VIDRO, GOTA, TUBO, SINO, RAIO, GRAVE: pad, teclado, pluck, órgão, sino, lead e baixo.
+  uint8_t fav[kNumFavs] = {0, 1, 2, 3, 4, 5, 6};
   JoyDir joy = kDirCenter;
+
+  // Sons (issue #8). edit é o som de cada camada como está agora: o editor mexe nele e a síntese
+  // ouve na hora; edited diz se mudou desde que foi escolhido. user são os 8 slots (nome vazio:
+  // livre).
+  Sound edit[kNumLayers] = {};
+  bool edited[kNumLayers] = {};
+  uint8_t edit_layer = kLayerChord;  // camada das subpáginas do editor
+  Sound user[kNumUserSlots] = {};
+  uint8_t save_slot = 0;             // slot do item "gravar em" (0..7)
+  bool confirm = false;              // gravar por cima: esperando o segundo clique
 
   // Acorde.
   bool chord_on = false;       // há acorde soando (segurado ou em hold)
@@ -167,12 +193,23 @@ struct EngineState {
   bool jack = false;
 };
 
+// Sons por id: os de fábrica e os slots ocupados do usuário.
+bool sound_valid(const EngineState& e, int id);
+const Sound& sound_of(const EngineState& e, int id);  // id inválido: o primeiro de fábrica
+const char* sound_name(const EngineState& e, int id);
+// O próximo som d passos adiante: os de fábrica e depois os slots ocupados, em ciclo.
+int next_sound(const EngineState& e, int id, int d);
+// Nome do som da camada, com "*" se foi mexido no editor.
+void sound_label(const EngineState& e, int layer, char* out, int max);
+// Valor do item "gravar em": "U3 vazio" ou o nome do que está no slot.
+void slot_text(const EngineState& e, int slot, char* out, int max);
+
 class Engine {
  public:
   void init(const Config& cfg, Synth* synth, MidiOut* midi);
   void handle(const Event& ev, uint32_t now_ms);
   void tick(const InputState& in, uint32_t now_ms);
-  void set_jack(bool inserted) { s_.jack = inserted; }  // estado inicial, sem aviso na tela
+  void set_jack(bool inserted);  // estado inicial, sem aviso na tela
   // Ajustes do acorde (menu ACORDE).
   void set_lead(bool on) { s_.lead = on; }
   void set_bass(int mode) { s_.bass = (uint8_t)(mode < 0 || mode >= kBassCount ? kBassRoot : mode); revoice(); }
@@ -186,6 +223,16 @@ class Engine {
   void set_arp(int pattern, int div);
   void set_repeat(int div, int gate);
   static void menu_value(const EngineState& e, int id, char* out, int max);  // "" nas ações
+  // Sons e slots do usuário (menu SOM). set_param recebe o valor na unidade de kParams.
+  void set_sound(int layer, int id);
+  void set_param(int layer, int p, int v);
+  void save_user(int slot);
+  // Memória: o banco do usuário (slots e favoritos) no formato de sound.h. store_dirty avisa que
+  // mudou; a Device grava pela HAL fora do nível 3 do menu e chama store_saved.
+  int save_store(uint8_t* out, int max);
+  void load_store(const uint8_t* in, int n);
+  bool store_dirty() const { return store_dirty_; }
+  void store_saved() { store_dirty_ = false; }
   const EngineState& state() const { return s_; }
   bool flats() const { return key_uses_flats(s_.key, s_.scale); }
   int active_layer() const { return s_.mode == kModeNote ? kLayerNote : kLayerChord; }
@@ -206,8 +253,8 @@ class Engine {
   int key_chord_n(int k) const;
   void set_hold(bool on);
   void set_volume(int v);
-  void set_sound(int layer, int sound);
   void set_bright(int layer, int v);
+  void default_save_slot();
   void step_mode(int d);
   void load_preset(int p);
   void transport();
@@ -216,6 +263,7 @@ class Engine {
   void enc_click();
   void menu_turn(int d);
   void menu_back();
+  void menu_confirm();
   void play_chord(int k, bool retrigger);
   void voice_current(bool retrigger);
   int choose_pos(int k);
@@ -296,6 +344,8 @@ class Engine {
   uint16_t tap_iv_[kTapIntervals] = {};
   int tap_n_ = 0;
   uint32_t now_ = 0;
+  bool store_dirty_ = false;
+  UserBank io_ = {};  // rascunho de save_store e load_store
   int16_t bend_sent_ = 0;
   uint8_t vib_sent_ = 0;
   uint32_t last_mod_ms_ = 0;

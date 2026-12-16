@@ -12,14 +12,27 @@ static constexpr uint32_t kFnLongMs = 500;       // pressão longa de um botão:
 static constexpr uint32_t kHoldShowMs = 150;     // o progresso do HOLD aparece depois disso
 static constexpr uint32_t kCoincideMs = 30;      // tecla e botão juntos: vale tocar
 
+// O estado de quando liga (memória estática: o EngineState inteiro não cabe bem na pilha da placa).
+static const EngineState kDefaults;
+
+#define P(sp) (kMiParam1 + (sp))
 const MenuPage kMenuPages[kNumMenuPages] = {
-    {"TOCAR", 7, {kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct}},
-    {"ACORDE", 8, {kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock, kMiClearLocks}},
-    {"MODO", 6, {kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate}},
-    {"TEMPO", 3, {kMiBpm, kMiTap, kMiClockOut}},
-    {"SOM", 11, {kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiFav1, kMiFav1 + 1,
-                 kMiFav1 + 2, kMiFav1 + 3, kMiFav1 + 4, kMiFav1 + 5, kMiFav1 + 6}},
+    {"TOCAR", 7, {kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct}, kNoParent},
+    {"ACORDE", 8, {kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock, kMiClearLocks}, kNoParent},
+    {"MODO", 6, {kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate}, kNoParent},
+    {"TEMPO", 3, {kMiBpm, kMiTap, kMiClockOut}, kNoParent},
+    {"SOM", 12, {kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiEditLayer, kMiSubOsc, kMiSubEnv,
+                 kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSave, kMiSubFavs}, kNoParent},
+    // Subpáginas da SOM, na ordem de kMiSubOsc..kMiSubFavs.
+    {"OSC", 12, {P(kSpWave1), P(kSpSemi1), P(kSpFine1), P(kSpLevel1), P(kSpWave2), P(kSpSemi2), P(kSpFine2),
+                 P(kSpLevel2), P(kSpDetune), P(kSpPw), P(kSpFmRatio), P(kSpFmIndex)}, kPageSound},
+    {"ENVELOPE", 4, {P(kSpAttack), P(kSpDecay), P(kSpSustain), P(kSpRelease)}, kPageSound},
+    {"FILTRO", 2, {P(kSpCutoff), P(kSpReso)}, kPageSound},
+    {"LFO", 3, {P(kSpLfoRate), P(kSpLfoDepth), P(kSpLfoDest)}, kPageSound},
+    {"VOZ", 4, {P(kSpGlide), P(kSpWidth), P(kSpChorus), P(kSpLevel)}, kPageSound},
+    {"FAVORITOS", 7, {kMiFav1, kMiFav1 + 1, kMiFav1 + 2, kMiFav1 + 3, kMiFav1 + 4, kMiFav1 + 5, kMiFav1 + 6}, kPageSound},
 };
+#undef P
 
 const Division kDivisions[kNumDivisions] = {
     {"1/4", 96}, {"1/8", 48}, {"1/8t", 32}, {"1/16", 24}, {"1/16t", 16}, {"1/32", 12},
@@ -40,6 +53,7 @@ const char* arp_pattern_name(int p) {
 const char* menu_item_name(int id) {
   static const char* const kFavNames[kNumFavs] = {"fav 1", "fav 2", "fav 3", "fav 4", "fav 5", "fav 6", "fav 7"};
   if (id >= kMiFav1 && id <= kMiFavLast) return kFavNames[id - kMiFav1];
+  if (id >= kMiParam1 && id <= kMiParamLast) return kParams[id - kMiParam1].name;
   switch (id) {
     case kMiKey: return "tom";
     case kMiScale: return "escala";
@@ -69,17 +83,73 @@ const char* menu_item_name(int id) {
     case kMiArpDiv: return "arp divisao";
     case kMiRepDiv: return "repeat divisao";
     case kMiRepGate: return "repeat pulso";
+    case kMiEditLayer: return "editar";
+    case kMiSave: return "gravar em";
+    case kMiSubOsc: return "osciladores";
+    case kMiSubEnv: return "envelope";
+    case kMiSubFilter: return "filtro";
+    case kMiSubLfo: return "lfo";
+    case kMiSubVoice: return "voz";
+    case kMiSubFavs: return "favoritos";
     default: return "";
   }
 }
 
-bool menu_item_is_action(int id) { return id == kMiClearLocks || id == kMiTap; }
+bool menu_item_is_action(int id) { return id == kMiClearLocks || id == kMiTap || menu_submenu(id) >= 0; }
+
+int menu_submenu(int id) { return id >= kMiSubOsc && id <= kMiSubFavs ? kNumRootPages + (id - kMiSubOsc) : -1; }
+
+// ------------------------------------------------------------------ sons por id
+bool sound_valid(const EngineState& e, int id) {
+  if (id >= 0 && id < kNumFactory) return true;
+  return is_user_sound(id) && e.user[id - kSoundUser].name[0] != 0;
+}
+
+const Sound& sound_of(const EngineState& e, int id) {
+  if (!sound_valid(e, id)) return kFactory[0];
+  return id < kNumFactory ? kFactory[id] : e.user[id - kSoundUser];
+}
+
+const char* sound_name(const EngineState& e, int id) { return sound_of(e, id).name; }
+
+int next_sound(const EngineState& e, int id, int d) {
+  uint8_t list[kNumFactory + kNumUserSlots];
+  int n = 0, at = 0;
+  for (int i = 0; i < kNumFactory; i++) list[n++] = (uint8_t)i;
+  for (int i = 0; i < kNumUserSlots; i++)
+    if (e.user[i].name[0]) list[n++] = (uint8_t)(kSoundUser + i);
+  for (int i = 0; i < n; i++)
+    if (list[i] == id) at = i;
+  return list[((at + d) % n + n) % n];
+}
+
+void sound_label(const EngineState& e, int layer, char* out, int max) {
+  StrBuf b(out, max);
+  b.add(e.edit[layer].name);
+  if (e.edited[layer]) b.add("*");
+}
+
+void slot_text(const EngineState& e, int slot, char* out, int max) {
+  StrBuf b(out, max);
+  slot = clampi(slot, 0, kNumUserSlots - 1);
+  if (e.user[slot].name[0]) b.add(e.user[slot].name);
+  else b.add("U").add_int(slot + 1).add(" vazio");
+}
 
 void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
   StrBuf b(out, max);
   int k = clampi(e.edit_key, 0, kMaxKeys - 1);
   if (id >= kMiFav1 && id <= kMiFavLast) {
-    b.add(kPresets[e.fav[id - kMiFav1]].name);
+    b.add(sound_name(e, e.fav[id - kMiFav1]));
+    return;
+  }
+  if (id >= kMiParam1 && id <= kMiParamLast) {
+    int sp = id - kMiParam1;
+    param_text(sp, e.edit[clampi(e.edit_layer, 0, kNumLayers - 1)].v[sp], out, max);
+    return;
+  }
+  if (menu_submenu(id) >= 0) {
+    b.add(">");
     return;
   }
   switch (id) {
@@ -100,8 +170,10 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
       else b.add_int(e.key_inv[k]).add("a");
       break;
     case kMiKeyLock: b.add(e.key_lock[k] == kDirCenter ? "solta" : dir_label(e.key_lock[k])); break;
-    case kMiSoundChord: b.add(kPresets[e.sound[kLayerChord]].name); break;
-    case kMiSoundNote: b.add(kPresets[e.sound[kLayerNote]].name); break;
+    case kMiSoundChord: sound_label(e, kLayerChord, out, max); break;
+    case kMiSoundNote: sound_label(e, kLayerNote, out, max); break;
+    case kMiEditLayer: b.add(e.edit_layer == kLayerChord ? "acorde" : "notas"); break;
+    case kMiSave: slot_text(e, e.save_slot, out, max); break;
     case kMiBrightChord: b.add_int(e.bright[kLayerChord]).add("%"); break;
     case kMiBrightNote: b.add_int(e.bright[kLayerNote]).add("%"); break;
     case kMiBpm: b.add_int(e.bpm); break;
@@ -120,7 +192,7 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   cfg_ = &cfg;
   synth_ = synth;
   midi_ = midi;
-  s_ = EngineState();
+  s_ = kDefaults;
   s_.bass = cfg.chord_bass ? kBassRoot : kBassOff;
   stack_n_ = 0;
   pending_ = kPendNone;
@@ -143,11 +215,17 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   tap_n_ = 0;
   bend_sent_ = 0;
   vib_sent_ = 0;
+  store_dirty_ = false;
   send(kCmdVolume, 0, 0, s_.volume);
   for (int l = 0; l < kNumLayers; l++) {
-    send(kCmdPreset, (uint8_t)l, 0, s_.sound[l]);
+    set_sound(l, s_.sound[l]);
     send(kCmdBright, (uint8_t)l, 0, s_.bright[l]);
   }
+}
+
+void Engine::set_jack(bool inserted) {
+  s_.jack = inserted;
+  send(kCmdJack, 0, 0, inserted ? 1 : 0);
 }
 
 void Engine::send(uint8_t type, uint8_t layer, uint8_t note, int value) {
@@ -229,7 +307,7 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       stop_all();
       show(kOvStop);
       break;
-    case kEvJack: s_.jack = ev.a != 0; show(kOvJack); break;
+    case kEvJack: set_jack(ev.a != 0); show(kOvJack); break;
     default: break;
   }
 }
@@ -806,7 +884,7 @@ void Engine::shortcut(int f, int degree) {
     case 0:  // cinza + 1–4: preset
       if (degree < 4) load_preset(degree);
       break;
-    case 1:  // amarelo + 1–7: favorito na camada do modo
+    case 1:  // SOM + 1–7: favorito na camada do modo
       if (degree < kNumFavs) {
         set_sound(active_layer(), s_.fav[degree]);
         s_.ov_arg = (int8_t)degree;
@@ -871,9 +949,74 @@ void Engine::set_volume(int v) {
   send(kCmdVolume, 0, 0, s_.volume);
 }
 
-void Engine::set_sound(int layer, int sound) {
-  s_.sound[layer] = (uint8_t)(((sound % kNumPresets) + kNumPresets) % kNumPresets);
-  send(kCmdPreset, (uint8_t)layer, 0, s_.sound[layer]);
+// Põe o som id na camada (o que estava sendo editado nela é descartado) e manda todos os parâmetros.
+void Engine::set_sound(int layer, int id) {
+  if (layer < 0 || layer >= kNumLayers) return;
+  if (!sound_valid(s_, id)) id = 0;
+  s_.sound[layer] = (uint8_t)id;
+  s_.edit[layer] = sound_of(s_, id);
+  s_.edited[layer] = false;
+  if (synth_) synth_->post_sound((uint8_t)layer, s_.edit[layer]);
+  if (layer == s_.edit_layer) default_save_slot();
+}
+
+// Um parâmetro do som da camada, ouvido na hora.
+void Engine::set_param(int layer, int p, int v) {
+  if (layer < 0 || layer >= kNumLayers || p < 0 || p >= kNumSoundParams) return;
+  v = clampi(v, kParams[p].min, kParams[p].max);
+  Sound& snd = s_.edit[layer];
+  if (snd.v[p] == v) return;
+  snd.v[p] = (int16_t)v;
+  s_.edited[layer] = true;
+  send(kCmdParam, (uint8_t)layer, (uint8_t)p, v);
+}
+
+// Slot que o item "gravar em" sugere: o do som da camada, se for do usuário; senão o primeiro livre.
+void Engine::default_save_slot() {
+  int id = s_.sound[s_.edit_layer];
+  if (is_user_sound(id)) { s_.save_slot = (uint8_t)(id - kSoundUser); return; }
+  for (int i = 0; i < kNumUserSlots; i++)
+    if (!s_.user[i].name[0]) { s_.save_slot = (uint8_t)i; return; }
+  s_.save_slot = 0;
+}
+
+// Grava o som da camada do editor no slot: o nome vira "U3 " + o nome de origem (sem o "Un " de um
+// slot), e a camada passa a usar o slot.
+void Engine::save_user(int slot) {
+  if (slot < 0 || slot >= kNumUserSlots) return;
+  int layer = s_.edit_layer;
+  Sound snd = s_.edit[layer];
+  const char* base = snd.name;
+  if (base[0] == 'U' && base[1] >= '1' && base[1] <= '9' && base[2] == ' ') base += 3;
+  char name[kSoundName];
+  StrBuf b(name, sizeof name);
+  b.add("U").add_int(slot + 1).add(" ").add(base);
+  for (int i = 0; i < kSoundName; i++) snd.name[i] = name[i];
+  s_.user[slot] = snd;
+  s_.edit[layer] = snd;
+  s_.sound[layer] = (uint8_t)(kSoundUser + slot);
+  s_.edited[layer] = false;
+  store_dirty_ = true;
+  s_.ov_arg = (int8_t)slot;
+  show(kOvSaved);
+}
+
+int Engine::save_store(uint8_t* out, int max) {
+  for (int i = 0; i < kNumUserSlots; i++) io_.slot[i] = s_.user[i];
+  for (int i = 0; i < kNumFavs; i++) io_.fav[i] = s_.fav[i];
+  return store_encode(io_, out, max);
+}
+
+// Lê os slots e os favoritos gravados. Dados ausentes, corrompidos ou de outra versão: fica tudo
+// como no init (slots vazios, favoritos de fábrica). Favorito que aponta para um slot vazio volta ao
+// de fábrica daquela posição.
+void Engine::load_store(const uint8_t* in, int n) {
+  for (int i = 0; i < kNumUserSlots; i++) io_.slot[i] = s_.user[i];
+  for (int i = 0; i < kNumFavs; i++) io_.fav[i] = s_.fav[i];
+  if (!store_decode(in, n, io_)) return;
+  for (int i = 0; i < kNumUserSlots; i++) s_.user[i] = io_.slot[i];
+  for (int i = 0; i < kNumFavs; i++) s_.fav[i] = sound_valid(s_, io_.fav[i]) ? io_.fav[i] : kDefaults.fav[i];
+  default_save_slot();
 }
 
 void Engine::set_bright(int layer, int v) {
@@ -906,8 +1049,8 @@ void Engine::soon(Soon what, int arg) {
 void Engine::fn_tap(int f) {
   switch (f) {
     case 0: set_hold(!s_.hold); break;  // cinza: HOLD
-    case 1:                             // amarelo: próximo som da camada do modo
-      set_sound(active_layer(), s_.sound[active_layer()] + 1);
+    case 1:                             // SOM: próximo som da camada do modo
+      set_sound(active_layer(), next_sound(s_, s_.sound[active_layer()], 1));
       show(kOvSound);
       break;
     case 2: step_mode(1); break;  // vermelho: próximo modo
@@ -954,11 +1097,19 @@ void Engine::enc_click() {
   s_.overlay = kOvNone;
   s_.menu_until = now_ + kMenuIdleMs;
   switch (s_.menu_level) {
-    case 0: s_.menu_level = 1; break;
+    case 0:
+      s_.menu_level = 1;
+      if (kMenuPages[s_.menu_page].parent != kNoParent) s_.menu_page = kMenuPages[s_.menu_page].parent;
+      s_.edit_layer = (uint8_t)active_layer();  // o editor começa na camada do modo
+      default_save_slot();
+      break;
     case 1: s_.menu_level = 2; s_.menu_item = 0; break;
     case 2: {
       int id = kMenuPages[s_.menu_page].items[s_.menu_item];
-      if (menu_item_is_action(id)) {
+      if (menu_submenu(id) >= 0) {
+        s_.menu_page = (uint8_t)menu_submenu(id);
+        s_.menu_item = 0;
+      } else if (menu_item_is_action(id)) {
         if (id == kMiClearLocks) clear_locks();
         else if (id == kMiTap) tap();
       } else {
@@ -966,23 +1117,45 @@ void Engine::enc_click() {
       }
       break;
     }
-    default: s_.menu_level = 2; break;
+    default: menu_confirm(); break;
   }
+}
+
+// Clique no nível 3: confirma o valor. No "gravar em", grava; num slot ocupado, o primeiro clique só
+// pergunta, e o segundo grava por cima.
+void Engine::menu_confirm() {
+  int id = kMenuPages[s_.menu_page].items[s_.menu_item];
+  if (id == kMiSave) {
+    if (!s_.confirm && s_.user[s_.save_slot].name[0]) {
+      s_.confirm = true;
+      return;
+    }
+    s_.confirm = false;
+    save_user(s_.save_slot);
+  }
+  s_.menu_level = 2;
 }
 
 void Engine::menu_turn(int d) {
   s_.menu_until = now_ + kMenuIdleMs;
   const MenuPage& p = kMenuPages[s_.menu_page];
   if (s_.menu_level == 1) {
-    s_.menu_page = (uint8_t)(((s_.menu_page + d) % kNumMenuPages + kNumMenuPages) % kNumMenuPages);
+    s_.menu_page = (uint8_t)(((s_.menu_page + d) % kNumRootPages + kNumRootPages) % kNumRootPages);
   } else if (s_.menu_level == 2) {
     s_.menu_item = (uint8_t)(((s_.menu_item + d) % p.n + p.n) % p.n);
+  } else if (s_.confirm) {
+    s_.confirm = false;  // girar cancela a gravação por cima
   } else {
     int id = p.items[s_.menu_item];
     int k = clampi(s_.edit_key, 0, cfg_->num_keys - 1);
     if (id >= kMiFav1 && id <= kMiFavLast) {
       uint8_t& fav = s_.fav[id - kMiFav1];
-      fav = (uint8_t)(((fav + d) % kNumPresets + kNumPresets) % kNumPresets);
+      fav = (uint8_t)next_sound(s_, fav, d);
+      store_dirty_ = true;
+    }
+    if (id >= kMiParam1 && id <= kMiParamLast) {
+      int sp = id - kMiParam1;
+      set_param(s_.edit_layer, sp, param_step(sp, s_.edit[s_.edit_layer].v[sp], d));
     }
     switch (id) {
       case kMiKey: s_.key = (int8_t)wrap12(s_.key + d); revoice(); break;
@@ -1005,8 +1178,13 @@ void Engine::menu_turn(int d) {
       case kMiKeyOct: key_octave(k, d); break;
       case kMiKeyInv: key_inversion(k, d); break;
       case kMiKeyLock: set_key_lock(k, (JoyDir)(((s_.key_lock[k] + d) % kDirCount + kDirCount) % kDirCount)); break;
-      case kMiSoundChord: set_sound(kLayerChord, s_.sound[kLayerChord] + d); break;
-      case kMiSoundNote: set_sound(kLayerNote, s_.sound[kLayerNote] + d); break;
+      case kMiSoundChord: set_sound(kLayerChord, next_sound(s_, s_.sound[kLayerChord], d)); break;
+      case kMiSoundNote: set_sound(kLayerNote, next_sound(s_, s_.sound[kLayerNote], d)); break;
+      case kMiEditLayer:
+        s_.edit_layer = (uint8_t)(s_.edit_layer == kLayerChord ? kLayerNote : kLayerChord);
+        default_save_slot();
+        break;
+      case kMiSave: s_.save_slot = (uint8_t)(((s_.save_slot + d) % kNumUserSlots + kNumUserSlots) % kNumUserSlots); break;
       case kMiBrightChord: set_bright(kLayerChord, s_.bright[kLayerChord] + 5 * d); break;
       case kMiBrightNote: set_bright(kLayerNote, s_.bright[kLayerNote] + 5 * d); break;
       case kMiBpm: set_bpm(s_.bpm + d); break;
@@ -1027,10 +1205,22 @@ void Engine::menu_turn(int d) {
   }
 }
 
+// Segurar o encoder: volta um nível. Numa subpágina, volta para a página de cima, no item que a abriu.
 void Engine::menu_back() {
   if (s_.menu_level == 0) return;
-  s_.menu_level--;
   s_.menu_until = now_ + kMenuIdleMs;
+  s_.confirm = false;
+  int parent = kMenuPages[s_.menu_page].parent;
+  if (s_.menu_level == 2 && parent != kNoParent) {
+    const MenuPage& pp = kMenuPages[parent];
+    int at = 0;
+    for (int i = 0; i < pp.n; i++)
+      if (menu_submenu(pp.items[i]) == s_.menu_page) at = i;
+    s_.menu_page = (uint8_t)parent;
+    s_.menu_item = (uint8_t)at;
+    return;
+  }
+  s_.menu_level--;
 }
 
 void Engine::tick(const InputState& in, uint32_t now_ms) {
@@ -1041,7 +1231,10 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
   }
   now_ = now_ms;
   fn_long(now_ms);
-  if (s_.menu_level && (int32_t)(now_ms - s_.menu_until) >= 0) s_.menu_level = 0;
+  if (s_.menu_level && (int32_t)(now_ms - s_.menu_until) >= 0) {
+    s_.menu_level = 0;
+    s_.confirm = false;
+  }
   if (pending_ != kPendNone && (int32_t)(now_ms - pending_at_) >= 0) {
     Pending p = pending_;
     pending_ = kPendNone;

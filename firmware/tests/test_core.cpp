@@ -136,17 +136,22 @@ struct Bench {
   static constexpr int kMidiMax = 16384;
   Config cfg;
   SimHal hal;
-  Device dev;
+  // No heap: cada aparelho tem ~200 KB de linhas de atraso (reverb e chorus), e os testes inteiros
+  // inlinados no main passariam dos 8 MB de pilha.
+  Device& dev;
   uint8_t midi[kMidiMax];
   uint32_t midi_t[kMidiMax];
   int midi_n = 0;
-  explicit Bench(int keys = 7) {
+  explicit Bench(int keys = 7) : dev(*new Device) {
     if (keys == 14) config_14_keys(cfg); else config_7_keys(cfg);
     hal.configure(cfg);
     dev.init(&hal, cfg);
     run(20);  // joystick calibra o centro
     midi_n = 0;
   }
+  ~Bench() { delete &dev; }
+  Bench(const Bench&) = delete;
+  Bench& operator=(const Bench&) = delete;
   void run(int ms) {
     for (int i = 0; i < ms; i++) {
       hal.tick();
@@ -201,6 +206,9 @@ struct Bench {
   // Tecla segurada, depois um toque curto do botão f: ajusta a tecla.
   void edit(int f) { run(kLate); tap_fn(f); }
   void click_joy() { hal.set_joy_sw(true); run(6); hal.set_joy_sw(false); run(6); }
+  // Atalhos dos testes de som, sem o menu (o menu tem testes próprios).
+  void engine_set_sound(int layer, int id) { dev.engine_for_test().set_sound(layer, id); run(1); }
+  void engine_set_param(int layer, int p, int v) { dev.engine_for_test().set_param(layer, p, v); run(1); }
   // Menu: abre, vai à página e ao item e entra nele (nível 3, mudando o valor). As páginas são
   // contadas a partir da que o menu lembra.
   void menu_item(int page, int item) {
@@ -993,14 +1001,35 @@ static void test_menu_pages() {
         probe.key_oct[13] = -2;
         probe.key_inv[13] = (int8_t)(v % 4);
         probe.key_lock[13] = (JoyDir)(v % kDirCount);
-        probe.sound[0] = probe.sound[1] = (uint8_t)(v % kNumPresets);
+        probe.sound[0] = probe.sound[1] = (uint8_t)(v % kNumFactory);
         probe.bright[0] = probe.bright[1] = 100;
-        for (auto& f : probe.fav) f = (uint8_t)(v % kNumPresets);
+        for (auto& f : probe.fav) f = (uint8_t)(v % kNumFactory);
+        // Sons do usuário com o nome mais longo possível ("U8 " + 6 letras) e editados ("*").
+        for (int i = 0; i < kNumUserSlots; i++) {
+          StrBuf nb(probe.user[i].name, kSoundName);
+          nb.add("U").add_int(i + 1).add(" ").add("FELTRO");
+        }
+        probe.edit[0] = probe.edit[1] = probe.user[7];
+        probe.edited[0] = probe.edited[1] = true;
+        probe.edit_layer = (uint8_t)(v & 1);
+        probe.save_slot = (uint8_t)(v % kNumUserSlots);
+        if (v & 1) {
+          probe.sound[0] = probe.sound[1] = (uint8_t)(kSoundUser + 7);
+          for (auto& f : probe.fav) f = (uint8_t)(kSoundUser + 7);
+        }
         char val[16];
         Engine::menu_value(probe, id, val, sizeof val);
         for (const char* c = val; *c; c++) ascii = ascii && *c >= 32 && *c < 127;
         fits = fits && 2 + Display::text_width(name) + 6 + Display::text_width(val) <= 126;
       }
+    }
+  // Parâmetros do som: todos os valores de cada um cabem ao lado do nome.
+  for (int sp = 0; sp < kNumSoundParams; sp++)
+    for (int v = kParams[sp].min; v <= kParams[sp].max; v++) {
+      char val[16];
+      param_text(sp, v, val, sizeof val);
+      for (const char* c = val; *c; c++) ascii = ascii && *c >= 32 && *c < 127;
+      fits = fits && val[0] && 2 + Display::text_width(kParams[sp].name) + 6 + Display::text_width(val) <= 126;
     }
   CHECK(ascii);
   CHECK(fits);
@@ -1212,13 +1241,13 @@ static void test_function_shift() {
   b.run(6);
   CHECK(b.dev.engine().volume == 70);
   CHECK(!b.dev.engine().hold);
-  // Amarelo: toque troca o som da camada do modo.
+  // SOM: toque troca o som da camada do modo (NUVEM → VIDRO no acorde; RAIO → GRAVE nas notas).
   b.tap_fn(1);
   CHECK(b.dev.engine().sound[kLayerChord] == 1);
-  CHECK(b.dev.engine().sound[kLayerNote] == 3);
+  CHECK(b.dev.engine().sound[kLayerNote] == 5);
   b.tap_fn(2);
   b.tap_fn(1);
-  CHECK(b.dev.engine().sound[kLayerNote] == 4);
+  CHECK(b.dev.engine().sound[kLayerNote] == 6);
   // Vermelho + girar: oitava do acorde.
   for (int i = 0; i < 4; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → ACORDE
   b.hal.set_fn(2, true);
@@ -1472,23 +1501,29 @@ static void test_v2_encoder_and_favorites() {
   b.hal.set_enc_sw(false);
   b.run(5);
   CHECK(e.key == 0 && e.scale == 0);
-  // Favoritos: os 6 sons e o PAD de novo no 7.
-  const uint8_t def[kNumFavs] = {0, 1, 2, 3, 4, 5, 0};
+  // Favoritos: os 7 primeiros sons de fábrica (pad, teclado, pluck, órgão, sino, lead, baixo).
+  const uint8_t def[kNumFavs] = {0, 1, 2, 3, 4, 5, 6};
   bool same = true;
   for (int i = 0; i < kNumFavs; i++) same = same && e.fav[i] == def[i];
   CHECK(same);
   b.with_fn(1, [&] { b.press(4); b.release(4); });
-  CHECK(e.sound[kLayerChord] == 4 && e.sound[kLayerNote] == 3);
+  CHECK(e.sound[kLayerChord] == 4 && e.sound[kLayerNote] == 5);
   b.with_fn(1, [&] { b.press(6); b.release(6); });
+  CHECK(e.sound[kLayerChord] == 6);
+  b.with_fn(1, [&] { b.press(0); b.release(0); });
   CHECK(e.sound[kLayerChord] == 0);
   // No NOTA, o favorito vai para a camada das notas.
   b.with_red([&] { b.press(1); b.release(1); });
   b.with_fn(1, [&] { b.press(5); b.release(5); });
   CHECK(e.sound[kLayerNote] == 5 && e.sound[kLayerChord] == 0);
-  // O favorito 3 trocado no menu SOM (fav 3 é o 7º item): amarelo + 3 já traz o som novo.
-  b.menu_item(4, 6);
+  // O favorito 3 trocado no menu SOM > favoritos (o 12º item da SOM, e o fav 3 é o 3º da
+  // subpágina): SOM + 3 já traz o som novo.
+  b.menu_item(kPageSound, 11);
+  CHECK(e.menu_level == 2);
+  CHECK_STR(kMenuPages[e.menu_page].name, "FAVORITOS");
+  b.turn(2);
+  b.click_enc();
   CHECK(e.menu_level == 3);
-  CHECK_STR(kMenuPages[e.menu_page].name, "SOM");
   b.turn(2);
   CHECK(e.fav[2] == 4);
   b.menu_close();
@@ -1507,8 +1542,8 @@ static void test_v2_encoder_and_favorites() {
 // Mapa v2: todo atalho tem um item no menu (TOCAR, ACORDE e SOM; MODO e TEMPO têm testes próprios).
 static void test_v2_menu() {
   printf("mapa v2: itens do menu para cada atalho (issue #8)\n");
-  const char* pages[kNumMenuPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM"};
-  for (int p = 0; p < kNumMenuPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
+  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM"};
+  for (int p = 0; p < kNumRootPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
   Bench b;
   const EngineState& e = b.dev.engine();
   // TOCAR: tom, escala, modo, hold, volume, oitava do acorde e das notas.
@@ -1603,7 +1638,7 @@ static void test_v2_menu() {
   b.turn(1);
   b.click_enc();
   b.turn(-1);
-  CHECK(e.sound[kLayerNote] == 2);
+  CHECK(e.sound[kLayerNote] == 4);
   b.click_enc();
   b.turn(1);
   b.click_enc();
@@ -1633,6 +1668,572 @@ static void test_14_keys() {
   for (int k = 0; k < 14; k++) CHECK(b.dev.config().keys[k].mux_channel != 9);
 }
 
+// ------------------------------------------------------------------ som (issue #8, PR 3a)
+// Amplitude da componente de frequência f (DFT direta numa janela de n amostras).
+static double amp_at(const float* x, int n, double f) {
+  double re = 0, im = 0;
+  for (int i = 0; i < n; i++) {
+    double ph = 2.0 * M_PI * f * i / 48000.0;
+    re += x[i] * cos(ph);
+    im -= x[i] * sin(ph);
+  }
+  return 2.0 * sqrt(re * re + im * im) / n;
+}
+static double db(double a, double ref) { return 20.0 * log10(a / ref + 1e-12); }
+
+static void test_waveforms() {
+  printf("formas de onda (issue #8)\n");
+  static float x[9600];  // 0,2 s: componentes múltiplas de 5 Hz caem no centro de um bin
+  const int n = 9600;
+  // Seno: harmônicos desprezíveis.
+  render_wave(kWaveSine, 1000, 0.5f, x, n);
+  double h1 = amp_at(x, n, 1000);
+  bool clean = h1 > 0.99 && h1 < 1.01;
+  for (int k = 2; k <= 9; k++) clean = clean && db(amp_at(x, n, 1000.0 * k), h1) < -70;
+  CHECK(clean);
+  // Triângulo: só harmônicos ímpares, caindo com 1/k² (-19, -28, -34 dB); pares desprezíveis.
+  render_wave(kWaveTri, 1000, 0.5f, x, n);
+  h1 = amp_at(x, n, 1000);
+  double h3 = db(amp_at(x, n, 3000), h1), h5 = db(amp_at(x, n, 5000), h1), h7 = db(amp_at(x, n, 7000), h1);
+  printf("  triângulo: h3 %.1f h5 %.1f h7 %.1f dB\n", h3, h5, h7);
+  CHECK(fabs(h3 + 19.1) < 1.0 && fabs(h5 + 28.0) < 1.0 && fabs(h7 + 33.8) < 1.5 && h5 < h3 && h7 < h5);
+  CHECK(db(amp_at(x, n, 2000), h1) < -60 && db(amp_at(x, n, 4000), h1) < -60);
+  // Aliasing do triângulo agudo (4,1 kHz): as dobras dos harmônicos acima de 24 kHz, somadas, ficam
+  // 40 dB abaixo da fundamental (o PolyBLAMP tira ~14 dB do triângulo ingênuo).
+  render_wave(kWaveTri, 4100, 0.5f, x, n);
+  h1 = amp_at(x, n, 4100);
+  double alias = 0;
+  for (int k = 3; k < 120; k += 2) {
+    double f = k * 4100.0;
+    if (f < 24000) continue;
+    double fa = fmod(f, 48000.0);
+    if (fa > 24000) fa = 48000 - fa;
+    double a = amp_at(x, n, fa);
+    alias += a * a;
+  }
+  printf("  aliasing do triângulo a 4,1 kHz: %.1f dB\n", 10 * log10(alias) - 20 * log10(h1));
+  CHECK(10 * log10(alias) - 20 * log10(h1) < -40);
+  // Pulso: a fração do ciclo em cima segue a largura, e a média é zero.
+  for (float pw : {0.1f, 0.25f, 0.5f, 0.75f}) {
+    render_wave(kWavePulse, 400, pw, x, n);
+    int hi = 0;
+    double mean = 0;
+    for (int i = 0; i < n; i++) { hi += x[i] > 0; mean += x[i]; }
+    CHECK(fabs((double)hi / n - pw) < 0.02 && fabs(mean / n) < 0.01);
+  }
+  // Serra: o 2º harmônico na metade (-6 dB). Todas as formas sem NaN e dentro de ±1 (o pulso, sem a
+  // média, vai a 1 + |2·largura - 1|).
+  render_wave(kWaveSaw, 1000, 0.5f, x, n);
+  CHECK(fabs(db(amp_at(x, n, 2000), amp_at(x, n, 1000)) + 6.02) < 0.5);
+  bool sane = true;
+  for (int w = 0; w < kNumWaves; w++) {
+    render_wave(w, 220, 0.3f, x, n);
+    float lim = w == kWavePulse ? 1.45f : 1.02f;
+    for (int i = 0; i < n; i++) sane = sane && x[i] == x[i] && fabsf(x[i]) <= lim;
+  }
+  CHECK(sane);
+  CHECK(exp2_fast(0.f) == 1.f && fabsf(exp2_fast(-1.25f) - 0.4204482f) < 1e-4f && fabsf(exp2_fast(7.5f) / 181.0193f - 1.f) < 1e-4f);
+}
+
+// Síntese sozinha, sem a lógica: um som de teste (seno no osc 1, filtro aberto, sem LFO).
+static Synth g_syn;
+static Sound plain_sound() {
+  Sound s = kFactory[0];
+  s.v[kSpWave1] = kWaveSine; s.v[kSpSemi1] = 0; s.v[kSpFine1] = 0; s.v[kSpLevel1] = 100;
+  s.v[kSpLevel2] = 0; s.v[kSpDetune] = 0;
+  s.v[kSpAttack] = 5; s.v[kSpDecay] = 100; s.v[kSpSustain] = 100; s.v[kSpRelease] = 300;
+  s.v[kSpCutoff] = 12000; s.v[kSpReso] = 0; s.v[kSpLfoDepth] = 0; s.v[kSpGlide] = 0;
+  s.v[kSpWidth] = 0; s.v[kSpChorus] = 0;
+  return s;
+}
+static void syn_prep(const Sound& s, int layer = kLayerChord) {
+  g_syn.init();
+  g_syn.post(SynthCmd{kCmdJack, 0, 0, 1});
+  g_syn.post_sound((uint8_t)layer, s);
+}
+static void syn_run(int ms) {
+  float L[48], R[48];
+  for (int i = 0; i < ms; i++) g_syn.render(L, R, 48);
+}
+static void syn_on(int layer, int note) { g_syn.post(SynthCmd{kCmdNoteOn, (uint8_t)layer, (uint8_t)note, 100}); }
+static void syn_off(int layer, int note) { g_syn.post(SynthCmd{kCmdNoteOff, (uint8_t)layer, (uint8_t)note, 0}); }
+static int syn_voice(int layer, int note) {  // voz ativa segurando a nota, ou -1
+  for (int i = 0; i < kVoicesPerLayer; i++) {
+    Synth::VoiceView v = g_syn.voice(layer, i);
+    if (v.active && v.note == note) return i;
+  }
+  return -1;
+}
+
+static void test_envelope() {
+  printf("envelope: attack e release (issue #8)\n");
+  for (int atk : {5, 200, 1000}) {
+    Sound s = plain_sound();
+    s.v[kSpAttack] = (int16_t)atk;
+    syn_prep(s);
+    syn_on(kLayerChord, 69);
+    syn_run(1);
+    int v = syn_voice(kLayerChord, 69), t = 1;
+    while (v >= 0 && g_syn.voice(kLayerChord, v).env < 0.999f && t < 3000) { syn_run(1); t++; }
+    printf("  ataque de %d ms: chegou ao topo em %d ms\n", atk, t);
+    CHECK(v >= 0 && t >= atk * 0.95 - 1 && t <= atk * 1.05 + 1);
+  }
+  for (int rel : {50, 300, 2000}) {
+    Sound s = plain_sound();
+    s.v[kSpRelease] = (int16_t)rel;
+    syn_prep(s);
+    syn_on(kLayerChord, 69);
+    syn_run(100);  // sustain 100%
+    syn_off(kLayerChord, 69);
+    int t = 0;
+    do { syn_run(1); t++; } while (g_syn.active_voices(kLayerChord) && t < 12000);
+    printf("  release de %d ms: a voz parou (-60 dB) em %d ms\n", rel, t);
+    CHECK(t >= rel * 0.95 - 1 && t <= rel * 1.05 + 1);
+  }
+}
+
+static void test_glide() {
+  printf("glide (issue #8)\n");
+  // Camada do acorde: a voz que solta desliza até a nota nova, em 100 ms.
+  Sound s = plain_sound();
+  s.v[kSpGlide] = 100;
+  syn_prep(s);
+  syn_on(kLayerChord, 60);
+  syn_run(50);
+  syn_off(kLayerChord, 60);
+  syn_on(kLayerChord, 72);
+  syn_run(50);
+  int v = syn_voice(kLayerChord, 72);
+  CHECK(v >= 0 && fabsf(g_syn.voice(kLayerChord, v).pitch - 66.f) < 0.3f && g_syn.active_voices(kLayerChord) == 1);
+  syn_run(51);
+  CHECK(v >= 0 && g_syn.voice(kLayerChord, v).pitch == 72.f);
+  // Troca de acorde: cada nota nova sai da mais próxima do acorde anterior (C → F: 48 fica, 52 → 53,
+  // 55 → 57), sem vozes a mais.
+  syn_prep(s);
+  for (int n : {48, 52, 55}) syn_on(kLayerChord, n);
+  syn_run(30);
+  for (int n : {48, 52, 55}) syn_off(kLayerChord, n);
+  for (int n : {48, 53, 57}) syn_on(kLayerChord, n);
+  syn_run(30);
+  int v53 = syn_voice(kLayerChord, 53), v57 = syn_voice(kLayerChord, 57);
+  CHECK(g_syn.active_voices(kLayerChord) == 3 && v53 >= 0 && v57 >= 0);
+  CHECK(v53 >= 0 && g_syn.voice(kLayerChord, v53).pitch > 52.f && g_syn.voice(kLayerChord, v53).pitch < 53.f);
+  CHECK(v57 >= 0 && g_syn.voice(kLayerChord, v57).pitch > 55.f && g_syn.voice(kLayerChord, v57).pitch < 57.f);
+  syn_run(80);
+  CHECK(v57 >= 0 && g_syn.voice(kLayerChord, v57).pitch == 57.f);
+  // Sem glide, o mesmo gesto começa cada nota na altura dela.
+  syn_prep(plain_sound());
+  syn_on(kLayerChord, 60);
+  syn_run(10);
+  syn_off(kLayerChord, 60);
+  syn_on(kLayerChord, 72);
+  syn_run(1);
+  v = syn_voice(kLayerChord, 72);
+  CHECK(v >= 0 && g_syn.voice(kLayerChord, v).pitch == 72.f && g_syn.active_voices(kLayerChord) == 2);
+  // Camada de notas com glide: lead mono. Legato desliza sem redisparar; soltar volta à nota
+  // segurada; soltar a última solta a voz.
+  s.v[kSpGlide] = 80;
+  syn_prep(s, kLayerNote);
+  syn_on(kLayerNote, 60);
+  syn_run(40);
+  syn_on(kLayerNote, 67);
+  syn_run(40);
+  v = syn_voice(kLayerNote, 67);
+  CHECK(v >= 0 && g_syn.active_voices(kLayerNote) == 1);
+  CHECK(v >= 0 && g_syn.voice(kLayerNote, v).pitch > 63.f && g_syn.voice(kLayerNote, v).pitch < 64.f);
+  CHECK(v >= 0 && g_syn.voice(kLayerNote, v).env > 0.99f);  // legato: o envelope não voltou a zero
+  syn_run(41);
+  CHECK(v >= 0 && g_syn.voice(kLayerNote, v).pitch == 67.f);
+  syn_off(kLayerNote, 67);
+  syn_run(81);
+  CHECK(v >= 0 && g_syn.voice(kLayerNote, v).note == 60 && g_syn.voice(kLayerNote, v).pitch == 60.f &&
+        g_syn.voice(kLayerNote, v).gate);
+  syn_off(kLayerNote, 60);
+  syn_run(400);
+  CHECK(g_syn.active_voices(kLayerNote) == 0);
+  // Sem glide, a camada de notas é polifônica.
+  syn_prep(plain_sound(), kLayerNote);
+  syn_on(kLayerNote, 60);
+  syn_on(kLayerNote, 64);
+  syn_run(5);
+  CHECK(g_syn.active_voices(kLayerNote) == 2);
+}
+
+// Razão entre o maior e o menor incremento de fase da voz em ms milissegundos.
+static float pitch_swing(int layer, int note, int ms) {
+  int v = syn_voice(layer, note);
+  float lo = 1e9f, hi = 0;
+  for (int i = 0; i < ms && v >= 0; i++) {
+    syn_run(1);
+    float inc = g_syn.voice(layer, v).inc;
+    lo = inc < lo ? inc : lo;
+    hi = inc > hi ? inc : hi;
+  }
+  return v >= 0 ? hi / lo : 0;
+}
+
+static void test_lfo() {
+  printf("LFO e vibrato (issue #8)\n");
+  Sound s = plain_sound();
+  syn_prep(s);
+  syn_on(kLayerChord, 69);
+  syn_run(1);
+  CHECK(fabsf(g_syn.voice(kLayerChord, syn_voice(kLayerChord, 69)).inc * 48000.f - 440.f) < 0.2f);
+  CHECK(pitch_swing(kLayerChord, 69, 400) == 1.f);  // sem LFO, a altura não anda
+  // LFO na altura, profundidade 100 a 5 Hz: ±1 semitom.
+  s.v[kSpLfoDepth] = 100;
+  s.v[kSpLfoRate] = 50;
+  s.v[kSpLfoDest] = kLfoPitch;
+  syn_prep(s);
+  syn_on(kLayerChord, 69);
+  syn_run(1);
+  float sw = pitch_swing(kLayerChord, 69, 400);
+  printf("  LFO na altura: %.4f (±1 semitom = %.4f)\n", sw, powf(2.f, 2.f / 12.f));
+  CHECK(fabsf(sw - powf(2.f, 2.f / 12.f)) < 0.005f);
+  // O vibrato do joystick continua valendo, sozinho e junto com o LFO.
+  syn_prep(plain_sound());
+  g_syn.post(SynthCmd{kCmdVibrato, kLayerChord, 0, 100});
+  syn_on(kLayerChord, 69);
+  syn_run(1);
+  float vib = pitch_swing(kLayerChord, 69, 400);
+  CHECK(vib > 1.02f && vib < 1.03f);
+  syn_prep(s);
+  g_syn.post(SynthCmd{kCmdVibrato, kLayerChord, 0, 100});
+  syn_on(kLayerChord, 69);
+  syn_run(1);
+  CHECK(pitch_swing(kLayerChord, 69, 1000) > sw + 0.01f);
+  // LFO no corte e na largura do pulso não mexem na altura.
+  s.v[kSpLfoDest] = kLfoFilter;
+  syn_prep(s);
+  syn_on(kLayerChord, 69);
+  syn_run(1);
+  CHECK(pitch_swing(kLayerChord, 69, 200) == 1.f);
+}
+
+// Pico e soma |L - R| de ms milissegundos da Device.
+static void render_lr(Bench& b, int ms, float& peak, float& diff, bool& nan) {
+  float L[48], R[48];
+  peak = diff = 0;
+  nan = false;
+  for (int k = 0; k < ms; k++) {
+    b.dev.render(L, R, 48);
+    for (int i = 0; i < 48; i++) {
+      if (!(L[i] == L[i]) || !(R[i] == R[i])) nan = true;
+      peak = fmaxf(peak, fmaxf(fabsf(L[i]), fabsf(R[i])));
+      diff += fabsf(L[i] - R[i]);
+    }
+  }
+}
+
+static void test_stereo() {
+  printf("estéreo no fone, mono no alto-falante (issue #8)\n");
+  Bench b;
+  float peak, diff;
+  bool nan;
+  b.press(0);  // NUVEM: estéreo 70
+  render_lr(b, 300, peak, diff, nan);
+  CHECK(!b.dev.synth().stereo() && peak > 0.01f && diff == 0.f && !nan);  // alto-falante: L == R
+  b.hal.set_jack(true);
+  b.run(30);  // o contato do jack tem 20 ms de debounce
+  CHECK(b.dev.engine().jack);
+  render_lr(b, 300, peak, diff, nan);
+  printf("  fone: |L - R| médio %.4f\n", diff / (300 * 48));
+  CHECK(b.dev.synth().stereo() && diff / (300 * 48) > 0.005f && !nan);
+  b.hal.set_jack(false);
+  b.run(30);
+  render_lr(b, 100, peak, diff, nan);
+  CHECK(!b.dev.synth().stereo() && diff == 0.f);
+  b.release(0);
+  // A HAL do fone desde o início: a Device já começa em estéreo.
+  b.hal.set_jack(true);
+  b.dev.init(&b.hal, b.cfg);
+  b.run(20);
+  render_lr(b, 1, peak, diff, nan);
+  CHECK(b.dev.synth().stereo());
+}
+
+// Brilho do que soa: soma das diferenças entre amostras sobre a soma das amostras (cresce com os
+// harmônicos).
+static float brightness(Bench& b, int ms) {
+  float L[48], R[48], d = 0, a = 0, last = 0;
+  for (int k = 0; k < ms; k++) {
+    b.dev.render(L, R, 48);
+    for (int i = 0; i < 48; i++) { d += fabsf(L[i] - last); a += fabsf(L[i]); last = L[i]; }
+  }
+  return a > 0 ? d / a : 0;
+}
+
+static void test_sound_editor() {
+  printf("editor de som no menu SOM (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  b.tap_fn(0);  // HOLD: o acorde fica soando enquanto se mexe no menu
+  b.press(0);
+  b.release(0);
+  b.render_peak(500);
+  float before = brightness(b, 200);
+  // SOM > osciladores: onda 1 e onda 2 de serra para seno, ouvidas na hora.
+  b.menu_item(kPageSound, 5);
+  CHECK(e.menu_level == 2);
+  CHECK_STR(kMenuPages[e.menu_page].name, "OSC");
+  b.click_enc();
+  b.turn(3);
+  CHECK(e.edit[kLayerChord].v[kSpWave1] == kWaveSine && e.edited[kLayerChord] && !e.edited[kLayerNote]);
+  char val[16];
+  Engine::menu_value(e, kMiParam1 + kSpWave1, val, sizeof val);
+  CHECK_STR(val, "seno");
+  b.click_enc();
+  b.turn(4);
+  b.click_enc();
+  b.turn(3);
+  b.render_peak(1);
+  CHECK(b.dev.synth().param(kLayerChord, kSpWave1) == kWaveSine && b.dev.synth().param(kLayerChord, kSpWave2) == kWaveSine);
+  float after = brightness(b, 200);
+  printf("  brilho do acorde: serra %.3f, seno %.3f\n", before, after);
+  CHECK(after < before * 0.5f && after > 0);
+  sound_label(e, kLayerChord, val, sizeof val);
+  CHECK_STR(val, "NUVEM*");
+  // Segurar volta para a SOM, no item que abriu a subpágina; o envelope: ataque pela tabela de tempos.
+  b.click_enc(520);
+  b.click_enc(520);
+  CHECK(e.menu_level == 2 && e.menu_page == kPageSound && e.menu_item == 5);
+  b.turn(1);
+  b.click_enc();
+  CHECK_STR(kMenuPages[e.menu_page].name, "ENVELOPE");
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.edit[kLayerChord].v[kSpAttack] == 500);  // 400 → 500 ms
+  Engine::menu_value(e, kMiParam1 + kSpAttack, val, sizeof val);
+  CHECK_STR(val, "500 ms");
+  b.menu_close();
+  // A raiz do menu continua com 5 páginas: girar no nível 1 não entra nas subpáginas.
+  b.click_enc();
+  for (int i = 0; i < 7; i++) {
+    b.turn(1);
+    CHECK(e.menu_page < kNumRootPages);
+  }
+  b.menu_close();
+  // "editar notas": as subpáginas mexem na camada das notas, e a do acorde fica.
+  b.menu_item(kPageSound, 4);
+  b.turn(1);
+  CHECK(e.edit_layer == kLayerNote);
+  b.click_enc();
+  b.turn(5);  // voz
+  b.click_enc();
+  b.click_enc();
+  b.turn(2);  // glide: deslig → 1 → 2 ms
+  CHECK(e.edit[kLayerNote].v[kSpGlide] == 2 && e.edit[kLayerChord].v[kSpGlide] == 0 && e.edited[kLayerNote]);
+  b.menu_close();
+  // Escolher outro som descarta a edição.
+  b.engine_set_sound(kLayerChord, 2);
+  CHECK(!e.edited[kLayerChord] && e.edit[kLayerChord].v[kSpWave1] == kWaveSaw);
+  b.render_peak(1);
+  CHECK(b.dev.synth().param(kLayerChord, kSpPw) == 30);  // GOTA chegou à síntese
+}
+
+// Monta um bloco gravado à mão (versão 1, um slot ocupado com nparams parâmetros), como faria uma
+// versão anterior que tivesse menos parâmetros.
+static int make_blob(uint8_t* out, int nparams, const Sound& s, uint8_t fav0) {
+  uint8_t* p = out + 12;
+  *p++ = 1; *p++ = (uint8_t)nparams; *p++ = kNumFavs; *p++ = 0;
+  *p++ = fav0;
+  for (int i = 1; i < kNumFavs; i++) *p++ = (uint8_t)i;
+  *p++ = 1;
+  for (int i = 0; i < kSoundName; i++) *p++ = (uint8_t)s.name[i];
+  for (int k = 0; k < nparams; k++) { *p++ = (uint8_t)(s.v[k] & 0xFF); *p++ = (uint8_t)((uint16_t)s.v[k] >> 8); }
+  int len = (int)(p - out) - 12;
+  uint32_t h = 2166136261u;
+  for (int i = 0; i < len; i++) h = (h ^ out[12 + i]) * 16777619u;
+  const uint8_t head[12] = {'O', 'C', 'S', 'N', 1, 0, (uint8_t)(len & 0xFF), (uint8_t)(len >> 8),
+                            (uint8_t)h, (uint8_t)(h >> 8), (uint8_t)(h >> 16), (uint8_t)(h >> 24)};
+  memcpy(out, head, 12);
+  return len + 12;
+}
+
+static void test_user_slots() {
+  printf("slots do usuário, favoritos e memória (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  CHECK(b.hal.store_len() == 0 && b.hal.store_writes() == 0);
+  for (int i = 0; i < kNumUserSlots; i++) CHECK(e.user[i].name[0] == 0);
+  // Mexe no corte e grava: o primeiro slot livre, sem pergunta.
+  b.engine_set_param(kLayerChord, kSpCutoff, 700);
+  b.menu_item(kPageSound, 10);
+  CHECK(e.menu_level == 3 && e.save_slot == 0);
+  char val[16];
+  Engine::menu_value(e, kMiSave, val, sizeof val);
+  CHECK_STR(val, "U1 vazio");
+  b.click_enc();
+  CHECK(!e.confirm && e.menu_level == 2 && e.overlay == kOvSaved);
+  CHECK_STR(e.user[0].name, "U1 NUVEM");
+  CHECK(e.user[0].v[kSpCutoff] == 700 && e.sound[kLayerChord] == kSoundUser && !e.edited[kLayerChord]);
+  CHECK(b.hal.store_writes() == 1 && b.hal.store_len() > 12);
+  // Por cima de um ocupado: o primeiro clique pergunta, girar cancela, e o segundo clique grava.
+  b.engine_set_param(kLayerChord, kSpCutoff, 900);
+  b.click_enc();  // entra de novo no "gravar em" (U1, o slot do som)
+  CHECK(e.menu_level == 3 && e.save_slot == 0);
+  b.click_enc();
+  CHECK(e.confirm && e.menu_level == 3 && e.user[0].v[kSpCutoff] == 700 && b.hal.store_writes() == 1);
+  b.run(50);
+  {
+    // A caixa de confirmação está na tela.
+    const uint8_t* fb = b.dev.framebuffer();
+    int lit = 0;
+    for (int i = 0; i < Display::kBytes; i++) lit += fb[i] != 0;
+    CHECK(lit > 100);
+  }
+  b.turn(1);
+  CHECK(!e.confirm && e.user[0].v[kSpCutoff] == 700 && e.save_slot == 0);
+  b.click_enc();
+  CHECK(e.confirm);
+  b.click_enc();
+  CHECK(!e.confirm && e.user[0].v[kSpCutoff] == 900 && b.hal.store_writes() == 2);
+  // Outro slot: girar escolhe; grava no U3 a partir de um som de fábrica.
+  b.menu_close();
+  b.engine_set_sound(kLayerChord, 4);  // SINO
+  b.engine_set_param(kLayerChord, kSpDecay, 1000);
+  b.menu_item(kPageSound, 10);
+  CHECK(e.save_slot == 1);  // o primeiro livre
+  b.turn(1);
+  b.click_enc();
+  CHECK_STR(e.user[2].name, "U3 SINO");
+  CHECK(e.user[1].name[0] == 0 && b.hal.store_writes() == 3);
+  b.menu_close();
+  // O próximo som (SOM) passa pelos de fábrica e depois pelos slots ocupados.
+  CHECK(next_sound(e, kNumFactory - 1, 1) == kSoundUser && next_sound(e, kSoundUser, 1) == kSoundUser + 2);
+  CHECK(next_sound(e, kSoundUser + 2, 1) == 0 && next_sound(e, 0, -1) == kSoundUser + 2);
+  // Favorito 7 no U1, pelo menu; grava ao sair do valor.
+  b.menu_item(kPageSound, 11);
+  b.turn(6);
+  b.click_enc();
+  b.turn(5);  // GRAVE (6) → ... → APITO (10) → U1
+  CHECK(e.fav[6] == kSoundUser && b.hal.store_writes() == 3);
+  b.click_enc();
+  CHECK(b.hal.store_writes() == 4);
+  b.menu_close();
+  b.with_fn(1, [&] { b.press(6); b.release(6); });
+  CHECK(e.sound[kLayerChord] == kSoundUser && e.edit[kLayerChord].v[kSpCutoff] == 900);
+  // Religar: os slots e os favoritos voltam da memória; os sons das camadas voltam ao padrão.
+  b.dev.init(&b.hal, b.cfg);
+  b.run(20);
+  CHECK_STR(e.user[0].name, "U1 NUVEM");
+  CHECK_STR(e.user[2].name, "U3 SINO");
+  CHECK(e.user[1].name[0] == 0 && e.user[0].v[kSpCutoff] == 900 && e.user[2].v[kSpDecay] == 1000);
+  CHECK(e.fav[6] == kSoundUser && e.sound[kLayerChord] == 0 && e.fav[0] == 0);
+  b.with_fn(1, [&] { b.press(6); b.release(6); });
+  b.render_peak(1);
+  CHECK(e.sound[kLayerChord] == kSoundUser && b.dev.synth().param(kLayerChord, kSpCutoff) == 900);
+  // Memória corrompida (um byte trocado), de outra versão, cortada ou vazia: slots vazios e
+  // favoritos de fábrica, sem travar.
+  uint8_t good[kStoreMax];
+  int good_n = b.hal.store_len();
+  memcpy(good, b.hal.store_data(), good_n);
+  auto reboot_with = [&](const uint8_t* data, int n) {
+    memcpy(b.hal.store_data(), data, n);
+    b.hal.set_store_len(n);
+    b.dev.init(&b.hal, b.cfg);
+    b.run(20);
+  };
+  auto is_default = [&] {
+    bool ok = true;
+    for (int i = 0; i < kNumUserSlots; i++) ok = ok && e.user[i].name[0] == 0;
+    for (int i = 0; i < kNumFavs; i++) ok = ok && e.fav[i] == i;
+    return ok;
+  };
+  uint8_t bad[kStoreMax];
+  memcpy(bad, good, good_n);
+  bad[40] ^= 0x55;
+  reboot_with(bad, good_n);
+  CHECK(is_default());
+  memcpy(bad, good, good_n);
+  bad[4] = 0;  // versão 0
+  reboot_with(bad, good_n);
+  CHECK(is_default());
+  memcpy(bad, good, good_n);
+  bad[4] = 2;  // versão mais nova que esta
+  reboot_with(bad, good_n);
+  CHECK(is_default());
+  reboot_with(good, 5);
+  CHECK(is_default());
+  reboot_with(good, 0);
+  CHECK(is_default());
+  for (int i = 0; i < 300; i++) bad[i] = (uint8_t)(i * 37 + 11);
+  reboot_with(bad, 300);
+  CHECK(is_default());
+  b.press(0);
+  CHECK(b.render_peak(50) > 0);  // e o aparelho toca
+  b.release(0);
+  reboot_with(good, good_n);
+  CHECK_STR(e.user[0].name, "U1 NUVEM");
+  // Um bloco com menos parâmetros (versão anterior com menos campos): os que faltam vêm do padrão;
+  // valores fora da faixa voltam para dentro dela; favorito para slot vazio volta ao de fábrica.
+  Sound s = kFactory[1];
+  s.v[kSpLevel] = 33;
+  s.v[kSpCutoff] = 30000;
+  StrBuf nb(s.name, kSoundName);
+  nb.add("U1 VIDRO");
+  uint8_t blob[kStoreMax];
+  int n = make_blob(blob, kNumSoundParams - 1, s, kSoundUser + 5);
+  UserBank bank = {};
+  CHECK(store_decode(blob, n, bank));
+  CHECK_STR(bank.slot[0].name, "U1 VIDRO");
+  CHECK(bank.slot[0].v[kSpLevel] == kParams[kSpLevel].def && bank.slot[0].v[kSpCutoff] == 12000);
+  CHECK(bank.slot[0].v[kSpFmIndex] == 36 && bank.slot[1].name[0] == 0);
+  reboot_with(blob, n);
+  CHECK_STR(e.user[0].name, "U1 VIDRO");
+  CHECK(e.fav[0] == 0);  // apontava para o U6, vazio
+  // O que store_encode escreve, store_decode lê igual.
+  bank.slot[3] = kFactory[10];
+  bank.fav[2] = kSoundUser + 3;
+  uint8_t enc[kStoreMax];
+  int en = store_encode(bank, enc, sizeof enc);
+  UserBank back = {};
+  CHECK(en > 0 && store_decode(enc, en, back) && memcmp(&back, &bank, sizeof bank) == 0);
+  CHECK(store_encode(bank, enc, 100) == 0);  // não cabe: não escreve
+}
+
+static void test_factory_presets() {
+  printf("sons de fábrica (issue #8)\n");
+  // Nomes nossos, curtos ("U8 " + nome cabe em 9 letras), sem repetir; valores dentro da faixa.
+  bool names = true, ranges = true;
+  for (int p = 0; p < kNumFactory; p++) {
+    const Sound& s = kFactory[p];
+    int len = (int)strlen(s.name);
+    names = names && len > 0 && len <= 6 && !(s.name[0] == 'U' && s.name[1] >= '1' && s.name[1] <= '9');
+    for (int c = 0; c < len; c++) names = names && s.name[c] >= 'A' && s.name[c] <= 'Z';
+    for (int q = 0; q < p; q++) names = names && strcmp(kFactory[q].name, s.name) != 0;
+    Sound t = s;
+    sound_clamp(t);
+    ranges = ranges && memcmp(&t, &s, sizeof s) == 0;
+  }
+  CHECK(names && ranges && kNumFactory >= 8 && kNumFactory <= 12);
+  // Cada um, nas duas camadas, a volume 100, no fone e no alto-falante: acorde de 6 notas em hold e
+  // 3 notas por cima, 1,5 s. Sem NaN, sem silêncio e sem passar de 1 antes do limitador.
+  for (int p = 0; p < kNumFactory; p++)
+    for (int jack = 0; jack < 2; jack++) {
+      Bench b;
+      b.hal.set_jack(jack);
+      b.run(30);
+      b.engine_set_sound(kLayerChord, p);
+      b.engine_set_sound(kLayerNote, p);
+      b.with_fn(0, [&] { b.turn(4); });  // volume 80 → 100
+      b.tap_fn(0);
+      b.joy(0.8f, 0.8f);
+      b.press(0);  // Cmaj9 com baixo
+      b.release(0);
+      b.joy(0, 0);
+      b.tap_fn(2);  // NOTA
+      for (int k : {2, 4, 6}) b.press(k);
+      float peak, diff;
+      bool nan;
+      render_lr(b, 1500, peak, diff, nan);
+      uint32_t clipped = b.dev.synth().clipped_samples();
+      if (jack) printf("  %-6s pico %.2f\n", kFactory[p].name, peak);
+      CHECK(b.dev.engine().volume == 100 && b.dev.engine().chord_n == 6);
+      CHECK(!nan && peak > 0.05f && peak < 0.95f && clipped == 0);
+    }
+}
+
 static void test_voice_budget() {
   printf("orçamento de vozes\n");
   Bench b;
@@ -1654,28 +2255,39 @@ static void test_voice_budget() {
   b.run(6);
   b.hal.set_joy_sw(false);
   b.run(6);
-  b.render_peak(3000);  // PAD solta em 1,6 s
+  b.render_peak(3000);  // NUVEM solta em 1,5 s
   CHECK(b.dev.synth().active_voices(kLayerChord) == 0);
   CHECK(b.dev.synth().active_voices(kLayerNote) == 0);
 }
 
+// Pior caso: 2 camadas × 8 vozes × 2 osciladores, todos FM (o motor mais caro), com LFO, chorus nas
+// duas camadas, filtro, reverb e o fone (estéreo). O menor de 5 tempos, para fugir do ruído da máquina.
 static void test_render_cost() {
-  printf("custo do áudio no host (pior caso: 6 + 8 vozes, 28 osciladores)\n");
-  Bench b;
-  b.tap_fn(0);
-  b.joy(0.8f, 0.8f);
-  b.press(0);
-  b.release(0);
-  b.tap_fn(2);
-  for (int k = 0; k < 7; k++) b.press(k);
-  b.render_peak(10);
+  printf("custo do áudio no host (pior caso: 8 + 8 vozes, 32 osciladores FM)\n");
+  Sound s = kFactory[1];
+  s.v[kSpWave2] = kWaveFm;
+  s.v[kSpLevel2] = 50;
+  s.v[kSpChorus] = 50;
+  s.v[kSpLfoDepth] = 30;
+  s.v[kSpSustain] = 100;
+  syn_prep(s, kLayerChord);
+  g_syn.post_sound(kLayerNote, s);
+  for (int l = 0; l < kNumLayers; l++)
+    for (int v = 0; v < kVoicesPerLayer; v++) syn_on(l, 48 + 3 * v + l);
+  syn_run(20);
+  CHECK(g_syn.active_voices(kLayerChord) == 8 && g_syn.active_voices(kLayerNote) == 8);
   float L[48], R[48];
-  auto t0 = std::chrono::steady_clock::now();
-  const int blocks = 4000;  // 4 s de áudio
-  for (int i = 0; i < blocks; i++) b.dev.render(L, R, 48);
-  double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
-  printf("  %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", us / blocks, us / blocks / 10.0);
-  CHECK(us / blocks < 1000.0);
+  double best = 1e9;
+  const int blocks = 2000;  // 2 s de áudio
+  for (int rep = 0; rep < 5; rep++) {
+    auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < blocks; i++) g_syn.render(L, R, 48);
+    double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / blocks;
+    best = us < best ? us : best;
+  }
+  printf("  %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", best, best / 10.0);
+  CHECK(g_syn.active_voices(kLayerChord) == 8 && g_syn.active_voices(kLayerNote) == 8);
+  CHECK(best < 100.0);  // orçamento no host: 10% de um núcleo (ver o plano do firmware, CPU)
 }
 
 static void test_display() {
@@ -1728,6 +2340,14 @@ int main(int argc, char** argv) {
   test_v2_encoder_and_favorites();
   test_v2_menu();
   test_14_keys();
+  test_waveforms();
+  test_envelope();
+  test_glide();
+  test_lfo();
+  test_stereo();
+  test_sound_editor();
+  test_user_slots();
+  test_factory_presets();
   test_voice_budget();
   test_render_cost();
   test_display();

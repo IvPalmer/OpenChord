@@ -63,7 +63,7 @@ int sim_key_channel(int k) { return k >= 0 && k < g_cfg.num_keys ? g_cfg.keys[k]
 int sim_key_degree(int k) {  // grau + 7 × oitava
   return k >= 0 && k < g_cfg.num_keys ? g_cfg.keys[k].degree + 7 * g_cfg.keys[k].octave : -1;
 }
-const char* sim_preset_name(int i) { return i >= 0 && i < kNumPresets ? kPresets[i].name : ""; }
+const char* sim_preset_name(int i) { return i >= 0 && i < kNumFactory ? kFactory[i].name : ""; }
 const char* sim_scale_name(int i) { return i >= 0 && i < kNumScales ? kScales[i].name : ""; }
 
 // Rótulo da direção dir (1–8, sentido horário a partir de cima) no mapa do joystick map. Hoje só
