@@ -18,6 +18,13 @@ check(igual(validar({ tipo: T, tampa: '#010203', extra: '#ffffff' }), { tampa: '
 const b = ['#111111', '#222222', '#333333'];
 check(validar({ tipo: T, botoes: b }).botoes !== b, 'botoes é uma cópia');
 
+// Voltar ao padrão ("Cores do modelo" no visualizador).
+check(igual(validar({ tipo: T, padrao: true }), { padrao: true }), 'padrao: true');
+check(igual(validar({ tipo: T, padrao: true, tampa: '#112233' }), { padrao: true }), 'padrao vale sozinho, cores ignoradas');
+check(igual(validar({ tipo: T, padrao: false, tampa: '#112233' }), { tampa: '#112233' }), 'padrao: false não volta ao padrão');
+for (const v of ['true', 1, {}, null]) check(validar({ tipo: T, padrao: v }) === null, `padrao ${JSON.stringify(v)} recusado`);
+check(validar({ tipo: 'outra', padrao: true }) === null, 'padrao de outro tipo é ignorado');
+
 // Mensagens ignoradas.
 check(validar({ tipo: 'outra', tampa: '#112233' }) === null, 'outro tipo');
 check(validar({ tampa: '#112233' }) === null, 'sem tipo');
