@@ -23,6 +23,13 @@ static constexpr int kWaveLen = 2048;
 static int16_t g_organ[kWaveLen];
 
 // Coeficiente por amostra de uma aproximação exponencial com constante de tempo tau (s).
+// As linhas de atraso não se zeram sozinhas (o objeto pode estar na pilha ou na BSS).
+template <int N>
+static void zero(dsp::DelayLine<N>& d) {
+  memset(d.buf, 0, sizeof d.buf);
+  d.w = 0;
+}
+
 static float coef(float tau) {
   if (tau < 1e-5f) return 1.f;
   return 1.f - expf(-1.f / (tau * kSR));
@@ -50,11 +57,11 @@ void Synth::init() {
     ly.bright = 0.6f;
     ly.bend = 1.f;
     ly.vib_depth = 0;
-    memset(ly.chorus.d, 0, sizeof ly.chorus.d);  // as linhas de atraso não se zeram sozinhas
+    for (auto& d : ly.chorus.d) zero(d);
     ly.chorus.mix = 0.45f;
     active_[l].store(0);
   }
-  memset(reverb_.d, 0, sizeof reverb_.d);
+  for (auto& d : reverb_.d) zero(d);
   memset(reverb_.y, 0, sizeof reverb_.y);
   memset(reverb_.lpz, 0, sizeof reverb_.lpz);
   reverb_.init();

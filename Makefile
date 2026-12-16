@@ -17,7 +17,7 @@ SIM_SRC := $(FW)/sim/sim_hal.cpp
 INCLUDES := -I$(FW)/core -I$(FW)/sim -I$(ROOT)/bench/dsp -I$(FW)/esp32p4/main
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 
-.PHONY: test sim serve esp toolchains clean
+.PHONY: test sim serve esp flash toolchains clean
 
 test: $(B)/tests/test_core
 	$(B)/tests/test_core
@@ -56,10 +56,17 @@ serve: sim
 
 # --- placa ESP32-P4 --------------------------------------------------------------------------
 IDF := $(TC)/esp-idf
+# sdkconfig fica no build, fora do git; o que é do projeto está em sdkconfig.defaults.
+IDFPY = cd $(FW)/esp32p4 && PATH="$(TC)/bin:$$PATH" IDF_TOOLS_PATH=$(TC)/espressif \
+	  bash -c '. $(IDF)/export.sh >/dev/null && idf.py -B $(B)/esp32p4 -D SDKCONFIG=$(B)/esp32p4/sdkconfig $(1)'
 esp:
 	@test -f $(IDF)/export.sh || { echo "falta o ESP-IDF: rode make toolchains"; exit 1; }
-	cd $(FW)/esp32p4 && PATH="$(TC)/bin:$$PATH" IDF_TOOLS_PATH=$(TC)/espressif \
-	  bash -c '. $(IDF)/export.sh >/dev/null && idf.py -B $(B)/esp32p4 build'
+	$(call IDFPY,build)
+
+# Grava e abre o monitor serial: make flash PORT=/dev/cu.usbmodemXXXX
+flash:
+	@test -n "$(PORT)" || { echo "informe a porta: make flash PORT=/dev/cu.usbmodemXXXX"; exit 1; }
+	$(call IDFPY,-p $(PORT) flash monitor)
 
 toolchains:
 	$(ROOT)/tools/toolchains.sh all

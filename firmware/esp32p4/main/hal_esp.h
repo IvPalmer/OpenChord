@@ -1,0 +1,21 @@
+// HAL da placa: GPIO, CD74HC4067 pelo ADC1 e eixos do joystick, com a calibração de fábrica do
+// ADC. Implementa grau::Hal; o núcleo não sabe que está num ESP32-P4.
+#pragma once
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_oneshot.h"
+#include "hal.h"
+
+class EspHal final : public grau::Hal {
+ public:
+  void init();
+  void mux_select(uint8_t channel) override;
+  uint16_t mux_read_raw() override;
+  uint16_t raw_to_mv(uint16_t raw) override;
+  uint16_t joy_read_raw(uint8_t axis) override;
+  bool gpio_level(grau::Pin pin) override;
+
+ private:
+  adc_oneshot_unit_handle_t adc_ = nullptr;
+  adc_cali_handle_t cali_ = nullptr;
+  adc_channel_t ch_sig_{}, ch_joy_[2]{};
+};
