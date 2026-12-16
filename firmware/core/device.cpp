@@ -14,7 +14,7 @@ void Device::init(Hal* hal, const Config& cfg) {
   synth_.init();
   input_.init(cfg_, *hal_);
   engine_.init(cfg_, &synth_, &midi_);
-  engine_.handle(Event{kEvJack, (int8_t)(input_.state().jack_inserted ? 1 : 0)}, 0);
+  engine_.set_jack(input_.state().jack_inserted);
   draw_ui(display_, engine_.state(), input_.state(), synth_, engine_.flats());
 }
 

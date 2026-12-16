@@ -68,19 +68,19 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .joy-cap.click { filter: brightness(1.4); }
 .joystick .cap { top: 116px; }
 
-.fn-row { position: absolute; left: 178px; top: 70px; display: flex; gap: 18px; }
+.fn-row { position: absolute; left: 168px; top: 70px; display: flex; gap: 12px; }
 .fn {
-  width: 52px; height: 52px; border-radius: 12px; border: 0; cursor: pointer; position: relative;
+  width: 46px; height: 46px; border-radius: 12px; border: 0; cursor: pointer; position: relative;
   box-shadow: 0 4px 0 #0007, inset 0 1px 0 #fff4; transition: transform 0.04s, box-shadow 0.04s;
 }
-.fn span { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
+.fn span { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--dim); letter-spacing: 0.06em; }
 .fn kbd { position: absolute; top: 4px; right: 4px; font-size: 9px; padding: 0 3px; opacity: 0.7; }
 .fn.gray { background: #9aa0a8; }
 .fn.yellow { background: #e8c547; }
 .fn.red { background: #d9534f; }
 .fn.down { transform: translateY(3px); box-shadow: 0 1px 0 #0007, inset 0 1px 0 #fff2; }
 
-.oled-bezel { position: absolute; right: 26px; top: 28px; padding: 10px; background: #0a0b0d; border-radius: 6px; box-shadow: inset 0 0 0 1px #2a2f36, 0 3px 10px #0008; }
+.oled-bezel { position: absolute; right: 20px; top: 28px; padding: 10px; background: #0a0b0d; border-radius: 6px; box-shadow: inset 0 0 0 1px #2a2f36, 0 3px 10px #0008; }
 #oled { display: block; width: 256px; height: 128px; image-rendering: pixelated; background: #000; }
 
 .keys { position: absolute; left: 172px; top: 196px; width: 444px; height: 260px; }

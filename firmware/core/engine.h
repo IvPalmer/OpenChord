@@ -72,6 +72,7 @@ class Engine {
   void init(const Config& cfg, Synth* synth, MidiOut* midi);
   void handle(const Event& ev, uint32_t now_ms);
   void tick(const InputState& in, uint32_t now_ms);
+  void set_jack(bool inserted) { s_.jack = inserted; }  // estado inicial, sem aviso na tela
   const EngineState& state() const { return s_; }
   bool flats() const { return key_uses_flats(s_.key, s_.scale); }
   int active_layer() const { return s_.mode == kModeChord ? kLayerChord : kLayerNote; }
