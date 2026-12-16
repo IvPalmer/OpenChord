@@ -14,8 +14,11 @@ class EspHal final : public openchord::Hal {
   uint16_t raw_to_mv(uint16_t raw) override;
   uint16_t joy_read_raw(uint8_t axis) override;
   bool gpio_level(openchord::Pin pin) override;
-  int storage_read(uint8_t* buf, int max) override;
-  bool storage_write(const uint8_t* buf, int len) override;
+  int storage_read(openchord::StoreArea area, uint8_t* buf, int max) override;
+  bool storage_write(openchord::StoreArea area, const uint8_t* buf, int len) override;
+  // Sem TinyUSB ainda (issue #7): false. Com a USB composta, tud_mounted() e os callbacks de
+  // suspend/resume dizem se um computador montou o aparelho.
+  bool usb_host_connected() override { return false; }
 
  private:
   adc_oneshot_unit_handle_t adc_ = nullptr;

@@ -92,17 +92,19 @@ bool SimHal::gpio_level(Pin pin) {
   }
 }
 
-int SimHal::storage_read(uint8_t* buf, int max) {
-  if (store_len_ <= 0 || store_len_ > max) return 0;
-  for (int i = 0; i < store_len_; i++) buf[i] = store_[i];
-  return store_len_;
+int SimHal::storage_read(StoreArea area, uint8_t* buf, int max) {
+  int a = area_of(area);
+  if (store_len_[a] <= 0 || store_len_[a] > max) return 0;
+  for (int i = 0; i < store_len_[a]; i++) buf[i] = store_[a][i];
+  return store_len_[a];
 }
 
-bool SimHal::storage_write(const uint8_t* buf, int len) {
+bool SimHal::storage_write(StoreArea area, const uint8_t* buf, int len) {
+  int a = area_of(area);
   if (len < 0 || len > kStoreSize) return false;
-  for (int i = 0; i < len; i++) store_[i] = buf[i];
-  store_len_ = len;
-  store_writes_++;
+  for (int i = 0; i < len; i++) store_[a][i] = buf[i];
+  store_len_[a] = len;
+  store_writes_[a]++;
   return true;
 }
 

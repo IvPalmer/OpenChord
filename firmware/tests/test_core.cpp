@@ -1292,13 +1292,13 @@ static void test_v2_order() {
     CHECK(!e.hold && e.mode == kModeChord && e.sound[kLayerChord] == 0);
   }
   {
-    // Botão primeiro: cinza + 1–4 preset (em breve), cinza + 5–7 nada; amarelo + tecla favorito.
-    // A tecla não toca, e o soltar do botão não dispara o toque.
+    // Botão primeiro: cinza + 1–4 preset (vazios: só o aviso), cinza + 5–7 nada; amarelo + tecla
+    // favorito. A tecla não toca, e o soltar do botão não dispara o toque.
     Bench b;
     const EngineState& e = b.dev.engine();
     for (int k = 0; k < 4; k++) {
       b.with_fn(0, [&] { b.press(k); b.release(k); });
-      CHECK(e.overlay == kOvSoon && e.soon == kSoonPreset && e.ov_arg == k && !e.hold);
+      CHECK(e.overlay == kOvPresetEmpty && e.ov_arg == k && !e.hold);
     }
     b.run(1600);  // o aviso some
     b.with_fn(0, [&] { b.press(5); b.release(5); });
@@ -1546,7 +1546,7 @@ static void test_v2_encoder_and_favorites() {
 // Mapa v2: todo atalho tem um item no menu (TOCAR, ACORDE e SOM; MODO e TEMPO têm testes próprios).
 static void test_v2_menu() {
   printf("mapa v2: itens do menu para cada atalho (issue #8)\n");
-  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS"};
+  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS", "PRESET", "SISTEMA"};
   for (int p = 0; p < kNumRootPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
   Bench b;
   const EngineState& e = b.dev.engine();

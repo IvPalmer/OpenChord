@@ -54,6 +54,7 @@ struct InputState {
   uint16_t battery_adc_mv = 0;          // tensão no C9 (metade da bateria)
   uint16_t battery_mv = 0;              // tensão estimada da bateria
   uint8_t battery_pct = 0;
+  bool usb_host = false;                // um computador montou o aparelho pela USB (HAL)
 };
 
 class Input {

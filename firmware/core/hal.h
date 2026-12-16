@@ -17,6 +17,9 @@ enum Pin : uint8_t {
   kPinCount
 };
 
+// Blocos gravados.
+enum StoreArea : uint8_t { kStoreSounds, kStorePresets, kNumStoreAreas };
+
 struct Hal {
   // Seleciona o canal do CD74HC4067 (S0..S3) e espera o sinal assentar.
   virtual void mux_select(uint8_t channel) = 0;
@@ -28,11 +31,16 @@ struct Hal {
   virtual uint16_t joy_read_raw(uint8_t axis) = 0;
   // Nível elétrico do pino (true = alto).
   virtual bool gpio_level(Pin pin) = 0;
-  // Memória que sobrevive ao desligar (NVS na placa, localStorage no simulador): um bloco só, com os
-  // dados do usuário (sound.h, store_encode). storage_read devolve quantos bytes leu (0: nada
-  // gravado, erro ou maior que max); storage_write devolve se gravou.
-  virtual int storage_read(uint8_t* buf, int max) = 0;
-  virtual bool storage_write(const uint8_t* buf, int len) = 0;
+  // Memória que sobrevive ao desligar (NVS na placa, localStorage no simulador), em blocos
+  // separados: os sons do usuário (sound.h, store_encode) e os presets com os ajustes do SISTEMA
+  // (preset.h, preset_encode). storage_read devolve quantos bytes leu (0: nada gravado, erro ou maior
+  // que max); storage_write devolve se gravou.
+  virtual int storage_read(StoreArea area, uint8_t* buf, int max) = 0;
+  virtual bool storage_write(StoreArea area, const uint8_t* buf, int len) = 0;
+  // Um computador montou o aparelho pela USB (issue #7: TinyUSB na USB OTG, tud_mounted() e os
+  // callbacks de suspend/resume). Não há pino de VBUS: o VBUS da HW-189 vai só ao VIN do MH-CD42,
+  // então um cabo só de carga não aparece aqui. Enquanto for true, o aparelho não dorme.
+  virtual bool usb_host_connected() = 0;
 
  protected:
   ~Hal() = default;

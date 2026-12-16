@@ -132,8 +132,7 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
     }
     case kOvLocksCleared: t.add("TRAVAS"); v.add("limpas"); break;
     case kOvSoon:
-      if (e.soon == kSoonPreset) t.add("PRESET P").add_int(e.ov_arg + 1);
-      else if (e.soon == kSoonTransport) t.add("TRANSPORTE DO ").add(mode_name(e.ov_arg));
+      if (e.soon == kSoonTransport) t.add("TRANSPORTE DO ").add(mode_name(e.ov_arg));
       else t.add("MODO ").add(mode_name(e.ov_arg));
       v.add("em breve");
       break;
@@ -144,6 +143,22 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
     case kOvSaved:
       t.add("GRAVADO NO SLOT ").add_int(e.ov_arg + 1);
       v.add(e.user[clampi(e.ov_arg, 0, kNumUserSlots - 1)].name);
+      break;
+    case kOvPreset:
+      t.add("PRESET P").add_int(e.ov_arg + 1);
+      sound_label(e, layer, value, sizeof value);
+      break;
+    case kOvPresetEmpty: t.add("PRESET P").add_int(e.ov_arg + 1); v.add("vazio"); break;
+    case kOvPresetSaved: {
+      const Preset& r = e.preset[clampi(e.ov_arg, 0, kNumPresets - 1)];
+      t.add("PRESET P").add_int(e.ov_arg + 1).add(" GRAVADO");
+      v.add(r.sound[r.mode == kModeNote ? kLayerNote : kLayerChord].name);
+      break;
+    }
+    case kOvBattery: t.add("BATERIA BAIXA"); v.add_int(e.battery_pct).add("%"); pct = e.battery_pct; break;
+    case kOvResumed:  // depois de desligar pela bateria crítica
+      t.add("SESSAO RESTAURADA");
+      sound_label(e, layer, value, sizeof value);
       break;
     case kOvHoldPress:  // cinza segurado com uma tecla: soltar antes do fim é oitava -1
       t.add("SEGURE: HOLD");
@@ -159,15 +174,22 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
   if (pct >= 0) bar(d, 14, 45, 100, pct);
 }
 
-// Gravar por cima de um slot ocupado: a caixa fica até o clique (grava) ou o giro (cancela).
-static void draw_confirm(Display& d, const EngineState& e) {
-  char title[24];
+// Gravar por cima de um slot ou de um preset ocupado: a caixa fica até o clique (grava) ou o giro
+// (cancela).
+static void draw_confirm(Display& d, const EngineState& e, int id) {
+  char title[24], what[16];
   StrBuf t(title, sizeof title);
   t.add("GRAVAR POR CIMA DE");
+  if (id == kMiPresetSave) {
+    preset_text(e, e.preset_sel, what, sizeof what);
+  } else {
+    StrBuf w(what, sizeof what);
+    w.add(e.user[clampi(e.save_slot, 0, kNumUserSlots - 1)].name);
+  }
   d.fill(4, 10, 120, 52, false);
   d.frame(4, 10, 120, 52);
   centered(d, 14, title, 1);
-  centered(d, 26, e.user[clampi(e.save_slot, 0, kNumUserSlots - 1)].name, 2);
+  centered(d, 26, what, 2);
   centered(d, 44, "clique: grava", 1);
   centered(d, 53, "girar: cancela", 1);
 }
@@ -208,11 +230,25 @@ static void draw_menu(Display& d, const EngineState& e) {
       d.text(126 - w, y, val, 1, !on_row);
     }
   }
-  if (e.confirm) draw_confirm(d, e);
+  if (e.confirm) draw_confirm(d, e, p.items[e.menu_item]);
+}
+
+// Bateria crítica: o aviso fica na tela até a plataforma desligar.
+static void draw_shutdown(Display& d) {
+  d.frame(0, 0, 128, 64);
+  centered(d, 8, "BATERIA", 2);
+  centered(d, 26, "CRITICA", 2);
+  centered(d, 46, "salvando e desligando", 1);
 }
 
 void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats) {
   d.clear();
+  // No repouso e desligado a tela fica apagada (a placa ainda desliga o OLED).
+  if (e.power == kPowerSleep || e.power == kPowerOff) return;
+  if (e.power == kPowerShutdown) {
+    draw_shutdown(d);
+    return;
+  }
   if (e.menu_level) {
     draw_menu(d, e);
     if (e.overlay != kOvNone) draw_overlay(d, e, flats);
@@ -223,7 +259,8 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
   int x = d.label(0, 0, mode_name(e.mode)) + 3;
   if (e.hold) x += d.label(x, 0, "HOLD") + 3;
   if (in.jack_inserted) x += d.text(x, 1, "FONE") + 2;
-  battery(d, 110, 1, in.battery_pct);
+  // Bateria baixa: o ícone pisca (meio segundo aceso, meio apagado).
+  if (e.battery != kBatteryLow || e.blink) battery(d, 110, 1, in.battery_pct);
   {
     StrBuf b(buf, sizeof buf);
     b.add_int(in.battery_pct);
