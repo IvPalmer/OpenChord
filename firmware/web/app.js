@@ -53,7 +53,7 @@
       await ctx.resume();
       $('#power').textContent = 'Som ligado';
       $('#power').classList.add('on');
-      $('#msg').innerHTML = 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas mudam o acorde; <kbd>C</kbd> troca para o modo nota.';
+      $('#msg').innerHTML = 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas com a tecla apertada mudam o acorde; com o HOLD (<kbd>Z</kbd>), o joystick muda o acorde retido. <kbd>C</kbd> troca para o modo nota.';
       send({ t: 'bat', mv: +$('#bat').value });
       send({ t: 'jack', v: $('#jack').checked ? 1 : 0 });
     })();
@@ -188,10 +188,17 @@
 
   // ------------------------------------------------------------------ teclado
   const arrows = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false };
-  function arrowJoy() {
-    const x = (arrows.ArrowRight ? 1 : 0) - (arrows.ArrowLeft ? 1 : 0);
-    const y = (arrows.ArrowUp ? 1 : 0) - (arrows.ArrowDown ? 1 : 0);
-    setJoy(x, y);
+  let arrowTimer = 0;
+  function arrowJoy(released) {
+    clearTimeout(arrowTimer);
+    const apply = () => {
+      const x = (arrows.ArrowRight ? 1 : 0) - (arrows.ArrowLeft ? 1 : 0);
+      const y = (arrows.ArrowUp ? 1 : 0) - (arrows.ArrowDown ? 1 : 0);
+      setJoy(x, y);
+    };
+    // Soltar uma diagonal solta duas teclas com alguns ms de diferença; sem esta espera o
+    // joystick passaria por ↑ ou → no caminho e trocaria o acorde em hold.
+    if (released) arrowTimer = setTimeout(apply, 60); else apply();
   }
   function keyIndex(code) {
     let i = KEYS_TOP.indexOf(code);
@@ -204,7 +211,7 @@
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const c = e.code;
-    if (c in arrows) { e.preventDefault(); if (e.repeat) return; arrows[c] = down; arrowJoy(); if (down) powerOn(); return; }
+    if (c in arrows) { e.preventDefault(); if (e.repeat) return; arrows[c] = down; arrowJoy(!down); if (down) powerOn(); return; }
     if (e.repeat) { if (keyIndex(c) >= 0 || 'KeyZ KeyX KeyC KeyD Enter Space'.includes(c)) e.preventDefault(); return; }
     const k = keyIndex(c);
     if (k >= 0) { e.preventDefault(); powerOn(); keyEls[k].classList.toggle('down', down); send({ t: 'key', i: k, d: down ? 1 : 0 }); return; }
@@ -241,6 +248,9 @@
   });
   $('#bat').addEventListener('input', (e) => send({ t: 'bat', mv: +e.target.value }));
   $('#jack').addEventListener('change', (e) => send({ t: 'jack', v: e.target.checked ? 1 : 0 }));
+  // Depois de mexer num controle do painel o foco volta para a página; senão as setas e os
+  // números ficariam com ele e o aparelho pararia de responder ao teclado.
+  ['#variant', '#bat', '#jack', '#midi-out'].forEach((q) => $(q).addEventListener('change', (e) => e.target.blur()));
 
   let muxRows = [], gpioCells = {};
   function chFunction(ch) {
@@ -347,7 +357,8 @@
       ['hold', d[DBG.hold] ? '<span class="on">ligado</span>' : 'desligado'],
       ['tom', `${(flats ? NOTE_B : NOTE)[d[DBG.key]]} ${scale}`],
       ['acorde', d[DBG.chordOn] ? `${chord} <span class="off">(${notes.join(' ')})${d[DBG.latched] ? ' em hold' : ''}</span>` : '–'],
-      ['joystick', DIRS[d[DBG.chordDir]] + (d[DBG.mode] ? ` · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%` : '')],
+      ['joystick', d[DBG.mode] ? `${DIRS[d[DBG.joyDir]]} · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%`
+        : `${DIRS[d[DBG.joyDir]]} <span class="off">(tipo do acorde: ${DIRS[d[DBG.chordDir]]})</span>`],
       ['última nota', d[DBG.lastNote] >= 0 ? noteName(d[DBG.lastNote], flats) : '–'],
       ['sons', `acorde ${info.presets[d[DBG.sndChord]]} · notas ${info.presets[d[DBG.sndNote]]}`],
       ['oitavas', `acorde ${d[DBG.chordOct]} · notas ${d[DBG.noteOct]}`],

@@ -287,6 +287,41 @@ static void test_hold_and_note_mode() {
   CHECK(!b.dev.engine().hold && !b.dev.engine().chord_on);
 }
 
+static void test_joystick_on_held_chord() {
+  printf("joystick sobre o acorde em hold\n");
+  Bench b;
+  // Sem hold: com a tecla solta não há acorde, e o joystick não toca nada.
+  b.press(0);
+  b.release(0);
+  b.joy(0, 1);
+  CHECK(!b.dev.engine().chord_on);
+  b.joy(0, 0);
+  // Com hold: uma direção nova troca o tipo do acorde retido, sem redisparar as notas comuns.
+  b.tap_fn(0);
+  b.press(0);
+  b.release(0);
+  CHECK_STR(b.dev.engine().chord_name, "C");
+  int from = b.midi_n;
+  b.joy(0, 1);
+  CHECK_STR(b.dev.engine().chord_name, "Cmaj7");
+  CHECK(b.dev.engine().chord_latched);
+  CHECK(b.count(0x90, -1, from) == 1);  // só a 7ª entra
+  CHECK(b.count(0x80, -1, from) == 0);
+  // A mola volta ao centro: o acorde fica.
+  b.joy(0, 0);
+  CHECK_STR(b.dev.engine().chord_name, "Cmaj7");
+  // Outra direção troca de novo.
+  b.joy(1, 0);
+  CHECK_STR(b.dev.engine().chord_name, "Cadd9");
+  b.joy(0, 0);
+  CHECK_STR(b.dev.engine().chord_name, "Cadd9");
+  // No modo nota o joystick é bend e não mexe no acorde retido.
+  b.tap_fn(2);
+  b.joy(0, -1);
+  CHECK_STR(b.dev.engine().chord_name, "Cadd9");
+  b.joy(0, 0);
+}
+
 static void test_function_shift() {
   printf("botões de função com o encoder\n");
   Bench b;
@@ -342,7 +377,7 @@ static void test_voice_budget() {
   b.joy(0.8f, 0.8f);
   b.press(0);  // Cmaj9 com baixo: 6 notas
   b.release(0);
-  b.joy(0, 0);  // com a tecla solta, o joystick não mexe no acorde retido
+  b.joy(0, 0);  // a volta ao centro não desfaz o acorde em hold
   CHECK(b.dev.engine().chord_n == 6);
   b.tap_fn(2);  // modo nota
   for (int k = 0; k < 7; k++) b.press(k);
@@ -402,6 +437,7 @@ int main() {
   test_input();
   test_chord_mode();
   test_hold_and_note_mode();
+  test_joystick_on_held_chord();
   test_function_shift();
   test_14_keys();
   test_voice_budget();

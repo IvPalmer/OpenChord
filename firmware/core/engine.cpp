@@ -58,8 +58,17 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       break;
     case kEvJoyDir:
       s_.joy = (JoyDir)ev.a;
-      // Com a tecla do acorde apertada, o joystick troca o tipo na hora (sem redisparar).
-      if (s_.mode == kModeChord && s_.chord_key >= 0) play_chord(s_.chord_key, false);
+      if (s_.mode != kModeChord) break;
+      if (s_.chord_key >= 0) {
+        // Com a tecla do acorde apertada, o joystick troca o tipo na hora (sem redisparar),
+        // inclusive de volta à tríade quando volta ao centro.
+        play_chord(s_.chord_key, false);
+      } else if (s_.chord_latched && s_.joy != kDirCenter && s_.joy != s_.chord_dir) {
+        // Acorde em hold: uma direção nova troca o tipo e fica. A volta da mola ao centro não
+        // desfaz, senão soltar a tecla e o joystick juntos perderia o acorde escolhido.
+        s_.chord_dir = s_.joy;
+        revoice();
+      }
       break;
     case kEvJoyClickDown: stop_all(); show(kOvStop); break;
     case kEvJack: s_.jack = ev.a != 0; show(kOvJack); break;

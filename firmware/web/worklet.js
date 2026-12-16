@@ -6,6 +6,9 @@ class GrauProcessor extends AudioWorkletProcessor {
     this.e = null;
     this.pending = [];
     this.quantum = 0;
+    this.t = 0;              // amostras desde o início
+    this.pressAt = {};       // quando cada botão foi apertado
+    this.releases = [];      // solturas adiadas: { id, at, apply }
     this.lastFrame = -1;
     this.port.onmessage = (ev) => (this.e ? this.handle(ev.data) : this.pending.push(ev.data));
     const { wasm, keys } = options.processorOptions;
@@ -55,13 +58,29 @@ class GrauProcessor extends AudioWorkletProcessor {
     this.port.postMessage({ t: 'ready', keys, keymap, presets, scales, pins });
   }
 
+  // Um clique rápido do mouse (ou o primeiro clique, que liga o som e chega junto com a soltura)
+  // duraria menos que o debounce de 3 ms do firmware e se perderia. Toda pressão dura ao menos
+  // 30 ms: a soltura que chega antes disso espera.
+  press(id, d, apply) {
+    const MIN = 1440;  // 30 ms a 48 kHz
+    if (d) {
+      this.releases = this.releases.filter((r) => r.id !== id);  // vira uma pressão só
+      this.pressAt[id] = this.t;
+      apply(1);
+    } else if (this.t - (this.pressAt[id] ?? -MIN) < MIN) {
+      this.releases.push({ id, at: this.pressAt[id] + MIN, apply });
+    } else {
+      apply(0);
+    }
+  }
+
   handle(m) {
     const e = this.e;
     switch (m.t) {
-      case 'key': e.sim_key(m.i, m.d); break;
-      case 'fn': e.sim_fn(m.i, m.d); break;
-      case 'encsw': e.sim_enc_sw(m.d); break;
-      case 'joysw': e.sim_joy_sw(m.d); break;
+      case 'key': this.press('k' + m.i, m.d, (d) => e.sim_key(m.i, d)); break;
+      case 'fn': this.press('f' + m.i, m.d, (d) => e.sim_fn(m.i, d)); break;
+      case 'encsw': this.press('e', m.d, (d) => e.sim_enc_sw(d)); break;
+      case 'joysw': this.press('j', m.d, (d) => e.sim_joy_sw(d)); break;
       case 'joy': e.sim_joystick(m.x, m.y); break;
       case 'enc': e.sim_encoder(m.d); break;
       case 'bat': e.sim_battery(m.mv); break;
@@ -78,7 +97,13 @@ class GrauProcessor extends AudioWorkletProcessor {
       return true;
     }
     const e = this.e;
+    if (this.releases.length) {
+      const due = this.releases.filter((r) => r.at <= this.t);
+      this.releases = this.releases.filter((r) => r.at > this.t);
+      for (const r of due) r.apply(0);
+    }
     e.sim_process(n);
+    this.t += n;
     out[0].set(this.L.subarray(0, n));
     if (out[1]) out[1].set(this.R.subarray(0, n));
     const nm = e.sim_midi_pop();
