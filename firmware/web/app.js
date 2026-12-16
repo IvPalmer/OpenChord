@@ -24,8 +24,9 @@
   let info = null;           // mensagem 'ready' do worklet
   let variant = 7;
 
-  // Tampa do modelo 3D (PR #4, hardware/cad/exports/variantes/*/relatorio.md, "Peças"): a
-  // v2l-mx-espaco para 7 teclas e a v2k-14-teclas para 14. As caixas estão em mm na cavidade
+  // Tampa do modelo 3D (PR #4, "Peças" de hardware/cad/exports/base/relatorio.md, o arranjo v2l
+  // desde o commit dd90868) para 7 teclas; para 14, a variante v2k-14-teclas, descartada, só como
+  // referência. As caixas estão em mm na cavidade
   // (x da esquerda, y da frente); a parede tem 2 mm. Funções e OLED: centro na mesma linha, com a
   // barra de pinos para trás. Tecla: [x0, x1, y0, y1] da capa.
   const MM = 4.45;  // px por mm no desenho largo
