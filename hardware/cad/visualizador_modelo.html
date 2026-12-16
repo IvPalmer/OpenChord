@@ -42,6 +42,12 @@
   .pinagem tr.sel td { background: #e3ecfb; }
   .header40 { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; font-size: 11px; margin-top: 6px; }
   .header40 span { padding: 0 3px; border-radius: 3px; color: var(--sutil); }
+  .cor .nome { width: 58px; }
+  .cor .amostras { display: flex; gap: 2px; flex: 1; }
+  .cor .amostras button { width: 15px; height: 15px; padding: 0; border: 1px solid #0003; border-radius: 3px; cursor: pointer; }
+  .cor .amostras button.sel { outline: 2px solid var(--acento); outline-offset: 1px; }
+  .cor input[type=color] { width: 30px; height: 20px; padding: 0; border: 1px solid var(--linha); border-radius: 4px; background: #fff; cursor: pointer; }
+  #cores-padrao { margin-top: 4px; padding: 3px 8px; border: 1px solid var(--linha); background: #fff; border-radius: 6px; cursor: pointer; }
   .header40 span.usado { color: var(--texto); background: #eef3fb; }
   .header40 span:nth-child(odd) { text-align: right; }
   #painel-bt { display: none; }
@@ -75,6 +81,11 @@
   <div class="linha"><input type="checkbox" id="v-exc"><label for="v-exc">Exclusões (plugues, fios, acesso)</label></div>
   <div id="grupos"></div>
   <div class="linha"><span style="width:92px">Opacidade gab.</span><input type="range" id="opac" min="0.1" max="1" step="0.05" value="1"></div>
+
+  <h2>Cores</h2>
+  <div id="cores"></div>
+  <div class="sub">Tons aproximados de PETG comum. A escolha fica guardada neste navegador e vale também para o desenho da aba Synth.</div>
+  <button id="cores-padrao" type="button">Cores do modelo</button>
 
   <h2>Explodir e cortar</h2>
   <div class="linha"><span style="width:92px">Explodir</span><input type="range" id="explode" min="0" max="1" step="0.01" value="0"></div>
@@ -184,9 +195,82 @@ function montar(cfg) {
   }
   scene.add(raiz);
   atual = { cfg, raiz, objs };
+  if (!cores) iniciarCores(); else aplicarCores();
   preencherPainel(cfg);
   aplicar();
   vista("iso");
+}
+
+// ---------- cores: tampa, laterais e os 3 botões de função ----------
+// Contrato com o simulador: localStorage["openchord.cores"] = {tampa, laterais, botoes: [HOLD, SOM, MODO]} em
+// "#rrggbb"; a cada mudança, postMessage({tipo: "openchord.cores", tampa, laterais, botoes}) para a página de
+// fora. Uma mensagem igual vinda dela aplica as cores (para quando o localStorage não funciona no iframe).
+const CORES_CHAVE = "openchord.cores";
+const PETG = [["Preto", "#1b1b1b"], ["Branco", "#f4f4f2"], ["Cinza", "#8e9194"], ["Vermelho", "#c62a2a"],
+  ["Azul", "#1e5bb8"], ["Amarelo", "#f5c400"], ["Verde", "#2e9b48"], ["Laranja", "#f07a1a"]];
+const ALVOS_COR = [["tampa", "Tampa"], ["laterais", "Laterais"], ["b0", "HOLD"], ["b1", "SOM"], ["b2", "MODO"]];
+const HEX = /^#[0-9a-f]{6}$/i;
+let cores = null, coresPadrao = null;
+
+function matsCor(ch) {
+  const pegar = (nome, filtro) => {
+    const x = atual?.objs[nome];
+    return x ? x.dados.malhas.map((m, k) => (filtro(m) ? x.mats[k] : null)).filter(Boolean) : [];
+  };
+  if (ch === "tampa") return pegar("tampa", () => true);
+  if (ch === "laterais") return pegar("casco", () => true);
+  const i = +ch[1];
+  return pegar(`funcao_${i + 1}`, (m) => m.c === atual.cfg.botoes[i]);
+}
+const corDe = (c, ch) => (ch[0] === "b" ? c.botoes[+ch[1]] : c[ch]);
+function porCor(c, ch, v) { if (ch[0] === "b") c.botoes[+ch[1]] = v; else c[ch] = v; }
+function normalizar(s) {
+  const b = Array.isArray(s?.botoes) ? s.botoes : [];
+  return {
+    tampa: HEX.test(s?.tampa) ? s.tampa.toLowerCase() : coresPadrao.tampa,
+    laterais: HEX.test(s?.laterais) ? s.laterais.toLowerCase() : coresPadrao.laterais,
+    botoes: [0, 1, 2].map((i) => (HEX.test(b[i]) ? b[i].toLowerCase() : coresPadrao.botoes[i])),
+  };
+}
+function lerCores() { try { return JSON.parse(localStorage.getItem(CORES_CHAVE) || "null"); } catch { return null; } }
+function guardarCores() { try { localStorage.setItem(CORES_CHAVE, JSON.stringify(cores)); } catch { /* iframe sem localStorage */ } }
+function avisarCores() {
+  if (window.parent === window) return;
+  try { window.parent.postMessage({ tipo: "openchord.cores", tampa: cores.tampa, laterais: cores.laterais, botoes: cores.botoes.slice() }, "*"); } catch { /* sem página de fora */ }
+}
+function aplicarCores() {
+  for (const [ch] of ALVOS_COR) {
+    const v = corDe(cores, ch);
+    for (const m of matsCor(ch)) m.color.set(v);
+    const linha = document.querySelector(`.cor[data-ch="${ch}"]`);
+    if (!linha) continue;
+    linha.querySelector("input").value = v;
+    for (const b of linha.querySelectorAll(".amostras button")) b.classList.toggle("sel", b.dataset.v === v);
+  }
+}
+function mudarCor(ch, v) { porCor(cores, ch, v.toLowerCase()); aplicarCores(); guardarCores(); avisarCores(); }
+function iniciarCores() {
+  const pad = (ch) => { const m = matsCor(ch)[0]; return m ? "#" + m.color.getHexString() : "#888888"; };
+  coresPadrao = { tampa: pad("tampa"), laterais: pad("laterais"), botoes: [0, 1, 2].map((i) => pad("b" + i)) };
+  cores = normalizar(lerCores());
+  $("cores").innerHTML = ALVOS_COR.map(([ch, rot]) => `<div class="linha cor" data-ch="${ch}"><span class="nome">${rot}</span>
+    <span class="amostras">${PETG.map(([n, v]) => `<button type="button" title="${n}" data-v="${v}" style="background:${v}"></button>`).join("")}</span>
+    <input type="color" aria-label="${rot}: cor livre"></div>`).join("");
+  for (const linha of document.querySelectorAll(".cor")) {
+    const ch = linha.dataset.ch;
+    linha.querySelector("input").addEventListener("input", (e) => mudarCor(ch, e.target.value));
+    for (const b of linha.querySelectorAll(".amostras button")) b.addEventListener("click", () => mudarCor(ch, b.dataset.v));
+  }
+  $("cores-padrao").addEventListener("click", () => {
+    cores = normalizar(coresPadrao);
+    aplicarCores(); guardarCores(); avisarCores();
+  });
+  window.addEventListener("message", (e) => {
+    if (e.source !== window.parent || e.source === window || e.data?.tipo !== "openchord.cores") return;
+    cores = normalizar({ ...cores, ...e.data, botoes: e.data.botoes || cores.botoes });
+    aplicarCores(); guardarCores();
+  });
+  aplicarCores();
 }
 
 function preencherPainel(cfg) {

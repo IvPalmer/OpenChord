@@ -109,7 +109,8 @@ JUNTAS = [("placa_teclas", "chaves_teclas"), ("quadro_teclas", "chaves_teclas"),
           ("tecla_", "chaves_teclas"), ("paredes", "jack_"), ("paredes", "chave"), ("paredes", "usbc_painel"),
           ("paredes", "devkit"), ("paredes", "rj45"), ("lipo_reserva", "lipo"), ("rj45", "devkit"), ("paredes", "tampa"),
           ("paredes", "usb_a"), ("usb_a", "devkit"), ("usb_a", "rj45"), ("porcas_", ""), ("torres_tampa", "tampa"),
-          ("torres_tampa", "quadro_teclas"), ("torres_canto", "paredes"), ("torres_canto", "tampa")]
+          ("torres_tampa", "quadro_teclas"), ("torres_canto", "paredes"), ("torres_canto", "tampa"),
+          ("knob_encoder", "ky040"), ("knob_encoder", "tampa")]
 
 
 def excecao(a, b):

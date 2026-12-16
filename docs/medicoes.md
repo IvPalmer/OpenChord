@@ -25,17 +25,35 @@ plano (`docs/plans/2026-12-15-modelo-3d.md`).
 | OLED 1,3" | Controlador | olhar a serigrafia e testar o driver | SH1106 | Alguns módulos de 1,3" trazem SSD1306. |
 | Alto-falante do kit | Variante | contar os pinos do conector e medir a espessura | 2 pinos e 6,8 (tipo B) | A placa usa um conector MX1.25 de 2 pinos; o kit não diz qual vem. |
 
+## Eixo do encoder (antes de cortar e de imprimir o knob)
+
+| O que medir | Valor no modelo | Tolerância | Parâmetro |
+| --- | --- | --- | --- |
+| Ø do eixo | 6,0 (ALPS EC11) | ± 0,05 | `ky040.SHAFT_D` (`parts/ky040.py`) |
+| Medida na face chata (da chata ao lado oposto) | 4,5 | ± 0,05 | `ky040.SHAFT_FLAT` |
+| Comprimento da face chata, da ponta para baixo | 10 (no desenho do `ky040.py`) | ± 0,5 | trecho em D dentro do knob (`knob_encoder.medidas`) |
+| Altura da ponta do eixo acima da face de cima da PCB | 24,5 (EC11E15244G1) | ± 0,3 | `ky040.SHAFT_TOP`; o corte (3,5 no modelo) muda junto |
+| Altura do corpo do encoder acima da PCB | 6,5 | ± 0,2 | `ky040.ENC_BODY_H` |
+| Comprimento da bucha roscada M7 | 7,0 | ± 0,3 | `ky040.BUSH_L`; muda o rebaixo do knob |
+| Curso do clique | 0,5 ± 0,3 | até 0,8 | `knob.CURSO_CLIQUE`; a saia fica 1,5 acima da porca |
+| Espessura da porca M7 da bucha | 2,0 | ± 0,3 | `knob.PORCA_T` (`parts/knob_encoder.py`); sobe ou desce o knob |
+| Porca M7: medida entre faces | 9,0 | até 10,5 | `knob.PORCA_S`; só o desenho (a saia fica acima dela) |
+
+O clone do KY-040 pode ter um eixo de outro comprimento. Depois de medir, o corte sai da conta: a ponta deve ficar
+12,5 acima da face de cima da tampa.
+
 ## Teste impresso
 
 | O que | Como | Esperado | Parâmetro |
 | --- | --- | --- | --- |
 | Alcance dos botões (mapa de controles v2) | imprimir `hardware/cad/exports/base/gabarito_tampa_a4.pdf` em A4 a 100 % (a régua tem de dar 100 mm), segurar uma tecla da frente e alcançar cinza, amarelo e vermelho | alcança sem soltar a tecla | posição da fileira das funções (`montagem.py`, `FIOS_FUNCOES` e o arranjo v2l) |
 | Capa MX da frente e uma de trás larga | imprimir `capa_mx_frente_1-3-5-7.stl` e `capa_mx_tras_2.stl` e pôr na Redragon | entra sem folga lateral perceptível e sem forçar | `chave_mx.ENCAIXE_FOLGA`, `teclas.VAO` |
+| Knob do encoder no eixo do KY-040 | imprimir `knob_encoder.stl` (de cabeça para baixo) e encaixar no eixo, antes de cortar | entra com leve pressão e não gira em falso | `knob.FOLGA_EIXO` (`parts/knob_encoder.py`) |
 | Torre suspensa do canto de trás à direita | imprimir o casco com suporte só sob ela e apertar o M2 × 6 | a porca não gira e o plástico acima dela não trinca | `gabinete.TORRE_SUSPENSA_PISO` |
 
 ## Cotas (paquímetro)
 
-A tabela sai do registro (`ok=False`), com 110 cotas, sem as 2 da USB-C fechadas em 2026-12-16.
+A tabela sai do registro (`ok=False`), com 110 cotas, sem as 2 da USB-C fechadas em 2026-12-16. A folga do furo do knob (`knob.FOLGA_EIXO`) fica no teste impresso, e a porca do encoder (`knob.PORCA_T`, `knob.PORCA_S`) na seção do eixo.
 
 - **Tolerância:** quanto a medida pode diferir do valor do modelo sem precisar mexer nele.
 - **Fontes de vendedor:** o que já foi procurado e não fechou está nas pendências do plano. Exemplos:

@@ -26,7 +26,7 @@ import montagem as mt  # noqa: E402
 import pinagem  # noqa: E402
 import relatorio as rl  # noqa: E402
 import verificar  # noqa: E402
-from parts import ky023, ky040, oled13, painel, tact12_module, tecla_impressa  # noqa: E402
+from parts import knob_encoder, ky023, ky040, oled13, painel, tact12_module, tecla_impressa  # noqa: E402
 from parts import teclas as tc  # noqa: E402
 from parts import m2  # noqa: E402
 from parts.common import COLORS, REGISTRY, SPECS, cyl  # noqa: E402
@@ -308,6 +308,10 @@ def main(argv):
         cq.exporters.export(tampa.rotate((0, 0, 0), (1, 0, 0), 180), str(d / f"tampa_{n}.stl"), tolerance=0.05, angularTolerance=0.2)
         tk = tecla_impressa.build(mt.LID).shape()  # tecla das funções, em pé como imprime (topo para cima, encaixe embaixo)
         cq.exporters.export(tk, str(d / "tecla.stl"), tolerance=0.02, angularTolerance=0.1)
+        kn = mt.knob_medidas(cfg.bloco_zt)  # knob de cabeça para baixo, como imprime (topo na mesa)
+        ks = knob_encoder.solido(kn["altura"], kn["rebaixo"]).rotate((0, 0, 0), (1, 0, 0), 180)
+        cq.exporters.export(ks.translate((0, 0, -ks.BoundingBox().zmin)), str(d / "knob_encoder.stl"), tolerance=0.02,
+                            angularTolerance=0.1)
         exportar_teclas(cfg, d)
         render(full, str(d / "iso.png"), "iso", zoom=1.15)
         render(assembly(cfg, pecas, casco, tampa, sem_tampa=True), str(d / "topo_sem_tampa.png"), "topo", ortho=True, zoom=1.1)

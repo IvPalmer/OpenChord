@@ -39,7 +39,8 @@ HDR_OUT = S.d("HDR_OUT", 6.0, "foto", "pinos ≈6 além da PCB", ok=False)
 ENC_CX = S.d("ENC_CX", 15.5, "foto", "eixo do encoder em X (centro da área sem header)", ok=False)
 
 
-def build() -> Part:
+def build(corte: float = 0.0) -> Part:
+    """`corte`: quanto se tira da ponta do eixo (para o knob ficar na altura certa)."""
     p = Part("ky040", S)
     cy = W / 2
     holes = [(ENC_CX - HOLE_PITCH / 2, 2.0, HOLE_D), (ENC_CX + HOLE_PITCH / 2, W - 2.0, HOLE_D)]
@@ -47,7 +48,7 @@ def build() -> Part:
     p.add("corpo", box(ENC_L, ENC_W, ENC_BODY_H, ENC_CX - ENC_L / 2, cy - ENC_W / 2, T), "metal")
     p.add("bucha", cyl(BUSH_D, BUSH_L, ENC_CX, cy, T + ENC_BODY_H), "metal")
     z0 = T + ENC_BODY_H + BUSH_L
-    shaft = cyl(SHAFT_D, SHAFT_TOP - ENC_BODY_H - BUSH_L, ENC_CX, cy, z0)
+    shaft = cyl(SHAFT_D, SHAFT_TOP - corte - ENC_BODY_H - BUSH_L, ENC_CX, cy, z0)
     shaft = shaft.cut(box(SHAFT_D, SHAFT_D, 10.0, ENC_CX - SHAFT_D / 2, cy + SHAFT_FLAT - SHAFT_D / 2, T + SHAFT_TOP - 10.0))
     p.add("eixo", shaft, "metal")
     p.add("hdr_plastico", box(2.5, 12.7, 2.5, 0.6, cy - 6.35, T), "plastic_black")
@@ -56,15 +57,15 @@ def build() -> Part:
         p.add("hdr_pino", box(1.85 + HDR_OUT, 0.64, 0.64, -HDR_OUT, y - 0.32, T + 0.93), "gold")
     p.keepout("hdr_dupont", dupont_side_keepout(5, -HDR_OUT, cy, T + 1.25, "y", -1))
     p.anchor("eixo", (ENC_CX, cy, T + ENC_BODY_H))  # face de montagem (base da bucha)
-    p.anchor("ponta", (ENC_CX, cy, T + SHAFT_TOP))
+    p.anchor("ponta", (ENC_CX, cy, T + SHAFT_TOP - corte))
     for i, (x, y, _) in enumerate(holes):
         p.anchor(f"furo_{i}", (x, y, 0))
     return p
 
 
-def build_fios_baixo() -> Part:
+def build_fios_baixo(corte: float = 0.0) -> Part:
     """Sem o header em ângulo reto: os 5 fios soldados nos furos do header, saindo por baixo da PCB."""
-    p = build()
+    p = build(corte)
     p.items = [it for it in p.items if not it[0].startswith("hdr_")]
     p.keepouts.pop("hdr_dupont", None)
     p.keepout("fios_baixo", box(2.4, 5 * 2.54, SOLDA_FOLGA, 0.3, W / 2 - 6.35, -SOLDA_FOLGA))

@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from parts import energia, gy_pcm5102, ky023, ky040, m2, oled13, painel, speaker_2030, tact12_module, tda1308, tecla_impressa
+from parts import energia, gy_pcm5102, knob_encoder, ky023, ky040, m2, oled13, painel, speaker_2030, tact12_module, tda1308, tecla_impressa
 from parts import teclas as tc
 from parts import waveshare_p4_devkit as dk
 from parts.common import Part, Spec, box, loc
@@ -97,6 +97,14 @@ class Config:
     rj_gx: float = 0.0  # RJ45 ao lado da carcaça da tecla 6 (para o relatório)
 
 
+CORES_FUNCOES = ("cap_grey", "plastic_yellow", "plastic_red")  # HOLD, SOM e MODO, da esquerda para a direita
+
+
+def knob_medidas(zt: float) -> dict:
+    """Knob do encoder com o topo na altura da capa do joystick (que fica 2,0 acima da tampa na saia)."""
+    return knob_encoder.medidas(zt, LID, zt + 2.0 - ky023.CAP_Z0 + ky023.TOTAL_H)
+
+
 def _tact(cor="plastic_beige"):
     return lambda: tact12_module.build("impressa", LID, cor)
 
@@ -165,7 +173,7 @@ def base() -> Config:
     W = round(X + dk.LEN_OVER_PORTS + GAP, 2)
     # fileira da tampa: 3 funções e OLED, capas no eixo da área visível do OLED; o OLED 2,0 atrás da placa das
     # chaves e as funções 2,0 atrás das torres de trás do bloco
-    for i, cor in enumerate(("cap_grey", "plastic_yellow", "plastic_red")):
+    for i, cor in enumerate(CORES_FUNCOES):
         zaba = tact12_module.build("impressa", LID).anchors["aba_topo"][2]
         add(f"funcao_{i + 1}", _tact(cor), 0.0, 0.0, ZT - LID - tecla_impressa.FOLGA_TAMPA - zaba, rz=-90, tampa=True, grupo="controles")
     add("oled", oled13.build, 0.0, 0.0, IZ - oled13.TOTAL_T - 0.2, rz=180, tampa=True, grupo="controles")
@@ -222,8 +230,12 @@ def base() -> Config:
     encostar(add("lipo", energia.lipo, rz=180, grupo="energia"), xmax=W - t - rt - F, y=2.5)
     encostar(add("mux", tc.mux, grupo="controles"), xmax=X + dk.HOLE_INSET - r - F, y=caixa(pc["pcm5102"]).ymax + F)
     # tampa, coluna da esquerda: encoder no x do stick (fios soldados por baixo da PCB), alto-falante 2,0 atrás dele
-    add("ky040", ky040.build_fios_baixo, 15.0 + ky040.ENC_CX, ENCODER_Y + ky040.W / 2, IZ - ky040.ENC_BODY_H - ky040.T,
-        rz=180, tampa=True, grupo="controles")
+    # knob com o topo na altura da capa do joystick; o eixo é cortado para caber nele
+    kn = knob_medidas(ZT)
+    add("ky040", lambda: ky040.build_fios_baixo(kn["corte"]), 15.0 + ky040.ENC_CX, ENCODER_Y + ky040.W / 2,
+        IZ - ky040.ENC_BODY_H - ky040.T, rz=180, tampa=True, grupo="controles")
+    add("knob_encoder", lambda: knob_encoder.build(kn["altura"], kn["rebaixo"]), 15.0, ENCODER_Y, kn["z0"], rz=180,
+        tampa=True, grupo="controles")
     encostar(add("alto_falante", speaker_2030.build, 0.0, 0.0, IZ - speaker_2030.H - 0.3, rz=90, tampa=True, grupo="audio"),
              x=5.0, y=caixa(pc["ky040"]).ymax + F)
     # a fileira: o OLED 2,0 à esquerda das USB-A (ou alinhada com o bloco)
