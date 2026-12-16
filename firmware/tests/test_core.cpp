@@ -1231,6 +1231,390 @@ static void test_function_shift() {
   b.release(0);
 }
 
+// Mapa v2: a ordem decide. Tecla e depois botão ajusta a tecla; botão e depois tecla escolhe uma
+// opção; a até 30 ms um do outro, vale tocar.
+static void test_v2_order() {
+  printf("mapa v2: tecla antes ou depois do botão (issue #8)\n");
+  {
+    // Tecla primeiro: cinza desce a oitava dela, vermelho sobe, até ±2. HOLD e modo não mudam.
+    Bench b;
+    const EngineState& e = b.dev.engine();
+    b.press(0);
+    int mark = b.midi_n;
+    b.edit(0);
+    CHECK(e.key_oct[0] == -1 && e.chord_notes[0] == 24 && e.chord_notes[1] == 36);
+    CHECK(!e.hold && e.overlay == kOvKeyOctave && e.edit_key == 0 && e.chord_on);
+    // Troca só as notas que mudam: o C2 (36), que era o baixo, vira a fundamental e não redispara.
+    CHECK(b.count(0x90, 24, mark) == 1 && b.count(0x80, 52, mark) == 1 && b.count(0x80, 36, mark) == 0);
+    for (int i = 0; i < 4; i++) b.edit(2);
+    CHECK(e.key_oct[0] == 2 && e.mode == kModeChord && e.chord_notes[1] == 72);
+    for (int i = 0; i < 5; i++) b.edit(0);
+    CHECK(e.key_oct[0] == -2);
+    b.release(0);
+    b.press(1);
+    CHECK(e.key_oct[1] == 0 && e.chord_notes[1] == 50);  // as outras teclas ficam como estavam
+    b.release(1);
+    CHECK(!e.hold && e.mode == kModeChord && e.sound[kLayerChord] == 0);
+  }
+  {
+    // Botão primeiro: cinza + 1–4 preset (em breve), cinza + 5–7 nada; amarelo + tecla favorito.
+    // A tecla não toca, e o soltar do botão não dispara o toque.
+    Bench b;
+    const EngineState& e = b.dev.engine();
+    for (int k = 0; k < 4; k++) {
+      b.with_fn(0, [&] { b.press(k); b.release(k); });
+      CHECK(e.overlay == kOvSoon && e.soon == kSoonPreset && e.ov_arg == k && !e.hold);
+    }
+    b.run(1600);  // o aviso some
+    b.with_fn(0, [&] { b.press(5); b.release(5); });
+    CHECK(e.overlay == kOvNone && !e.hold);
+    b.with_fn(1, [&] { b.press(2); b.release(2); });
+    CHECK(e.sound[kLayerChord] == 2 && e.overlay == kOvFav && e.ov_arg == 2);
+    CHECK(b.midi_n == 0 && !e.chord_on);
+    // Com duas teclas (slash), o botão ajusta a de cima: segurar 6, tocar 4 (F/A), vermelho.
+    b.press(5);
+    b.press(3);
+    CHECK_STR(e.chord_name, "F/A");
+    b.edit(2);
+    CHECK(e.key_oct[3] == 1 && e.key_oct[5] == 0 && e.edit_key == 3);
+    CHECK_STR(e.chord_name, "F/A");
+    CHECK(e.chord_notes[1] == 65);
+    b.edit(1);
+    CHECK(e.key_inv[3] == 1 && e.key_inv[5] == 0);
+    b.edit(0);
+    CHECK(e.key_oct[3] == 0 && !e.hold);
+    b.release(3);
+    b.release(5);
+  }
+  {
+    // Juntos (até 30 ms): vale tocar. A nota sai na mesma hora que sairia sem o botão.
+    Bench b;
+    const EngineState& e = b.dev.engine();
+    uint32_t t = b.dev.now_ms();
+    b.hal.set_key(3, true);
+    b.run(6);
+    int i = b.find(0x90);
+    uint32_t lat = i >= 0 ? b.midi_t[i] - t : 999;
+    b.release(3);
+    // Vermelho e, 10 ms depois, a tecla 3: toca F e o modo não muda, nem ao soltar o vermelho.
+    b.hal.set_fn(2, true);
+    b.run(10);
+    int mark = b.midi_n;
+    t = b.dev.now_ms();
+    b.hal.set_key(3, true);
+    b.run(6);
+    i = b.find(0x90, -1, mark);
+    CHECK(i >= 0 && b.midi_t[i] - t == lat && e.chord_on && e.mode == kModeChord);
+    CHECK_STR(e.chord_name, "F");
+    b.hal.set_fn(2, false);
+    b.run(6);
+    b.release(3);
+    CHECK(e.mode == kModeChord);
+    // Na borda: 30 ms ainda é tocar; 32 ms já é atalho.
+    b.hal.set_fn(2, true);
+    b.run(30);
+    b.press(2);
+    CHECK(e.chord_on && e.mode == kModeChord);
+    b.release(2);
+    b.hal.set_fn(2, false);
+    b.run(6);
+    b.hal.set_fn(2, true);
+    b.run(32);
+    b.press(2);
+    CHECK(!e.chord_on && e.mode == kModeStrum);
+    b.release(2);
+    b.hal.set_fn(2, false);
+    b.run(6);
+    CHECK(e.mode == kModeStrum);
+    // Tecla e, 10 ms depois, o cinza: toca, sem oitava nem HOLD.
+    b.hal.set_key(0, true);
+    b.run(10);
+    b.tap_fn(0);
+    CHECK(e.chord_on && e.key_oct[0] == 0 && !e.hold);
+    b.release(0);
+    // O vermelho segurado depois de uma tecla junta ainda vale com o encoder (parâmetro do modo).
+    b.hal.set_key(0, true);
+    b.run(5);
+    b.hal.set_fn(2, true);
+    b.run(6);
+    b.turn(2);
+    b.hal.set_fn(2, false);
+    b.run(6);
+    CHECK(e.strum_ms == 50 && e.mode == kModeStrum && e.key_oct[0] == 0);
+    b.release(0);
+  }
+}
+
+// Mapa v2: toques ao soltar, consumidos por giro, combinação e pressão longa; HOLD pelo cinza
+// segurado com uma tecla.
+static void test_v2_taps() {
+  printf("mapa v2: toques, pressão longa e HOLD (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  // O toque dispara ao soltar.
+  b.hal.set_fn(0, true);
+  b.run(100);
+  CHECK(!e.hold);
+  b.hal.set_fn(0, false);
+  b.run(6);
+  CHECK(e.hold);
+  b.tap_fn(0);
+  CHECK(!e.hold);
+  // Pressão longa (0,5 s) sem tecla: nenhum botão dispara.
+  for (int f = 0; f < kNumFn; f++) {
+    b.hal.set_fn(f, true);
+    b.run(600);
+    b.hal.set_fn(f, false);
+    b.run(6);
+  }
+  CHECK(!e.hold && e.sound[kLayerChord] == 0 && e.mode == kModeChord);
+  // Giro: amarelo + encoder é brilho, e o som fica.
+  b.with_fn(1, [&] { b.turn(-2); });
+  CHECK(e.bright[kLayerChord] == 50 && e.sound[kLayerChord] == 0);
+  // Combinação com o joystick: cinza + clique é STOP, e o HOLD fica.
+  b.with_fn(0, [&] { b.click_joy(); });
+  CHECK(!e.hold && e.overlay == kOvStop);
+  // Toques sozinhos: amarelo troca o som, vermelho o modo.
+  b.tap_fn(1);
+  CHECK(e.sound[kLayerChord] == 1);
+  b.tap_fn(2);
+  CHECK(e.mode == kModeNote);
+  b.with_red([&] { b.press(0); b.release(0); });
+  CHECK(e.mode == kModeChord);
+
+  // Com a tecla: segurar o cinza mostra o progresso e, em 0,5 s, liga o HOLD sem mexer na oitava.
+  b.press(0);
+  b.run(Bench::kLate);
+  b.hal.set_fn(0, true);
+  b.run(100);
+  CHECK(e.overlay != kOvHoldPress);  // um toque curto não pisca o aviso
+  b.run(200);
+  CHECK(e.overlay == kOvHoldPress && e.hold_press >= 50 && e.hold_press <= 70 && !e.hold);
+  b.run(250);
+  CHECK(e.hold && e.key_oct[0] == 0 && e.overlay == kOvHold);
+  b.hal.set_fn(0, false);
+  b.run(6);
+  CHECK(e.hold && e.key_oct[0] == 0);
+  b.release(0);
+  CHECK(e.chord_latched);
+  // Desliga do mesmo jeito, e o acorde em hold continua até soltar a tecla nova.
+  b.press(4);
+  b.run(Bench::kLate);
+  b.hal.set_fn(0, true);
+  b.run(560);
+  CHECK(!e.hold && e.chord_on && !e.chord_latched);
+  b.hal.set_fn(0, false);
+  b.run(6);
+  b.release(4);
+  CHECK(!e.chord_on);
+  // Soltar antes de 0,5 s: oitava -1 da tecla, e o HOLD fica como estava.
+  b.press(4);
+  b.run(Bench::kLate);
+  b.hal.set_fn(0, true);
+  b.run(300);
+  b.hal.set_fn(0, false);
+  b.run(6);
+  CHECK(e.key_oct[4] == -1 && !e.hold && e.overlay == kOvKeyOctave);
+  // Girar com a tecla e o cinza: volume, sem oitava e sem HOLD, mesmo segurando mais de 0,5 s.
+  b.run(Bench::kLate);
+  b.hal.set_fn(0, true);
+  b.run(10);
+  b.turn(-1);
+  b.run(700);
+  b.hal.set_fn(0, false);
+  b.run(6);
+  CHECK(e.volume == 75 && e.key_oct[4] == -1 && !e.hold && e.overlay == kOvVolume);
+  // Outra tecla no meio: combinação, sem oitava e sem HOLD.
+  b.run(Bench::kLate);
+  b.hal.set_fn(0, true);
+  b.run(100);
+  b.press(2);
+  b.run(600);
+  b.hal.set_fn(0, false);
+  b.run(6);
+  CHECK(e.key_oct[4] == -1 && e.key_oct[2] == 0 && !e.hold && e.overlay != kOvHoldPress);
+  b.release(2);
+  b.release(4);
+  // Vermelho com a tecla, segurado: perde o toque (sem oitava), e vermelho + clique é tap tempo.
+  b.press(1);
+  b.run(Bench::kLate);
+  b.hal.set_fn(2, true);
+  b.run(600);
+  b.hal.set_fn(2, false);
+  b.run(6);
+  CHECK(e.key_oct[1] == 0 && e.mode == kModeChord);
+  b.release(1);
+}
+
+// Mapa v2: o encoder não depende da tecla; favoritos; SEQ e LOOP em breve.
+static void test_v2_encoder_and_favorites() {
+  printf("mapa v2: encoder sempre tom e escala, favoritos (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  // Com a tecla apertada, girar muda o tom (e o acorde junto), não a inversão.
+  b.press(0);
+  b.turn(1);
+  CHECK(e.key == 1 && e.key_inv[0] == 0 && e.chord_notes[1] == 49 && e.overlay == kOvKey);
+  // Apertado + girar: escala, não a oitava da tecla.
+  b.hal.set_enc_sw(true);
+  b.run(5);
+  b.turn(1);
+  b.hal.set_enc_sw(false);
+  b.run(5);
+  CHECK(e.scale == 1 && e.key_oct[0] == 0 && e.menu_level == 0);
+  b.release(0);
+  b.turn(-1);
+  b.hal.set_enc_sw(true);
+  b.run(5);
+  b.turn(-1);
+  b.hal.set_enc_sw(false);
+  b.run(5);
+  CHECK(e.key == 0 && e.scale == 0);
+  // Favoritos: os 6 sons e o PAD de novo no 7.
+  const uint8_t def[kNumFavs] = {0, 1, 2, 3, 4, 5, 0};
+  bool same = true;
+  for (int i = 0; i < kNumFavs; i++) same = same && e.fav[i] == def[i];
+  CHECK(same);
+  b.with_fn(1, [&] { b.press(4); b.release(4); });
+  CHECK(e.sound[kLayerChord] == 4 && e.sound[kLayerNote] == 3);
+  b.with_fn(1, [&] { b.press(6); b.release(6); });
+  CHECK(e.sound[kLayerChord] == 0);
+  // No NOTA, o favorito vai para a camada das notas.
+  b.with_red([&] { b.press(1); b.release(1); });
+  b.with_fn(1, [&] { b.press(5); b.release(5); });
+  CHECK(e.sound[kLayerNote] == 5 && e.sound[kLayerChord] == 0);
+  // O favorito 3 trocado no menu SOM (fav 3 é o 7º item): amarelo + 3 já traz o som novo.
+  b.menu_item(4, 6);
+  CHECK(e.menu_level == 3);
+  CHECK_STR(kMenuPages[e.menu_page].name, "SOM");
+  b.turn(2);
+  CHECK(e.fav[2] == 4);
+  b.menu_close();
+  b.with_fn(1, [&] { b.press(2); b.release(2); });
+  CHECK(e.sound[kLayerNote] == 4);
+  // Variante de 14 teclas: a fileira de cima repete os graus (tecla 10 = grau 3).
+  Bench b14(14);
+  b14.with_fn(1, [&] { b14.press(9); b14.release(9); });
+  CHECK(b14.dev.engine().sound[kLayerChord] == 2 && b14.midi_n == 0);
+  // SEQ e LOOP ainda não existem; o toque do vermelho os pula.
+  CHECK(mode_ready(kModeRepeat) && !mode_ready(kModeSeq) && !mode_ready(kModeLoop));
+  CHECK_STR(mode_name(kModeSeq), "SEQ");
+  CHECK_STR(mode_name(kModeLoop), "LOOP");
+}
+
+// Mapa v2: todo atalho tem um item no menu (TOCAR, ACORDE e SOM; MODO e TEMPO têm testes próprios).
+static void test_v2_menu() {
+  printf("mapa v2: itens do menu para cada atalho (issue #8)\n");
+  const char* pages[kNumMenuPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM"};
+  for (int p = 0; p < kNumMenuPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  // TOCAR: tom, escala, modo, hold, volume, oitava do acorde e das notas.
+  b.menu_item(0, 0);
+  b.turn(2);
+  CHECK(e.key == 2 && e.overlay == kOvNone);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.scale == 1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.mode == kModeNote && e.overlay == kOvNone);
+  b.turn(4);  // STRUM, ARP, REPEAT e, pulando SEQ e LOOP, ACORDE
+  CHECK(e.mode == kModeChord);
+  b.turn(-1);
+  CHECK(e.mode == kModeRepeat);
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.hold && e.overlay == kOvNone);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(-2);
+  CHECK(e.volume == 70);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.chord_octave == 1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(-1);
+  CHECK(e.note_octave == -1 && e.menu_item == 6);
+  char v[16];
+  Engine::menu_value(e, kMiKey, v, sizeof v); CHECK_STR(v, "D");
+  Engine::menu_value(e, kMiMode, v, sizeof v); CHECK_STR(v, "ACORDE");
+  Engine::menu_value(e, kMiChordOct, v, sizeof v); CHECK_STR(v, "+1");
+  b.menu_close();
+  CHECK(e.menu_level == 0);
+  // Desligar o HOLD no menu solta o acorde retido.
+  b.press(0);
+  b.release(0);
+  CHECK(e.chord_latched);
+  b.menu_item(0, 3);
+  b.turn(1);
+  CHECK(!e.hold && !e.chord_on);
+  b.menu_close();
+  // ACORDE: escolhe a tecla 5 e ajusta oitava, inversão e trava dela.
+  b.menu_item(1, 3);
+  b.turn(4);
+  CHECK(e.edit_key == 4);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.key_oct[4] == 1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.key_inv[4] == 1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.key_lock[4] == kDirUp);
+  Engine::menu_value(e, kMiKeyLock, v, sizeof v); CHECK_STR(v, "7");
+  Engine::menu_value(e, kMiKeyInv, v, sizeof v); CHECK_STR(v, "1a");
+  // Com a tecla tocando, a trava do menu muda o acorde na hora (e o encoder segue no menu).
+  b.press(4);
+  // Am7 (grau 5 em ré menor), 1ª inversão: C6 embaixo (oitava global +1 e a da tecla +1).
+  CHECK(e.chord_locked && e.chord_dir == kDirUp && e.chord_n == 5 && e.chord_notes[1] == 84);
+  CHECK_STR(e.chord_name, "Am7");
+  b.turn(-1);
+  CHECK(e.key_lock[4] == kDirCenter && !e.chord_locked && e.key == 2 && e.chord_n == 4);
+  CHECK_STR(e.chord_name, "Am");
+  b.release(4);
+  b.menu_close();
+  // SOM: som e brilho de cada camada.
+  b.menu_item(4, 0);
+  b.turn(1);
+  CHECK(e.sound[kLayerChord] == 1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(-1);
+  CHECK(e.sound[kLayerNote] == 2);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(-1);
+  CHECK(e.bright[kLayerChord] == 55);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.bright[kLayerNote] == 65);
+  b.menu_close();
+}
+
 static void test_14_keys() {
   printf("variante de 14 teclas\n");
   Bench b(14);
@@ -1337,6 +1721,10 @@ int main(int argc, char** argv) {
   test_hold_and_note_mode();
   test_joystick_on_held_chord();
   test_function_shift();
+  test_v2_order();
+  test_v2_taps();
+  test_v2_encoder_and_favorites();
+  test_v2_menu();
   test_14_keys();
   test_voice_budget();
   test_render_cost();

@@ -10,13 +10,15 @@
 //                       transporte
 //   encoder             sempre, com ou sem tecla e em qualquer modo: girar = tom; apertar e girar
 //                       = escala; clique = menu; segurar parado 0,5 s = volta um nível
-//   tecla e depois botão  ajusta a tecla segurada (com duas, a de cima): cinza oitava −1,
-//                       vermelho oitava +1, amarelo próxima inversão. Segurar o cinza 0,5 s:
+// Os botões têm nome de função, porque as cores vão ser configuráveis: HOLD (fn 0, hoje cinza),
+// SOM (fn 1, amarelo) e MODO (fn 2, vermelho).
+//   tecla e depois botão  ajusta a tecla segurada (com duas, a de cima): HOLD oitava −1, MODO
+//                       oitava +1, SOM próxima inversão. Segurar o HOLD 0,5 s: liga/desliga o
 //                       HOLD, sem mexer na oitava
-//   botão e depois tecla  a tecla escolhe: cinza + 1–4 preset, amarelo + 1–7 favorito, vermelho +
-//                       1–7 modo (ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP)
-//   botão + girar       cinza volume, amarelo brilho, vermelho parâmetro do modo
-//   toque sozinho       cinza HOLD, amarelo próximo som, vermelho próximo modo
+//   botão e depois tecla  a tecla escolhe: HOLD + 1–4 preset, SOM + 1–7 favorito, MODO + 1–7
+//                       modo (ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP)
+//   botão + girar       HOLD volume, SOM brilho, MODO parâmetro do modo
+//   toque sozinho       HOLD liga/desliga o HOLD, SOM próximo som, MODO próximo modo
 // Os toques disparam ao soltar; giro, combinação ou pressão longa (0,5 s) consomem o toque. Tecla
 // e botão a até 30 ms um do outro valem como tocar: a tecla soa na hora e o atalho não vale.
 //
