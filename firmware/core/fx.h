@@ -78,7 +78,8 @@ class Drive {
 
 // Fita: wow (0,6 Hz) e flutter (7 Hz), com um desvio lento aleatório, num atraso curto modulado
 // (2 ms ± 1,8 ms), seguido de saturação suave e de um corte de agudos (15 kHz a 6 kHz). Em 100%,
-// ±8 cents de wow e ±1,6 de flutter.
+// ±8 cents de wow, ±1,6 de flutter e até ±15 do desvio; juntos, 33 cents de pico a pico (medido em
+// test_tape; 7 cents em 25%).
 class Tape {
  public:
   void reset();

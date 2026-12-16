@@ -17,7 +17,7 @@ CONFIG_ESP32P4_REV_MIN_300=y
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
-# PSRAM de 32 MB no encapsulamento do P4 (modo hex a 200 MHz, os padrões do IDF para o P4). A linha do
+# PSRAM do módulo (32 MB nos módulos comuns; modo hex a 200 MHz, os padrões do IDF para o P4). A linha do
 # delay (576 KB) é alocada com malloc no init, e um malloc acima de 16 KB vai para a PSRAM
 # (CONFIG_SPIRAM_USE_MALLOC, o padrão). Se a PSRAM não for encontrada, o firmware liga assim mesmo e
 # o delay fica mudo (o resto da síntese está na RAM interna).
