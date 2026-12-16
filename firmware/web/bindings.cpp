@@ -5,7 +5,7 @@
 #include "sim_hal.h"
 #include "theory.h"
 
-using namespace grau;
+using namespace openchord;
 
 static Config g_cfg;
 static SimHal g_hal;

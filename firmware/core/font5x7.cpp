@@ -1,7 +1,7 @@
 // Fonte 5×7 própria (ASCII 32–126), desenhada para este projeto.
 #include "display.h"
 
-namespace grau {
+namespace openchord {
 
 static const char* const kArt[95][7] = {
     {".....", ".....", ".....", ".....", ".....", ".....", "....."},  // ' '
@@ -120,4 +120,4 @@ const uint8_t* font_rows(char ch) {
   return rows[i - 32];
 }
 
-}  // namespace grau
+}  // namespace openchord

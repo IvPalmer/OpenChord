@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace grau {
+namespace openchord {
 
 const uint8_t* font_rows(char ch);  // 7 linhas de 5 bits (font5x7.cpp)
 
@@ -50,4 +50,4 @@ class Synth;
 // Desenha a tela principal a partir do estado da lógica, da entrada e da síntese.
 void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth& s, bool flats);
 
-}  // namespace grau
+}  // namespace openchord

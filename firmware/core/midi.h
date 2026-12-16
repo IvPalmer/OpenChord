@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace grau {
+namespace openchord {
 
 class MidiOut {
  public:
@@ -43,4 +43,4 @@ class MidiOut {
   uint32_t count_ = 0;
 };
 
-}  // namespace grau
+}  // namespace openchord

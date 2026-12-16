@@ -10,7 +10,7 @@ sintetizador de bolso da Pocket Audio que toca acordes. Responda em português.
   `docs/plans/2026-12-15-plataforma.md`. O firmware (núcleo portátil, simulador web e camada
   ESP-IDF) está em `firmware/` e é descrito em `docs/plans/2026-12-16-firmware.md`.
 - O HiChord serve de referência para o modelo de interação, não de especificação a copiar.
-  "HiChord" é marca da Pocket Audio: se o projeto for publicado, ele precisa de outro nome, e não
+  "HiChord" é marca da Pocket Audio. O nome do projeto é **OpenChord** (decidido em 2026-12-16); não
   se copiam a arte, os presets nem o firmware do original.
 - Não copie código dos clones sem licença (LoChord, PiChord) nem do GPL (BRKCHRD, para não prender
   o projeto à GPL). O do brickchord (MIT) só com o texto completo da licença MIT junto do código.

@@ -83,7 +83,7 @@
       } catch (e) {
         await ctx.audioWorklet.addModule('worklet.js');  // quando o CSP da página bloqueia blob:
       }
-      node = new AudioWorkletNode(ctx, 'grau', {
+      node = new AudioWorkletNode(ctx, 'openchord', {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
         processorOptions: { wasm: b64(WASM_B64), keys: variant },
       });

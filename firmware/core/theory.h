@@ -2,7 +2,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace grau {
+namespace openchord {
 
 constexpr int kNumScales = 7;
 
@@ -47,4 +47,4 @@ void note_name(int midi, bool flats, char* out, int max);  // "C#4"
 void chord_name(const Chord& c, bool flats, char* out, int max);  // "Am7", "Bbmaj9", "Bdim"
 void roman_name(const Chord& c, char* out, int max);  // "ii", "V", "viio"
 
-}  // namespace grau
+}  // namespace openchord

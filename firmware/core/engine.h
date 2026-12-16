@@ -19,7 +19,7 @@
 #include "synth.h"
 #include "theory.h"
 
-namespace grau {
+namespace openchord {
 
 enum Mode : uint8_t { kModeChord, kModeNote };
 
@@ -110,4 +110,4 @@ class Engine {
   uint32_t last_mod_ms_ = 0;
 };
 
-}  // namespace grau
+}  // namespace openchord

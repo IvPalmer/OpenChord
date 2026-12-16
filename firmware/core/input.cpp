@@ -4,7 +4,7 @@
 
 #include "util.h"
 
-namespace grau {
+namespace openchord {
 
 void Input::init(const Config& cfg, Hal& hal) {
   cfg_ = &cfg;
@@ -213,4 +213,4 @@ void Input::scan_battery(Hal& hal) {
   s_.battery_pct = battery_percent(s_.battery_mv);
 }
 
-}  // namespace grau
+}  // namespace openchord

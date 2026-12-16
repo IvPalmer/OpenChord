@@ -16,7 +16,7 @@
 #include "midi.h"
 #include "synth.h"
 
-namespace grau {
+namespace openchord {
 
 class Device {
  public:
@@ -52,4 +52,4 @@ class Device {
   uint32_t frame_hash_ = 0;
 };
 
-}  // namespace grau
+}  // namespace openchord

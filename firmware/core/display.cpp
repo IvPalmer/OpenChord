@@ -5,7 +5,7 @@
 #include "synth.h"
 #include "util.h"
 
-namespace grau {
+namespace openchord {
 
 int Display::text_width(const char* s, int scale) {
   int n = 0;
@@ -148,4 +148,4 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth
   if (e.overlay != kOvNone) draw_overlay(d, e, flats);
 }
 
-}  // namespace grau
+}  // namespace openchord

@@ -1,6 +1,6 @@
 // AudioWorklet: roda o núcleo (WebAssembly) inteiro na thread de áudio.
 // Entrada: mensagens da página (teclas, botões, joystick...). Saída: áudio, tela, MIDI e depuração.
-class GrauProcessor extends AudioWorkletProcessor {
+class OpenChordProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.e = null;
@@ -126,4 +126,4 @@ class GrauProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('grau', GrauProcessor);
+registerProcessor('openchord', OpenChordProcessor);

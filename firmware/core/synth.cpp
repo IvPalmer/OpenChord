@@ -3,7 +3,7 @@
 #include <math.h>
 #include <string.h>
 
-namespace grau {
+namespace openchord {
 
 using dsp::kSR;
 
@@ -214,4 +214,4 @@ void Synth::render_block(float* L, float* R, int n) {
   if (clipped) clipped_.fetch_add(clipped, std::memory_order_relaxed);
 }
 
-}  // namespace grau
+}  // namespace openchord

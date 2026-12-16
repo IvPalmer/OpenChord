@@ -1,4 +1,4 @@
-// Firmware da placa: liga o núcleo portátil (grau::Device) ao hardware.
+// Firmware da placa: liga o núcleo portátil (openchord::Device) ao hardware.
 //   núcleo 1, prioridade alta: áudio, blocos de 48 quadros (1 ms) para os dois I2S
 //   núcleo 0, a cada 1 ms:     control_tick() (teclas, encoder, joystick, bateria), MIDI na UART
 //   núcleo 0, prioridade baixa: OLED, só quando a tela muda
@@ -20,16 +20,16 @@
 #include "hal_esp.h"
 #include "oled.h"
 
-static const char* TAG = "grau";
+static const char* TAG = "openchord";
 
 static constexpr int kBlock = 48;  // 1 ms a 48 kHz
 static constexpr uart_port_t kMidiUart = UART_NUM_1;
 
 static EspHal s_hal;
-static grau::Device s_dev;  // estático: o objeto é grande demais para a pilha
+static openchord::Device s_dev;  // estático: o objeto é grande demais para a pilha
 
 static SemaphoreHandle_t s_fb_lock;
-static uint8_t s_fb[grau::Display::kBytes];
+static uint8_t s_fb[openchord::Display::kBytes];
 static volatile uint32_t s_fb_id = 0;
 
 // Medições de CPU (µs acumulados por janela de 2 s), para calibrar o orçamento na placa.
@@ -91,7 +91,7 @@ static void audio_task(void*) {
 }
 
 static void display_task(void*) {
-  static uint8_t fb[grau::Display::kBytes];
+  static uint8_t fb[openchord::Display::kBytes];
   uint32_t drawn = 0;
   for (;;) {
     if (s_fb_id != drawn && xSemaphoreTake(s_fb_lock, portMAX_DELAY) == pdTRUE) {
@@ -120,8 +120,8 @@ extern "C" void app_main(void) {
   audio_init(bus);
   bool oled = oled_init(bus);
 
-  static grau::Config cfg;
-  grau::config_7_keys(cfg);  // variante de 14 teclas: grau::config_14_keys(cfg)
+  static openchord::Config cfg;
+  openchord::config_7_keys(cfg);  // variante de 14 teclas: openchord::config_14_keys(cfg)
   s_dev.init(&s_hal, cfg);
 
   s_fb_lock = xSemaphoreCreateMutex();

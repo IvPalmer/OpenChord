@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace grau {
+namespace openchord {
 
 // Entradas digitais lidas por GPIO.
 enum Pin : uint8_t {
@@ -33,4 +33,4 @@ struct Hal {
   ~Hal() = default;
 };
 
-}  // namespace grau
+}  // namespace openchord

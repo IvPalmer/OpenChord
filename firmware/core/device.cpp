@@ -1,6 +1,6 @@
 #include "device.h"
 
-namespace grau {
+namespace openchord {
 
 static constexpr uint32_t kFrameMs = 40;  // 25 quadros por segundo
 
@@ -33,4 +33,4 @@ void Device::control_tick() {
   ms_++;
 }
 
-}  // namespace grau
+}  // namespace openchord

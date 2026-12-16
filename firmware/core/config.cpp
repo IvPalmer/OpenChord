@@ -1,6 +1,6 @@
 #include "config.h"
 
-namespace grau {
+namespace openchord {
 
 void config_7_keys(Config& c) {
   c = Config();
@@ -18,4 +18,4 @@ void config_14_keys(Config& c) {
   }
 }
 
-}  // namespace grau
+}  // namespace openchord

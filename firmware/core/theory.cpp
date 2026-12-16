@@ -2,7 +2,7 @@
 
 #include "util.h"
 
-namespace grau {
+namespace openchord {
 
 const Scale kScales[kNumScales] = {
     {"maior", {0, 2, 4, 5, 7, 9, 11}, 0},
@@ -187,4 +187,4 @@ void roman_name(const Chord& c, char* out, int max) {
   else if (aug && !minor) b.add("+");
 }
 
-}  // namespace grau
+}  // namespace openchord

@@ -10,7 +10,7 @@
 #include "sim_hal.h"
 #include "theory.h"
 
-using namespace grau;
+using namespace openchord;
 
 static int g_fail = 0, g_checks = 0;
 #define CHECK(cond)                                                       \

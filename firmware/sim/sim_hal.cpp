@@ -1,6 +1,6 @@
 #include "sim_hal.h"
 
-namespace grau {
+namespace openchord {
 
 void SimHal::configure(const Config& cfg) {
   cfg_ = cfg;
@@ -92,4 +92,4 @@ bool SimHal::gpio_level(Pin pin) {
   }
 }
 
-}  // namespace grau
+}  // namespace openchord

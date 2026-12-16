@@ -7,7 +7,7 @@
 #include "hal.h"
 #include "theory.h"
 
-namespace grau {
+namespace openchord {
 
 enum EvType : uint8_t {
   kEvKeyDown,       // a = índice da tecla
@@ -96,4 +96,4 @@ class Input {
   float battery_filt_ = 0;
 };
 
-}  // namespace grau
+}  // namespace openchord

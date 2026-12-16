@@ -10,7 +10,7 @@
 #include "config.h"
 #include "hal.h"
 
-namespace grau {
+namespace openchord {
 
 class SimHal final : public Hal {
  public:
@@ -54,4 +54,4 @@ class SimHal final : public Hal {
   uint32_t rng_ = 12345;
 };
 
-}  // namespace grau
+}  // namespace openchord

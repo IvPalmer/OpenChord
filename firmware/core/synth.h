@@ -8,7 +8,7 @@
 
 #include "dsp.h"
 
-namespace grau {
+namespace openchord {
 
 enum LayerId : uint8_t { kLayerChord = 0, kLayerNote = 1, kNumLayers = 2 };
 
@@ -119,4 +119,4 @@ class Synth {
   std::atomic<uint32_t> clipped_{0};
 };
 
-}  // namespace grau
+}  // namespace openchord

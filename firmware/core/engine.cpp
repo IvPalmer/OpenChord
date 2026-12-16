@@ -2,7 +2,7 @@
 
 #include "util.h"
 
-namespace grau {
+namespace openchord {
 
 static constexpr uint32_t kOverlayMs = 1500;
 
@@ -296,4 +296,4 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
   }
 }
 
-}  // namespace grau
+}  // namespace openchord

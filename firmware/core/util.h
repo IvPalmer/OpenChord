@@ -4,7 +4,7 @@
 
 #include <initializer_list>
 
-namespace grau {
+namespace openchord {
 
 inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -46,4 +46,4 @@ class StrBuf {
   int len_ = 0;
 };
 
-}  // namespace grau
+}  // namespace openchord

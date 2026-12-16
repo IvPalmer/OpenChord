@@ -15,8 +15,8 @@ static constexpr uint32_t kMuxSettleUs = 5;
 static const gpio_num_t kMuxSel[4] = {(gpio_num_t)PIN_MUX_S0, (gpio_num_t)PIN_MUX_S1,
                                       (gpio_num_t)PIN_MUX_S2, (gpio_num_t)PIN_MUX_S3};
 
-// Mesma ordem de grau::Pin.
-static const gpio_num_t kInputs[grau::kPinCount] = {
+// Mesma ordem de openchord::Pin.
+static const gpio_num_t kInputs[openchord::kPinCount] = {
     (gpio_num_t)PIN_FN_GRAY, (gpio_num_t)PIN_FN_YELLOW, (gpio_num_t)PIN_FN_RED,
     (gpio_num_t)PIN_ENC_A,   (gpio_num_t)PIN_ENC_B,     (gpio_num_t)PIN_ENC_SW,
     (gpio_num_t)PIN_JACK_DET};
@@ -89,4 +89,4 @@ uint16_t EspHal::joy_read_raw(uint8_t axis) {
   return (uint16_t)v;
 }
 
-bool EspHal::gpio_level(grau::Pin pin) { return gpio_get_level(kInputs[pin]) != 0; }
+bool EspHal::gpio_level(openchord::Pin pin) { return gpio_get_level(kInputs[pin]) != 0; }

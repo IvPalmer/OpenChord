@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-namespace grau {
+namespace openchord {
 
 constexpr int kMuxChannels = 16;  // CD74HC4067
 constexpr int kMaxKeys = 16;
@@ -60,4 +60,4 @@ void config_7_keys(Config& c);
 // 14 teclas (duas oitavas): C0..C6 = graus 1..7; C7, C8, C10..C14 = graus 1..7 uma oitava acima.
 void config_14_keys(Config& c);
 
-}  // namespace grau
+}  // namespace openchord
