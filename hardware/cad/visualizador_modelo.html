@@ -205,6 +205,7 @@ function montar(cfg) {
 // Contrato com o simulador: localStorage["openchord.cores"] = {tampa, laterais, botoes: [HOLD, SOM, MODO]} em
 // "#rrggbb"; a cada mudança, postMessage({tipo: "openchord.cores", tampa, laterais, botoes}) para a página de
 // fora. Uma mensagem igual vinda dela aplica as cores (para quando o localStorage não funciona no iframe).
+// "Cores do modelo" apaga a escolha guardada e manda {tipo: "openchord.cores", padrao: true}.
 const CORES_CHAVE = "openchord.cores";
 const PETG = [["Preto", "#1b1b1b"], ["Branco", "#f4f4f2"], ["Cinza", "#8e9194"], ["Vermelho", "#c62a2a"],
   ["Azul", "#1e5bb8"], ["Amarelo", "#f5c400"], ["Verde", "#2e9b48"], ["Laranja", "#f07a1a"]];
@@ -263,10 +264,19 @@ function iniciarCores() {
   }
   $("cores-padrao").addEventListener("click", () => {
     cores = normalizar(coresPadrao);
-    aplicarCores(); guardarCores(); avisarCores();
+    aplicarCores();
+    try { localStorage.removeItem(CORES_CHAVE); } catch { /* iframe sem localStorage */ }
+    if (window.parent !== window) {
+      try { window.parent.postMessage({ tipo: "openchord.cores", padrao: true }, "*"); } catch { /* sem página de fora */ }
+    }
   });
   window.addEventListener("message", (e) => {
     if (e.source !== window.parent || e.source === window || e.data?.tipo !== "openchord.cores") return;
+    if (e.data.padrao === true) {
+      cores = normalizar(coresPadrao); aplicarCores();
+      try { localStorage.removeItem(CORES_CHAVE); } catch { /* iframe sem localStorage */ }
+      return;
+    }
     cores = normalizar({ ...cores, ...e.data, botoes: e.data.botoes || cores.botoes });
     aplicarCores(); guardarCores();
   });

@@ -8,8 +8,11 @@ const OpenChordCores = (() => {
   // {tipo: "openchord.cores", tampa, laterais, botoes: [HOLD, SOM, MODO]}, todos "#rrggbb" e todos
   // opcionais. Devolve só os campos presentes e válidos (botoes: exatamente 3 cores); campo inválido
   // fica de fora. Sem nenhum campo válido, ou com outro tipo, devolve null: a mensagem é ignorada.
+  // {tipo: "openchord.cores", padrao: true} ("Cores do modelo" no visualizador) devolve {padrao: true}:
+  // voltar às cores do style.css. Ele vale sozinho; as cores da mesma mensagem são ignoradas.
   function validar(m) {
     if (!m || typeof m !== 'object' || m.tipo !== 'openchord.cores') return null;
+    if (m.padrao === true) return { padrao: true };
     const ok = {};
     if (cor(m.tampa)) ok.tampa = m.tampa;
     if (cor(m.laterais)) ok.laterais = m.laterais;

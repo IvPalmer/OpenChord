@@ -693,6 +693,7 @@
   // botoes: [HOLD, SOM, MODO]}, em "#rrggbb". Valem os campos válidos (cores.js), mesmo numa mensagem
   // parcial; eles ficam no localStorage, no mesmo formato, e voltam ao abrir a página. O texto sobre
   // cada cor (legendas na tampa, nome dos botões) fica preto ou branco, o que contrastar mais.
+  // {tipo, padrao: true} volta às cores do style.css: apaga a escolha guardada e as variáveis inline.
   const CORES = 'openchord.cores';
   let cores = {};
   function aplicarCores() {
@@ -709,6 +710,13 @@
   addEventListener('message', (e) => {
     const c = OpenChordCores.validar(e.data);
     if (!c) return;
+    if (c.padrao) {
+      cores = {};
+      for (const n of ['tampa', 'laterais', 'hold', 'som', 'modo']) $('#device').style.removeProperty('--cor-' + n);
+      aplicarCores();
+      try { localStorage.removeItem(CORES); } catch (err) { /* sem localStorage */ }
+      return;
+    }
     cores = { ...cores, ...c };
     aplicarCores();
     try { localStorage.setItem(CORES, JSON.stringify({ tipo: CORES, ...cores })); } catch (err) { /* sem localStorage */ }
