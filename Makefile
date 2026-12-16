@@ -34,7 +34,7 @@ EXPORTS := sim_init sim_buf_l sim_buf_r sim_process sim_key sim_fn sim_enc_sw si
   sim_joystick sim_encoder sim_battery sim_jack sim_framebuffer sim_frame_id sim_midi_pop \
   sim_midi_buf sim_debug sim_debug_len sim_pin sim_num_keys sim_key_channel sim_key_degree \
   sim_preset_name sim_scale_name sim_chord_name sim_dir_label sim_sound_name sim_store_buf \
-  sim_store_max sim_store_len sim_store_load sim_store_writes
+  sim_store_max sim_store_len sim_store_load sim_store_writes sim_usb
 comma := ,
 empty :=
 space := $(empty) $(empty)

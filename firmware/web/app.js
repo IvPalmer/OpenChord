@@ -21,8 +21,10 @@
     chordOn: 47, latched: 48, chordN: 49, chordNotes: 50, lastNote: 56, bend: 57, vib: 58,
     speaker: 59, ms: 60, midiSent: 61, keys: 62, brightChord: 63, brightNote: 64, flats: 65,
     chordDir: 66, bpm: 67, clockOut: 68, style: 69, fxOn: 70, dlyDiv: 71, dlyMs: 72, dlyPeak: 73,
+    power: 74, batLevel: 75, blocks: 76, usb: 77, idleS: 78, quietS: 79,
   };
   const DELAY_DIVS = ['1/4', '1/8.', '1/4t', '1/8', '1/8t', '1/16', '1/16t'];  // fx.h, kDelayDivs
+  const POWER = ['acordado', 'escurecido', 'repouso', 'desligando', 'desligado'];  // power.h, PowerState
   const MODES = ['ACORDE', 'NOTA', 'STRUM', 'ARP', 'REPEAT', 'SEQ', 'LOOP'];  // engine.h, Mode
   const PIN = { SIG: 0, S0: 1, S1: 2, S2: 3, S3: 4, JOY_X: 5, JOY_Y: 6, ENC_A: 7, ENC_B: 8, ENC_SW: 9,
     FN_GRAY: 10, FN_YELLOW: 11, FN_RED: 12, JACK: 13, PCM_BCK: 14, PCM_WS: 15, PCM_DOUT: 16,
@@ -72,17 +74,19 @@
     return u.buffer;
   }
 
-  // Sons do usuário (slots e favoritos): o bloco que a placa guarda na NVS fica aqui no localStorage,
-  // em base64, e volta ao aparelho quando ele liga. O núcleo confere o bloco e ignora o que estiver
-  // corrompido.
-  const SONS = 'openchord.sons';
-  function lerSons() {
-    try { const s = localStorage.getItem(SONS); return s ? b64(s) : null; } catch (e) { return null; }
+  // Memória do usuário: os blocos que a placa guarda na NVS ficam aqui no localStorage, em base64, e
+  // voltam ao aparelho quando ele liga. Área 0: slots de som e favoritos; área 1: presets P1–P4 e os
+  // tempos do SISTEMA. O núcleo confere cada bloco e ignora o que estiver corrompido.
+  const BLOCOS = ['openchord.sons', 'openchord.presets'];
+  function lerBlocos() {
+    return BLOCOS.map((k) => {
+      try { const s = localStorage.getItem(k); return s ? b64(s) : null; } catch (e) { return null; }
+    });
   }
-  function gravarSons(bytes) {
+  function gravarBloco(area, bytes) {
     let s = '';
     for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-    try { localStorage.setItem(SONS, btoa(s)); } catch (e) { /* sem localStorage */ }
+    try { localStorage.setItem(BLOCOS[area], btoa(s)); } catch (e) { /* sem localStorage */ }
   }
 
   // iOS: o Web Audio fica mudo com a chave de silêncio, a menos que a sessão de áudio da página
@@ -135,7 +139,7 @@
       }
       node = new AudioWorkletNode(ctx, 'openchord', {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-        processorOptions: { wasm: b64(WASM_B64), keys: variant, store: lerSons() },
+        processorOptions: { wasm: b64(WASM_B64), keys: variant, stores: lerBlocos() },
       });
       node.port.onmessage = (e) => fromWorklet(e.data);
       node.connect(ctx.destination);
@@ -147,6 +151,7 @@
         : 'Passe o mouse sobre um controle para ver o que ele faz.';
       send({ t: 'bat', mv: +$('#bat').value });
       send({ t: 'jack', v: $('#jack').checked ? 1 : 0 });
+      send({ t: 'usb', v: $('#usb').checked ? 1 : 0 });
     })().catch((e) => {
       $('#msg').textContent = 'O áudio não iniciou: ' + (e && e.message ? e.message : e);
       starting = null;
@@ -176,7 +181,7 @@
     if (m.t === 'ready') { info = m; buildKeys(); buildTables(); legendasJoy(); }
     else if (m.t === 'fb') drawOled(m.fb);
     else if (m.t === 'dbg') updateDebug(m.d, m.chord, m.sounds);
-    else if (m.t === 'store') gravarSons(m.bytes);
+    else if (m.t === 'store') gravarBloco(m.area, m.bytes);
     else if (m.t === 'midi') onMidi(m.bytes);
     else if (m.t === 'error') $('#msg').textContent = 'Erro no núcleo: ' + m.msg;
   }
@@ -454,7 +459,7 @@
   $('#variant').addEventListener('change', (e) => {
     variant = +e.target.value;
     info = null;
-    send({ t: 'init', keys: variant, store: lerSons() });
+    send({ t: 'init', keys: variant, stores: lerBlocos() });
     if (!node) buildKeys();
   });
   $('#bat').addEventListener('input', (e) => send({ t: 'bat', mv: +e.target.value }));
@@ -463,9 +468,10 @@
     $('#jack-fone').classList.toggle('plugado', e.target.checked);
   });
   $('#jack-fone').addEventListener('click', () => $('#jack').click());
+  $('#usb').addEventListener('change', (e) => send({ t: 'usb', v: e.target.checked ? 1 : 0 }));
   // Depois de mexer num controle do painel o foco volta para a página; senão as setas e os
   // números ficariam com ele e o aparelho pararia de responder ao teclado.
-  ['#variant', '#bat', '#jack', '#midi-out'].forEach((q) => $(q).addEventListener('change', (e) => e.target.blur()));
+  ['#variant', '#bat', '#jack', '#usb', '#midi-out'].forEach((q) => $(q).addEventListener('change', (e) => e.target.blur()));
 
   let muxRows = [], gpioCells = {};
   function chFunction(ch) {
@@ -604,11 +610,17 @@
         : 'efeitos desligados'],
     ]);
     $('#speaker').classList.toggle('mudo', !d[DBG.speaker]);
+    const bloqueios = ['som', 'modo andando', 'gravação', 'clock MIDI', 'USB']
+      .filter((_, b) => d[DBG.blocks] & (1 << b));
     $('#batv').innerHTML = kv([
       ['bateria simulada', (d[DBG.batSim] / 1000).toFixed(2) + ' V'],
       ['no C9 (ADC)', `${d[DBG.batAdcMv]} mV · bruto ${d[DBG.raw + 9]}`],
-      ['estimada', `${(d[DBG.batMv] / 1000).toFixed(2)} V · ${d[DBG.batPct]}%`],
+      ['estimada', `${(d[DBG.batMv] / 1000).toFixed(2)} V · ${d[DBG.batPct]}% · ${['ok', 'baixa', 'crítica'][d[DBG.batLevel]]}`],
+      ['energia', `${POWER[d[DBG.power]]} · parado há ${d[DBG.idleS]} s`],
+      ['não dorme por', bloqueios.length ? bloqueios.join(', ') : `nada (livre há ${d[DBG.quietS]} s)`],
     ]);
+    // Escurecido: a placa baixa o contraste do OLED; aqui, o brilho do canvas.
+    $('#oled').style.filter = d[DBG.power] === 1 ? 'brightness(0.35)' : '';
   }
 
   // ------------------------------------------------------------------ MIDI
