@@ -191,6 +191,13 @@ extern "C" void app_main(void) {
   // A linha do delay (576 KB) vem do malloc do init: na PSRAM (sdkconfig.defaults).
   const void* dly = s_dev.synth().delay_memory();
   ESP_LOGI(TAG, "delay: %s", !dly ? "sem memória, mudo" : esp_ptr_external_ram(dly) ? "linha na PSRAM" : "linha na RAM interna");
+  // O looper (4 trilhas e o desfazer, 19,2 MB) também: sem PSRAM, o malloc falha e ele fica desligado.
+  const openchord::Looper& lp = s_dev.synth().looper();
+  if (!lp.ok())
+    ESP_LOGW(TAG, "loop: sem memória, looper desligado");
+  else
+    ESP_LOGI(TAG, "loop: %d trilhas de %u s %s", openchord::kLoopTracks, (unsigned)(lp.capacity() / 48000),
+             esp_ptr_external_ram(lp.memory()) ? "na PSRAM" : "na RAM interna");
 
   s_fb_lock = xSemaphoreCreateMutex();
   memcpy(s_fb, s_dev.framebuffer(), sizeof s_fb);

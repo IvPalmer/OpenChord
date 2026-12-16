@@ -273,8 +273,16 @@ struct Bench {
   uint8_t midi[kMidiMax];
   uint32_t midi_t[kMidiMax];
   int midi_n = 0;
-  explicit Bench(int keys = 7) : dev(*new Device) {
+  // audio: cada tique também gera 48 quadros, como no simulador (o looper precisa do áudio andando);
+  // com cap, guarda a saída (até cap_max quadros).
+  bool audio = false;
+  float* cap_l = nullptr;
+  float* cap_r = nullptr;
+  int cap_n = 0, cap_max = 0;
+  // loop_s: segundos do looper (-1: o padrão da placa; 0: sem memória).
+  explicit Bench(int keys = 7, int loop_s = -1) : dev(*new Device) {
     if (keys == 14) config_14_keys(cfg); else config_7_keys(cfg);
+    if (loop_s >= 0) cfg.loop_seconds = (uint8_t)loop_s;
     hal.configure(cfg);
     dev.init(&hal, cfg);
     run(20);  // joystick calibra o centro
@@ -287,6 +295,14 @@ struct Bench {
     for (int i = 0; i < ms; i++) {
       hal.tick();
       dev.control_tick();
+      if (audio) {
+        float L[48], R[48];
+        dev.render(L, R, 48);
+        for (int j = 0; j < 48 && cap_l && cap_n < cap_max; j++, cap_n++) {
+          cap_l[cap_n] = L[j];
+          cap_r[cap_n] = R[j];
+        }
+      }
       int n = dev.midi_pop(midi + midi_n, kMidiMax - midi_n);
       for (int j = 0; j < n; j++) midi_t[midi_n + j] = dev.now_ms() - 1;  // o tique que gerou
       midi_n += n;
@@ -337,6 +353,7 @@ struct Bench {
   // Tecla segurada, depois um toque curto do botão f: ajusta a tecla.
   void edit(int f) { run(kLate); tap_fn(f); }
   void click_joy() { hal.set_joy_sw(true); run(6); hal.set_joy_sw(false); run(6); }
+  void hold_joy(int ms) { hal.set_joy_sw(true); run(ms); hal.set_joy_sw(false); run(6); }
   // Atalhos dos testes de som, sem o menu (o menu tem testes próprios).
   void engine_set_sound(int layer, int id) { dev.engine_for_test().set_sound(layer, id); run(1); }
   void engine_set_param(int layer, int p, int v) { dev.engine_for_test().set_param(layer, p, v); run(1); }
@@ -1163,6 +1180,19 @@ static void test_menu_pages() {
         probe.battery_mv = (uint16_t)(4200 - v);
         probe.battery_pct = (uint8_t)(100 - (v & 1) * 90);
         probe.usb = v & 1;
+        // Looper: todos os estados, a trilha 4, o pan mais largo, "livre" e os números de compassos.
+        probe.loop_ok = v % 7 != 0;
+        probe.loop = (uint8_t)(v % 6);
+        probe.loop_track = probe.loop_rec = (uint8_t)(v % 4);
+        probe.loop_content = (uint8_t)(v & 15);
+        probe.loop_undo = v & 1;
+        probe.loop_bars = (uint8_t)(v % 9);
+        for (int t = 0; t < kLoopTracks; t++) {
+          probe.loop_pan[t] = (int8_t)(v & 1 ? -kLoopPanMax : kLoopPanMax);
+          probe.loop_level[t] = 100;
+          probe.loop_mute[t] = v & 2;
+        }
+        probe.loop_master = 100;
         if (v & 1) {
           probe.sound[0] = probe.sound[1] = (uint8_t)(kSoundUser + 7);
           for (auto& f : probe.fav) f = (uint8_t)(kSoundUser + 7);
@@ -1196,6 +1226,8 @@ static void test_menu_pages() {
       sb.add(kDivisions[d].name).add(" ").add(arp_pattern_name(a));
       row = row && Display::text_width(buf) + 6 <= tempo_x;
     }
+  // No LOOP, a última linha é a trilha e o nível dela.
+  row = row && Display::text_width("trilha 4 100%") + 6 <= tempo_x;
   CHECK(row);
 
   Bench b;
@@ -4090,6 +4122,695 @@ static void test_display() {
   CHECK(b.dev.frame_id() != id);  // a tela mudou e o aparelho avisou
 }
 
+// ------------------------------------------------------------------ looper (issue #8)
+// O looper sozinho: blocos de 48 quadros de uma entrada in(quadro, l, r), com a saída em out.
+struct LoopRig {
+  Looper lp;
+  uint32_t t = 0;  // quadros desde o começo
+  bool stereo = true;
+  LoopRig(int seconds, int bpm) {
+    lp.alloc(seconds);
+    lp.reset();
+    lp.set_bpm(bpm);
+  }
+  void cmd(int op, int track = 0, int v = 0) { lp.command((uint8_t)op, (uint8_t)track, v); }
+  template <class In, class Out>
+  void run(uint32_t frames, In in, Out out) {
+    float L[48], R[48];
+    while (frames > 0) {
+      int n = frames < 48 ? (int)frames : 48;
+      for (int i = 0; i < n; i++) in(t + (uint32_t)i, L[i], R[i]);
+      lp.process(L, R, n, stereo);
+      for (int i = 0; i < n; i++) out(t + (uint32_t)i, L[i], R[i]);
+      t += (uint32_t)n;
+      frames -= (uint32_t)n;
+    }
+  }
+  template <class In>
+  void feed(uint32_t frames, In in) { run(frames, in, [](uint32_t, float, float) {}); }
+  void silence(uint32_t frames) { feed(frames, [](uint32_t, float& l, float& r) { l = r = 0; }); }
+};
+
+static auto dc(float a, float b) {
+  return [a, b](uint32_t, float& l, float& r) { l = a; r = b; };
+}
+
+static void test_loop_bars() {
+  printf("looper: comprimento em compassos no BPM (issue #8)\n");
+  CHECK(loop_bar_frames(1, 120) == 96000 && loop_bar_frames(4, 120) == 384000);
+  CHECK(loop_bar_frames(1, 70) == 164571 && loop_bar_frames(3, 40) == 864000);
+  CHECK(loop_bars_near(134400, 120) == 1 && loop_bars_near(153600, 120) == 2 && loop_bars_near(1000, 120) == 1);
+  // Quanto cabe: 20 s na placa, 8 s no simulador (os números do plano).
+  CHECK(loop_bars_fit(960000, 120) == 10 && loop_bars_fit(960000, 96) == 8 && loop_bars_fit(960000, 40) == 3);
+  CHECK(loop_bars_fit(384000, 120) == 4 && loop_bars_fit(384000, 40) == 1);
+  // Os 6 s mínimos cabem um compasso em qualquer BPM, e o arredondamento nunca passa do fim.
+  bool ok = true;
+  for (int bpm = kBpmMin; bpm <= kBpmMax; bpm++) {
+    int n = loop_bars_fit(288000, bpm);
+    ok = ok && n >= 1 && loop_bar_frames(n, bpm) <= 288000 && loop_bar_frames(n + 1, bpm) > 288000;
+  }
+  CHECK(ok);
+}
+
+static void test_loop_take() {
+  printf("looper: a primeira gravação fecha no compasso, e a volta fica alinhada à amostra (issue #8)\n");
+  auto none = [](uint32_t, float, float) {};
+  {
+    // Compassos fixos a 70 BPM: 164 571 quadros, que não é múltiplo do bloco de 48, então o loop fecha
+    // no meio de um bloco. Os impulsos dos quadros 0 e 12 345 voltam exatamente a cada volta.
+    LoopRig r(6, 70);
+    uint32_t L = loop_bar_frames(1, 70);
+    r.cmd(kLoopOpRec, 0, 1);
+    CHECK(r.lp.state() == kLoopRec && r.lp.length() == L && r.lp.content() == 0);
+    uint32_t hit[8] = {};
+    float val[8] = {};
+    int n = 0;
+    r.run(3 * L + 100,
+          [](uint32_t t, float& l, float& rr) {
+            l = rr = 0;
+            if (t == 0) l = 0.5f;
+            if (t == 12345) rr = -0.25f;
+          },
+          [&](uint32_t t, float l, float rr) {
+            if (t >= L && (l != 0.f || rr != 0.f) && n < 8) {
+              hit[n] = t;
+              val[n++] = l != 0.f ? l : rr;
+            }
+          });
+    CHECK(r.lp.state() == kLoopPlay && r.lp.length() == L && r.lp.played() == 3 * L + 100);
+    CHECK(n == 5 && hit[0] == L && hit[1] == L + 12345 && hit[2] == 2 * L && hit[3] == 2 * L + 12345 &&
+          hit[4] == 3 * L);
+    CHECK(val[0] == 0.5f && val[1] == -0.25f && val[4] == 0.5f);
+  }
+  {
+    // Livre, fechando em 1,4 compasso a 120 BPM: arredonda para 1. O que passou da barra (o impulso
+    // do quadro 96 500) é somado no começo, e a volta continua de onde está.
+    LoopRig r(6, 120);
+    r.cmd(kLoopOpRec);
+    r.feed(134400, [](uint32_t t, float& l, float& rr) {
+      l = rr = 0;
+      if (t == 100) l = 0.25f;
+      if (t == 96500) l = 0.5f;
+    });
+    CHECK(r.lp.state() == kLoopRec && r.lp.length() == 0);
+    r.cmd(kLoopOpClose);
+    CHECK(r.lp.state() == kLoopPlay && r.lp.length() == 96000);
+    uint32_t hit[4] = {};
+    int n = 0;
+    r.run(96000, dc(0, 0), [&](uint32_t t, float l, float) {
+      if (l != 0.f && n < 4) hit[n++] = t;
+    });
+    CHECK(n == 2 && hit[0] == 192100 && hit[1] == 192500);
+    CHECK(r.lp.sample(0, 500, 0) == 0.5f && r.lp.sample(0, 100, 0) == 0.25f);
+  }
+  {
+    // 1,6 compasso: arredonda para 2; grava até a barra e passa a tocar sozinho.
+    LoopRig r(6, 120);
+    r.cmd(kLoopOpRec);
+    r.feed(153600, [](uint32_t t, float& l, float& rr) { l = rr = t == 150000 ? 0.5f : 0.f; });
+    r.cmd(kLoopOpClose);
+    CHECK(r.lp.state() == kLoopRec && r.lp.length() == 192000);
+    r.cmd(kLoopOpClose);  // um segundo clique não muda nada
+    CHECK(r.lp.state() == kLoopRec && r.lp.length() == 192000);
+    r.silence(192000 - 153600);
+    CHECK(r.lp.state() == kLoopPlay && r.lp.content() == 1);
+    uint32_t hit = 0;
+    r.run(192000, dc(0, 0), [&](uint32_t t, float l, float) {
+      if (l != 0.f && !hit) hit = t;
+    });
+    CHECK(hit == 192000 + 150000);
+  }
+  {
+    // No fim da memória (6 s a 100 BPM: cabem 2 compassos de 115 200), fecha sozinho no que cabe; o
+    // fim (o impulso do último quadro) vai para o começo.
+    LoopRig r(6, 100);
+    r.cmd(kLoopOpRec);
+    r.feed(288000 + 480, [](uint32_t t, float& l, float& rr) { l = rr = t == 287999 ? 0.5f : 0.f; });
+    CHECK(r.lp.limits() == 1 && r.lp.length() == 230400 && r.lp.state() == kLoopPlay);
+    r.silence(48 * 20);
+    CHECK(r.lp.sample(0, 287999 - 230400, 0) == 0.5f);
+  }
+  {
+    // Parar na primeira gravação fecha no compasso mais perto e para; o play seguinte é do começo.
+    LoopRig r(6, 120);
+    r.cmd(kLoopOpRec);
+    r.silence(150000);
+    r.cmd(kLoopOpStop);
+    CHECK(r.lp.state() == kLoopStopped && r.lp.length() == 192000 && r.lp.played() == 0);
+    r.silence(4800);
+    CHECK(r.lp.played() == 0);
+    r.cmd(kLoopOpPlay);
+    CHECK(r.lp.state() == kLoopPlay && r.lp.played() == 0);
+    r.run(480, dc(0, 0), none);
+    CHECK(r.lp.played() == 480);
+  }
+}
+
+static void test_loop_overdub_undo() {
+  printf("looper: sobreposição na trilha escolhida e desfazer (issue #8)\n");
+  auto none = [](uint32_t, float, float) {};
+  LoopRig r(6, 120);
+  r.cmd(kLoopOpRec, 0, 1);
+  r.feed(96000, dc(0.25f, 0.125f));
+  CHECK(r.lp.state() == kLoopPlay && r.lp.content() == 1 && r.lp.can_undo());
+  // Somando na T2, vazia: sai o que entra mais a T1; a T1 não muda.
+  r.cmd(kLoopOpDub, 1);
+  CHECK(r.lp.state() == kLoopDub && r.lp.rec_track() == 1);
+  bool ok = true;
+  r.run(96000, dc(0.5f, 0.5f), [&](uint32_t, float l, float rr) { ok = ok && l == 0.75f && rr == 0.625f; });
+  r.cmd(kLoopOpPunchOut);
+  CHECK(ok && r.lp.state() == kLoopPlay && r.lp.content() == 3);
+  CHECK(r.lp.sample(1, 0, 0) == 0.5f && r.lp.sample(1, 95999, 1) == 0.5f);
+  CHECK(r.lp.sample(0, 5000, 0) == 0.25f && r.lp.sample(0, 5000, 1) == 0.125f);
+  // Somando de novo na T1: soma ao que estava; o que entra não toca duas vezes.
+  r.cmd(kLoopOpDub, 0);
+  ok = true;
+  r.run(96000, dc(0.1f, 0.f), [&](uint32_t, float l, float) { ok = ok && fabsf(l - 0.85f) < 1e-4f; });
+  r.cmd(kLoopOpPunchOut);
+  CHECK(ok && fabsf(r.lp.sample(0, 1234, 0) - 0.35f) < 2e-4f && r.lp.sample(0, 1234, 1) == 0.125f);
+  // Desfazer: a T1 volta ao que era. A volta já soa certa no bloco seguinte, antes da cópia acabar.
+  r.cmd(kLoopOpUndo);
+  CHECK(!r.lp.can_undo() && r.lp.state() == kLoopPlay && r.lp.content() == 3);
+  ok = true;
+  r.run(96000, dc(0, 0), [&](uint32_t, float l, float) { ok = ok && l == 0.75f; });
+  CHECK(ok && r.lp.sample(0, 1234, 0) == 0.25f && r.lp.sample(0, 95999, 0) == 0.25f);
+  r.cmd(kLoopOpUndo);  // um nível só
+  CHECK(r.lp.sample(0, 1234, 0) == 0.25f && r.lp.content() == 3);
+  // Desfazer uma sobreposição numa trilha vazia: ela volta a vazia.
+  r.cmd(kLoopOpDub, 2);
+  r.feed(48000, dc(0.1f, 0.1f));
+  r.cmd(kLoopOpPunchOut);
+  CHECK(r.lp.content() == 7);
+  r.cmd(kLoopOpUndo);
+  CHECK(r.lp.content() == 3 && r.lp.sample(2, 100, 0) == 0.f);
+  // Desfazer gravando: para e descarta o que entrou (a T2 tinha 0,5 entre 48 000 e 52 800).
+  r.cmd(kLoopOpDub, 1);
+  r.feed(4800, dc(0.2f, 0.f));
+  CHECK(r.lp.state() == kLoopDub);
+  r.cmd(kLoopOpUndo);
+  CHECK(r.lp.state() == kLoopPlay);
+  r.silence(48 * 40);
+  CHECK(r.lp.sample(1, 50000, 0) == 0.5f);
+  // Uma sobreposição pedida logo depois do desfazer espera a cópia acabar: nada se mistura.
+  r.cmd(kLoopOpDub, 0);
+  r.feed(96000, dc(0.2f, 0.f));
+  r.cmd(kLoopOpPunchOut);
+  r.cmd(kLoopOpUndo);
+  r.cmd(kLoopOpDub, 0);
+  r.feed(96000, dc(0.2f, 0.f));
+  r.cmd(kLoopOpPunchOut);
+  int old = 0, now = 0;
+  ok = true;
+  for (uint32_t f = 0; f < 96000; f += 97) {
+    float v = r.lp.sample(0, f, 0);
+    if (fabsf(v - 0.25f) < 1e-4f) old++;
+    else if (fabsf(v - 0.45f) < 2e-4f) now++;
+    else ok = false;
+  }
+  printf("  sobreposição depois do desfazer: %d pontos esperaram a cópia, %d gravados\n", old, now);
+  CHECK(ok && now > 900 && old < 30);
+  // Desfazer a primeira gravação (ou durante ela) esvazia o loop.
+  LoopRig r2(6, 120);
+  r2.cmd(kLoopOpRec, 0, 1);
+  r2.feed(96000, dc(0.25f, 0.25f));
+  r2.cmd(kLoopOpUndo);
+  CHECK(r2.lp.state() == kLoopEmpty && r2.lp.content() == 0 && r2.lp.length() == 0);
+  r2.cmd(kLoopOpRec, 0, 0);
+  r2.feed(4800, dc(0.25f, 0.25f));
+  r2.cmd(kLoopOpUndo);
+  CHECK(r2.lp.state() == kLoopEmpty && r2.lp.content() == 0);
+  r2.run(4800, dc(0, 0), none);
+}
+
+static void test_loop_mixer() {
+  printf("looper: mixer (nível, mudo, pan só no fone, nível do loop) e a folga com 4 trilhas (issue #8)\n");
+  LoopRig r(6, 120);
+  r.cmd(kLoopOpRec, 0, 1);
+  r.feed(96000, dc(0.25f, 0.25f));
+  r.cmd(kLoopOpDub, 1);
+  r.feed(96000, dc(0.5f, 0.5f));
+  r.cmd(kLoopOpPunchOut);
+  float l = 0, rr = 0;
+  auto settle = [&]() { r.run(480, dc(0, 0), [&](uint32_t, float a, float b) { l = a; rr = b; }); };
+  settle();
+  CHECK(l == 0.75f && rr == 0.75f);
+  r.cmd(kLoopOpLevel, 1, 50);
+  settle();
+  CHECK(fabsf(l - 0.5f) < 1e-5f && fabsf(rr - 0.5f) < 1e-5f);
+  // Mudo: numa rampa de 5 ms, sem degrau.
+  r.cmd(kLoopOpMute, 0, 1);
+  float prev = l, step = 0;
+  r.run(480, dc(0, 0), [&](uint32_t, float a, float) {
+    step = fabsf(a - prev) > step ? fabsf(a - prev) : step;
+    prev = a;
+  });
+  CHECK(fabsf(prev - 0.25f) < 1e-5f && step < 0.25f / 240.f * 1.01f);
+  // Pan D50 na T2, no fone: a esquerda vai a zero.
+  r.cmd(kLoopOpPan, 1, 50);
+  settle();
+  CHECK(fabsf(l) < 1e-6f && fabsf(rr - 0.25f) < 1e-5f);
+  // No alto-falante o pan não vale.
+  r.stereo = false;
+  settle();
+  CHECK(fabsf(l - 0.25f) < 1e-5f && l == rr);
+  r.stereo = true;
+  r.cmd(kLoopOpMaster, 0, 50);
+  settle();
+  CHECK(fabsf(rr - 0.125f) < 1e-5f);
+  // Folga: 4 trilhas no fundo de escala (±2; a entrada satura), em fase, somariam 8. O limitador da
+  // soma segura no teto de 1,0, sem NaN.
+  LoopRig q(6, 120);
+  auto loud = [](uint32_t t, float& a, float& b) { a = b = (t / 24) % 2 ? 4.f : -4.f; };
+  q.cmd(kLoopOpRec, 0, 1);
+  q.feed(96000, loud);
+  for (int t = 1; t < kLoopTracks; t++) {
+    q.cmd(kLoopOpDub, t);
+    q.feed(96000, loud);
+    q.cmd(kLoopOpPunchOut);
+  }
+  CHECK(q.lp.content() == 15 && fabsf(q.lp.sample(3, 100, 0)) > 1.99f);
+  float pk = 0;
+  bool finite = true;
+  q.run(96000, dc(0, 0), [&](uint32_t, float a, float b) {
+    finite = finite && a == a && b == b;
+    a = fabsf(a) > fabsf(b) ? fabsf(a) : fabsf(b);
+    pk = a > pk ? a : pk;
+  });
+  printf("  4 trilhas no máximo: pico %.4f, limitador em %.3f\n", pk, q.lp.limiter());
+  CHECK(finite && pk <= 1.0f + 1e-6f && pk > 0.99f && q.lp.limiter() < 0.2f);
+  // Uma trilha abaixo do teto passa intacta.
+  CHECK(r.lp.limiter() == 1.f);
+}
+
+// Grava o primeiro loop pelo clique: arma, segura a tecla key por ms (a partir da primeira nota) e
+// fecha com o clique em total ms, no compasso mais perto.
+static void loop_take(Bench& b, int key, int hold_ms, int total_ms) {
+  b.click_joy();
+  b.press(key);
+  b.run(hold_ms - 6);
+  b.release(key);
+  b.run(total_ms - hold_ms - 6 - 3);
+  b.click_joy();
+}
+
+static void enter_loop(Bench& b) { b.with_red([&] { b.press(6); b.release(6); }); }
+
+static void test_loop_transport() {
+  printf("looper: transporte pelo clique do joystick no LOOP (issue #8)\n");
+  Bench b;
+  b.audio = true;
+  Engine& en = b.dev.engine_for_test();
+  const EngineState& e = b.dev.engine();
+  CHECK(e.loop_ok && e.loop == kLoopEmpty && b.dev.synth().looper().capacity() == 960000);
+  // MODO + 7: LOOP, com o estilo do último modo de acorde (ARP aqui).
+  b.with_red([&] { b.press(3); b.release(3); });
+  enter_loop(b);
+  CHECK(e.mode == kModeLoop && e.style == kModeArp && e.overlay == kOvMode);
+  b.click_joy();
+  CHECK(e.loop == kLoopArmed && !en.tempo_locked() && !en.transport_active());
+  b.click_joy();
+  CHECK(e.loop == kLoopEmpty);
+  // Segurar na ESPERA desarma; o progresso aparece antes.
+  b.click_joy();
+  b.hal.set_joy_sw(true);
+  b.run(300);
+  CHECK(e.overlay == kOvLoop && e.loop_msg == kLmHoldStop && e.hold_press >= 50);
+  b.run(300);
+  b.hal.set_joy_sw(false);
+  b.run(6);
+  CHECK(e.loop == kLoopEmpty && e.overlay != kOvLoop);
+  // Armado, a primeira nota começa a gravação; ela sai no mesmo tique, arpejada (o estilo ficou).
+  b.click_joy();
+  int mark = b.midi_n;
+  b.press(0);
+  CHECK(e.loop == kLoopRec && e.loop_rec == 0 && b.count(0x90, -1, mark) >= 1);
+  CHECK(en.transport_active() && (en.sleep_blocks() & kBlockTransport) && (en.sleep_blocks() & kBlockRunning));
+  b.run(1400);
+  b.release(0);
+  b.run(1400 - 21);
+  b.click_joy();  // 2,8 s: 1,4 compasso a 120 BPM, fecha em 1
+  CHECK(e.loop == kLoopPlay && e.loop_len == 96000 && e.loop_content == 1);
+  // MODO + girar escolhe a trilha; o clique soma nela; gravando, a trilha não muda.
+  b.with_red([&] { b.turn(1); });
+  CHECK(e.loop_track == 1 && e.overlay == kOvLoop && e.loop_msg == kLmTrack);
+  b.click_joy();
+  CHECK(e.loop == kLoopDub && e.loop_rec == 1);
+  b.with_red([&] { b.turn(1); });
+  CHECK(e.loop_track == 1 && e.loop_msg == kLmRecTrack && e.ov_arg == 1);
+  b.press(4);
+  b.run(500);
+  b.release(4);
+  b.run(1500);
+  b.click_joy();
+  CHECK(e.loop == kLoopPlay && e.loop_content == 3 && e.loop_undo);
+  // Segurar 0,5 s para; o clique seguinte toca do começo.
+  b.hold_joy(600);
+  CHECK(e.loop == kLoopStopped && !en.transport_active() && !(en.sleep_blocks() & kBlockTransport));
+  b.click_joy();
+  CHECK(e.loop == kLoopPlay && e.loop_pos < 48 * 20);
+  // Fora do LOOP o loop continua, e o clique volta a ser o STOP das notas.
+  b.tap_fn(2);
+  CHECK(e.mode == kModeChord && e.loop == kLoopPlay);
+  b.click_joy();
+  CHECK(e.loop == kLoopPlay && e.overlay == kOvStop);
+  // No alto-falante, com pan, L == R; e o loop soando (sem tecla) não satura no volume padrão.
+  enter_loop(b);
+  b.menu_item(kPageLoop, 5);
+  b.turn(10);
+  b.menu_close();
+  CHECK(e.loop_pan[1] == 50);
+  float L[48 * 50], R[48 * 50];
+  b.cap_l = L;
+  b.cap_r = R;
+  b.cap_n = 0;
+  b.cap_max = 48 * 50;
+  uint32_t clip = b.dev.synth().clipped_samples();
+  b.run(50);
+  bool mono = b.cap_n == 48 * 50, sound = false;
+  for (int i = 0; i < b.cap_n; i++) {
+    mono = mono && L[i] == R[i];
+    sound = sound || L[i] != 0.f;
+  }
+  b.cap_l = b.cap_r = nullptr;
+  CHECK(mono && sound && b.dev.synth().clipped_samples() == clip);
+}
+
+static void test_loop_menu() {
+  printf("looper: página LOOP do menu, com confirmação para apagar (issue #8)\n");
+  Bench b;
+  b.audio = true;
+  const EngineState& e = b.dev.engine();
+  char v[16];
+  CHECK_STR(kMenuPages[kPageLoop].name, "LOOP");
+  // compassos: 1 (a gravação fecha sozinha na barra).
+  b.menu_item(kPageLoop, 7);
+  Engine::menu_value(e, kMiLoopBars, v, sizeof v);
+  CHECK_STR(v, "livre");
+  b.turn(1);
+  b.click_enc();
+  CHECK(e.loop_bars == 1 && e.menu_level == 2);
+  // transporte: arma; a caixa mostra o estado novo.
+  b.turn(-7);
+  Engine::menu_value(e, kMiLoopTransport, v, sizeof v);
+  CHECK_STR(v, "vazio");
+  b.click_enc();
+  CHECK(e.loop == kLoopArmed && e.overlay == kOvLoop && e.loop_msg == kLmState);
+  b.press(2);
+  b.run(300);
+  b.release(2);
+  b.run(1900);
+  CHECK(e.loop == kLoopPlay && e.loop_len == 96000);
+  Engine::menu_value(e, kMiLoopTransport, v, sizeof v);
+  CHECK_STR(v, "tocando");
+  // trilha, nível, mudo, pan.
+  b.turn(2);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  CHECK(e.loop_track == 1);
+  Engine::menu_value(e, kMiLoopTrack, v, sizeof v);
+  CHECK_STR(v, "T2 vazia");
+  b.turn(1);
+  b.click_enc();
+  b.turn(-2);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(-10);
+  b.click_enc();
+  CHECK(e.loop_level[1] == 90 && e.loop_mute[1] && e.loop_pan[1] == -50 && e.loop_level[0] == 100);
+  Engine::menu_value(e, kMiLoopPan, v, sizeof v);
+  CHECK_STR(v, "E50");
+  Engine::menu_value(e, kMiLoopMute, v, sizeof v);
+  CHECK_STR(v, "sim");
+  // Somando na T2 pelo transporte; desfazer volta a T2 a vazia.
+  b.turn(-5);
+  CHECK(e.menu_item == 0);
+  b.click_enc();
+  CHECK(e.loop == kLoopDub && e.loop_rec == 1);
+  b.press(4);
+  b.run(200);
+  b.release(4);
+  b.click_enc();
+  CHECK(e.loop == kLoopPlay && e.loop_content == 3);
+  Engine::menu_value(e, kMiLoopUndo, v, sizeof v);
+  CHECK_STR(v, "T2");
+  b.turn(8);
+  b.click_enc();
+  CHECK(e.loop_content == 1 && !e.loop_undo && e.overlay == kOvLoop && e.loop_msg == kLmUndo);
+  Engine::menu_value(e, kMiLoopUndo, v, sizeof v);
+  CHECK_STR(v, "nada");
+  // apagar trilha (a T1): o primeiro clique pergunta, girar cancela, o segundo clique apaga.
+  b.turn(-6);
+  b.click_enc();
+  b.turn(-1);
+  b.click_enc();
+  CHECK(e.loop_track == 0);
+  b.turn(7);
+  CHECK(e.menu_item == 9);
+  b.click_enc();
+  CHECK(e.confirm && e.loop_content == 1);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "APAGAR A TRILHA") && screen_has(b.dev, "clique: apaga"));
+  b.turn(1);
+  CHECK(!e.confirm && e.menu_item == 9 && e.loop_content == 1);
+  b.click_enc();
+  b.click_enc();
+  CHECK(!e.confirm && e.loop_content == 0 && e.loop == kLoopEmpty && e.loop_msg == kLmCleared);
+  CHECK(!e.loop_mute[0]);
+  // Apagar uma trilha vazia só avisa.
+  b.click_enc();
+  CHECK(!e.confirm && e.loop_msg == kLmEmptyTrack);
+  // apagar tudo, com a mesma caixa; tira os mudos.
+  b.turn(-9);
+  b.click_enc();
+  b.press(0);
+  b.run(300);
+  b.release(0);
+  b.run(1900);
+  CHECK(e.loop == kLoopPlay && e.loop_mute[1]);
+  b.turn(10);
+  CHECK(e.menu_item == 10);
+  b.click_enc();
+  CHECK(e.confirm);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "APAGAR TODO O LOOP") && screen_has(b.dev, "1 TRILHA", 2));
+  b.click_enc();
+  CHECK(!e.confirm && e.loop == kLoopEmpty && e.loop_content == 0 && !e.loop_mute[1]);
+  b.render_peak(1);
+  CHECK(b.dev.synth().looper().state() == kLoopEmpty && b.dev.synth().looper().content() == 0);
+}
+
+static void test_loop_tempo_clock() {
+  printf("looper: BPM travado com loop e MIDI clock no começo do loop (issue #8)\n");
+  Bench b;
+  b.audio = true;
+  Engine& en = b.dev.engine_for_test();
+  const EngineState& e = b.dev.engine();
+  en.set_bpm(100);
+  en.save_preset(0);  // P1 a 100 BPM
+  en.set_bpm(120);
+  b.menu_item(kPageLoop, 7);
+  b.turn(1);  // compassos: 1
+  b.menu_close();
+  en.set_clock_out(true);
+  b.run(1);
+  enter_loop(b);
+  // Na ESPERA o BPM ainda muda.
+  b.click_joy();
+  en.set_bpm(121);
+  CHECK(e.loop == kLoopArmed && e.bpm == 121);
+  en.set_bpm(120);
+  int mark = b.midi_n;
+  b.press(0);
+  int st = b.find(kMidiStart, -1, mark);
+  CHECK(st >= 0 && b.midi[st + 1] == kMidiClock && b.find(0x90, -1, mark) > st);
+  uint32_t t0 = b.midi_t[st];
+  b.release(0);
+  // 10 voltas e meia: 96 pulsos por volta desde o start, sem escorregar.
+  b.run(21000 - 6);
+  CHECK(e.loop == kLoopPlay && e.loop_len == 96000);
+  int clocks = b.count(kMidiClock, -1, st);
+  int expect = 10 * 96 + (int)((uint64_t)e.loop_pos * 96 / 96000) + 1;
+  printf("  %d pulsos em %u ms (esperado %d, posição %u)\n", clocks, b.dev.now_ms() - t0, expect, e.loop_pos);
+  CHECK(clocks == expect && e.loop_pos > 47000 && e.loop_pos < 49000);
+  // Com loop, o BPM não muda: menu, tap e preset.
+  en.set_bpm(100);
+  CHECK(e.bpm == 120 && e.overlay == kOvLoop && e.loop_msg == kLmTempoLocked);
+  b.menu_item(kPageTempo, 0);
+  b.turn(-5);
+  CHECK(e.bpm == 120 && e.overlay == kOvLoop && e.loop_msg == kLmTempoLocked);
+  b.menu_close();
+  b.with_red([&] { b.click_joy(); b.run(400); b.click_joy(); });
+  CHECK(e.bpm == 120 && e.loop_msg == kLmTempoLocked && e.loop == kLoopPlay);
+  b.with_fn(0, [&] { b.press(0); b.release(0); });  // HOLD + 1: P1 (gravado no ACORDE)
+  CHECK(e.overlay == kOvPreset && e.bpm == 120 && e.mode == kModeChord && e.loop == kLoopPlay);
+  enter_loop(b);
+  // Parar manda o stop; o clock segue livre no BPM.
+  mark = b.midi_n;
+  b.hold_joy(600);
+  CHECK(e.loop == kLoopStopped && b.count(kMidiStop, -1, mark) == 1);
+  mark = b.midi_n;
+  b.run(1000);
+  CHECK(b.count(kMidiClock, -1, mark) >= 47 && b.count(kMidiClock, -1, mark) <= 49);
+  // Tocar do começo manda o start de novo.
+  mark = b.midi_n;
+  b.click_joy();
+  CHECK(e.loop == kLoopPlay && b.count(kMidiStart, -1, mark) == 1);
+  // Ligar o clock com o loop tocando: o start espera a próxima volta.
+  en.set_clock_out(false);
+  b.run(500);
+  mark = b.midi_n;
+  en.set_clock_out(true);
+  b.run(1);
+  CHECK(b.find(kMidiStart, -1, mark) < 0);
+  uint32_t before = e.loop_pos;
+  int guard = 0;
+  while (e.loop_pos >= before && guard++ < 3000) {
+    before = e.loop_pos;
+    b.run(1);
+  }
+  b.run(2);
+  st = b.find(kMidiStart, -1, mark);
+  CHECK(st >= 0 && b.count(kMidiClock, -1, mark) <= 3 && e.loop_pos < 48 * 4);
+  // Apagado o loop, o BPM volta a mudar.
+  b.menu_item(kPageLoop, 10);  // apagar tudo: pergunta
+  b.click_enc();               // apaga
+  b.menu_close();
+  CHECK(e.loop == kLoopEmpty);
+  en.set_bpm(100);
+  CHECK(e.bpm == 100);
+}
+
+static void test_loop_power_and_screen() {
+  printf("looper: o repouso espera o loop parar; a tela do LOOP (issue #8)\n");
+  Bench b;
+  b.audio = true;
+  const EngineState& e = b.dev.engine();
+  short_times(b);
+  enter_loop(b);
+  b.run(1500);  // o aviso do modo some
+  to_frame(b);
+  CHECK(screen_has(b.dev, "VAZIO", 2) && screen_has(b.dev, "clique: arma") && screen_has(b.dev, "nao fica salvo"));
+  b.click_joy();
+  to_frame(b);
+  CHECK(screen_has(b.dev, "ESPERA", 2) && screen_has(b.dev, "toque para gravar"));
+  b.click_joy();
+  loop_take(b, 0, 300, 2400);
+  to_frame(b);
+  CHECK(e.loop == kLoopPlay);
+  CHECK(screen_has(b.dev, "TOCANDO", 2) && screen_has(b.dev, "trilha 1 100%") && screen_has(b.dev, "T1", 1, true));
+  b.run(70000);
+  CHECK(b.dev.power_state() != kPowerSleep && (b.dev.power().blocks() & kBlockTransport));
+  b.hold_joy(600);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "PARADO", 2));
+  b.run(61000);
+  CHECK(b.dev.power_state() == kPowerSleep);
+  // Bateria crítica com loop: a tela avisa que ele se perde.
+  Bench c;
+  c.audio = true;
+  enter_loop(c);
+  loop_take(c, 0, 300, 2400);
+  c.hal.set_battery_mv(3300);
+  for (int t = 0; t < 8000 && c.dev.power_state() == kPowerAwake; t++) c.run(1);
+  to_frame(c);
+  CHECK(c.dev.power_state() == kPowerShutdown && c.dev.engine().loop == kLoopStopped);
+  CHECK(screen_has(c.dev, "salvo; loop perdido"));
+}
+
+static void test_loop_no_memory() {
+  printf("looper: sem PSRAM, desligado e o resto tocando (issue #8)\n");
+  Looper lp;
+  CHECK(!lp.alloc(0) && !lp.ok());
+  lp.reset();
+  float L[4] = {0.5f, -0.5f, 0.25f, 0.f}, R[4] = {0.1f, 0.2f, 0.3f, 0.4f};
+  lp.command(kLoopOpRec, 0, 0);
+  lp.process(L, R, 4, true);
+  CHECK(L[0] == 0.5f && R[3] == 0.4f && lp.state() == kLoopEmpty && lp.applied() == 1);
+  Bench b(7, 0);
+  b.audio = true;
+  const EngineState& e = b.dev.engine();
+  CHECK(!e.loop_ok && !b.dev.synth().looper().ok());
+  enter_loop(b);
+  CHECK(e.mode == kModeChord && e.overlay == kOvLoop && e.loop_msg == kLmNoMemory);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "sem memoria"));
+  // O toque do MODO pula o LOOP.
+  b.with_red([&] { b.press(4); b.release(4); });
+  b.tap_fn(2);
+  CHECK(e.mode == kModeChord);
+  char v[16];
+  Engine::menu_value(e, kMiLoopTransport, v, sizeof v);
+  CHECK_STR(v, "desligado");
+  b.menu_item(kPageLoop, 0);
+  CHECK(e.loop == kLoopEmpty && e.loop_msg == kLmNoMemory);
+  b.menu_close();
+  b.press(0);
+  float pk = b.render_peak(100);
+  b.release(0);
+  CHECK(pk > 0.01f && b.dev.engine().chord_on == false);
+}
+
+static void test_loop_hints() {
+  printf("looper: legendas do clique e do MODO pelo modo (issue #8)\n");
+  CHECK_STR(control_hint(kHintJoyClick, kModeChord), "clique: STOP; com tecla: trava o acorde");
+  CHECK_STR(control_hint(kHintModo, kModeChord), "toque: próximo modo; + girar: parâmetro do modo");
+  const char* click = control_hint(kHintJoyClick, kModeLoop);
+  CHECK(strstr(click, "fecha o loop") && strstr(click, "soma na trilha") && strstr(click, "segurar 0,5 s: para"));
+  CHECK(strstr(control_hint(kHintModo, kModeLoop), "trilha do loop"));
+  bool all = true;
+  for (int m = 0; m < kNumModes; m++)
+    for (int c = 0; c < kNumHints; c++) all = all && control_hint(c, m)[0];
+  CHECK(all);
+}
+
+// Pior caso do looper: o pior caso de todos os efeitos (8 + 8 vozes FM) com as 4 trilhas tocando e
+// uma somando.
+static void test_loop_render_cost() {
+  printf("custo do áudio com o looper: 4 trilhas tocando, uma somando, todos os efeitos\n");
+  Sound s = kFactory[1];
+  s.v[kSpWave2] = kWaveFm;
+  s.v[kSpLevel2] = 50;
+  s.v[kSpChorus] = 50;
+  s.v[kSpLfoDepth] = 30;
+  s.v[kSpSustain] = 100;
+  s = all_fx(s);
+  CHECK(g_syn.loop_alloc(8));
+  syn_prep(s, kLayerChord);
+  g_syn.post_sound(kLayerNote, s);
+  for (int l = 0; l < kNumLayers; l++)
+    for (int v = 0; v < kVoicesPerLayer; v++) syn_on(l, 48 + 3 * v + l);
+  g_syn.post(SynthCmd{kCmdLoop, 0, kLoopOpRec, 1});
+  syn_run(2001);
+  for (int t = 1; t < kLoopTracks; t++) {
+    g_syn.post(SynthCmd{kCmdLoop, (uint8_t)t, kLoopOpDub, 0});
+    syn_run(2000);
+    g_syn.post(SynthCmd{kCmdLoop, 0, kLoopOpPunchOut, 0});
+  }
+  g_syn.post(SynthCmd{kCmdLoop, 0, kLoopOpDub, 0});
+  syn_run(1);
+  const Looper& lp = g_syn.looper();
+  CHECK(lp.state() == kLoopDub && lp.content() == 15 && g_syn.active_voices(kLayerChord) == 8);
+  float L[48], R[48];
+  double best = 1e9;
+  for (int rep = 0; rep < 5; rep++) {
+    auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 2000; i++) g_syn.render(L, R, 48);
+    double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 2000;
+    best = us < best ? us : best;
+  }
+  printf("  todos os efeitos e o looper: %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", best,
+         best / 10.0);
+  CHECK(lp.state() == kLoopDub && g_syn.active_voices(kLayerChord) == 8 && g_syn.active_voices(kLayerNote) == 8);
+  CHECK(best < 100.0);
+  g_syn.init();  // o próximo teste começa sem loop
+}
+
 // --placa: os canais do multiplexador do Config, para o alinhamento.py comparar com o modelo 3D.
 static int dump_board() {
   Config c;
@@ -4153,6 +4874,17 @@ int main(int argc, char** argv) {
   test_voice_budget();
   test_render_cost();
   test_display();
+  test_loop_bars();
+  test_loop_take();
+  test_loop_overdub_undo();
+  test_loop_mixer();
+  test_loop_transport();
+  test_loop_menu();
+  test_loop_tempo_clock();
+  test_loop_power_and_screen();
+  test_loop_no_memory();
+  test_loop_hints();
+  test_loop_render_cost();
   printf("%d verificações, %d falhas\n", g_checks, g_fail);
   return g_fail ? 1 : 0;
 }
