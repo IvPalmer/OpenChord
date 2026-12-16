@@ -29,6 +29,17 @@ button, select, input { font: inherit; }
 .variant select, .midi-ctl select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
 .power, .midi-ctl button { background: var(--accent); color: #0d1f1c; border: 0; border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
 .power.on { background: #2f6f65; color: #e6fffa; }
+.kb { min-width: 36px; height: 36px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--dim); font-size: 20px; line-height: 1; cursor: pointer; }
+.kb:hover, .kb:focus-visible { color: var(--text); border-color: var(--dim); }
+
+/* atalhos do teclado e gestos do toque: só pelo ícone ⌨ */
+.atalhos { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 48px); overflow: auto; padding: 8px 16px 14px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; font-size: 13px; box-shadow: 0 20px 60px #000a; }
+.atalhos::backdrop { background: #0007; }
+.atalhos-topo { display: flex; justify-content: space-between; align-items: center; }
+.atalhos h2 { margin: 4px 0 8px; font-size: 15px; color: var(--accent); }
+.atalhos-topo button { min-width: 40px; min-height: 40px; border: 0; background: none; color: var(--dim); font-size: 24px; cursor: pointer; }
+.atalhos td { padding: 4px 8px 4px 0; vertical-align: top; }
+.atalhos td:first-child { white-space: nowrap; }
 
 main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 460px); gap: 20px; padding: 20px 24px; align-items: start; }
 @media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } }
@@ -37,20 +48,40 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .device-wrap { display: flex; flex-direction: column; gap: 12px; align-items: center; min-width: 0; }
 .device-fit { position: relative; flex: none; }
 .device {
+  /* Cores ajustáveis (o visualizador 3D manda as dele, ver "cores" no app.js). As --tinta-* são o
+     preto ou o branco legível sobre cada uma, recalculadas pelo app.js. */
+  --cor-tampa: #4a5059;     /* a placa de cima, onde ficam as teclas e o joystick */
+  --cor-laterais: #3e434b;  /* bordas e laterais */
+  --cor-hold: #c2c6cc; --cor-som: #f0da2c; --cor-modo: #e23d31;  /* botões, da esquerda para a direita */
+  --tinta-tampa: #ffffff; --tinta-hold: #000000; --tinta-som: #000000; --tinta-modo: #000000;
   position: absolute; left: 0; top: 0; transform-origin: 0 0;
   -webkit-touch-callout: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
   width: 640px; height: 520px; border-radius: 18px;
-  background: linear-gradient(160deg, #5a616b, #4a5059 45%, #3e434b);
-  box-shadow: 0 20px 50px #0008, inset 0 1px 0 #ffffff14, inset 0 -2px 0 #0006;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--cor-tampa), #fff 10%), var(--cor-tampa) 45%, color-mix(in srgb, var(--cor-tampa), #000 12%));
+  /* a borda de 2 mm é a parede */
+  box-shadow: 0 20px 50px #0008, inset 0 0 0 8.9px var(--cor-laterais), inset 0 1px 0 #ffffff14, inset 0 -2px 0 #0006;
   user-select: none; touch-action: none;
 }
-.cap { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10px; color: #c3c8cf; }
+
+/* Legendas: só ao passar o mouse, ou enquanto o dedo está no controle (classe dica-on, app.js).
+   Nunca pegam toque, para não tapar outro controle. */
+.dica {
+  display: none; position: absolute; z-index: 5; pointer-events: none; writing-mode: horizontal-tb;
+  width: max-content; max-width: 150px; white-space: normal; text-align: center;
+  font-size: 10px; line-height: 1.3; letter-spacing: 0.02em; font-weight: 500;
+}
+.dica-on > .dica { display: block; }
+.dica.placa {  /* sobre a tampa: a tinta da tampa, num fundo da própria cor, que cobre furos e vizinhos */
+  color: var(--tinta-tampa); background: color-mix(in srgb, var(--cor-tampa) 88%, transparent);
+  padding: 1px 5px; border-radius: 4px;
+}
 
 .speaker {  /* furos na tampa, passo de 2,4 mm */
   position: absolute; left: 44px; top: 48px; width: 62px; height: 107px; border-radius: 12px;
   background: radial-gradient(circle, #16181b 1.9px, transparent 2.5px) center / 10.7px 10.7px;
 }
-.speaker span { position: absolute; bottom: -16px; left: 50%; transform: translateX(-50%); font-size: 10px; color: #c3c8cf; white-space: nowrap; }
+.speaker.mudo { opacity: 0.4; }
+.speaker .dica { left: 50%; top: 50%; transform: translate(-50%, -50%); }
 
 .encoder-area { position: absolute; left: 10px; top: 220px; width: 132px; height: 90px; }
 .encoder { position: absolute; left: 37px; top: 4px; width: 58px; height: 58px; border-radius: 50%; background: #2a2d33; box-shadow: 0 3px 8px #0009; cursor: grab; }
@@ -60,7 +91,7 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .enc-arrow { position: absolute; top: 20px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: #22262c; color: var(--dim); cursor: pointer; font-size: 10px; }
 .enc-arrow[data-enc="-1"] { left: 0; }
 .enc-arrow[data-enc="1"] { right: 0; }
-.encoder-area .cap { top: 68px; }
+.encoder-area .dica { left: 50%; top: 68px; transform: translateX(-50%); max-width: 136px; }
 
 .joystick { position: absolute; left: 18px; top: 322px; width: 116px; height: 116px; border-radius: 50%; background: #202226; box-shadow: inset 0 3px 10px #000c; cursor: grab; }
 .joy-gate { position: absolute; inset: 18px; border-radius: 50%; border: 1px dashed #3a3f47; }
@@ -69,18 +100,23 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
   background: radial-gradient(circle at 40% 35%, #555b65, #2b2f36 70%); box-shadow: 0 4px 10px #000b;
 }
 .joy-cap.click { filter: brightness(1.4); }
-.joystick .cap { top: calc(100% + 5px); }
+/* as 8 direções em volta (do firmware, pela mensagem 'ready') e o clique embaixo delas */
+.joystick .dir { left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; padding: 0 4px; }
+.joystick .clique { left: 50%; top: calc(100% + 16px); transform: translateX(-50%); max-width: 136px; }
 
 .fn-row { position: absolute; left: 162px; top: 74px; display: flex; gap: 17.8px; }  /* centros a 17 mm */
 .fn {
   width: 58px; height: 58px; border-radius: 9px; border: 0; cursor: pointer; position: relative;
   box-shadow: 0 4px 0 #0007, inset 0 1px 0 #fff4; transition: transform 0.04s, box-shadow 0.04s;
 }
-.fn span { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); font-size: 10px; color: #c3c8cf; letter-spacing: 0.06em; }
-.fn kbd { position: absolute; top: 4px; right: 4px; font-size: 9px; padding: 0 3px; opacity: 0.7; }
-.fn.gray { background: #c2c6cc; }
-.fn.yellow { background: #f0da2c; }
-.fn.red { background: #e23d31; }
+.fn .dica.placa { top: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-width: 120px; }
+.fn .nome { left: 0; right: 0; top: 50%; transform: translateY(-50%); width: auto; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+.fn.hold { background: var(--cor-hold); }
+.fn.hold .nome { color: var(--tinta-hold); }
+.fn.som { background: var(--cor-som); }
+.fn.som .nome { color: var(--tinta-som); }
+.fn.modo { background: var(--cor-modo); }
+.fn.modo .nome { color: var(--tinta-modo); }
 .fn.down { transform: translateY(3px); box-shadow: 0 1px 0 #0007, inset 0 1px 0 #fff2; }
 
 /* janela de 34 × 19 mm; área ativa do 1,3" de 29,4 × 14,7 mm */
@@ -93,23 +129,16 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
   background: linear-gradient(180deg, #f6f2e8, var(--key)); box-shadow: inset 0 -5px 0 #b3ad9f, 0 1px 3px #0006;  /* a lateral fica dentro da capa: o vão entre capas é de 0,6 mm */
   transition: transform 0.04s, box-shadow 0.04s, background 0.04s;
 }
-.key b { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 28px; color: #3d3a33; font-weight: 600; }
-.key kbd { position: absolute; left: 8px; bottom: 7px; font-size: 10px; background: #0000; border-color: #b9b2a2; color: #7c7668; }
-.key em { position: absolute; right: 8px; bottom: 8px; font-size: 10px; font-style: normal; color: #8d8778; }
+.key .dica { left: 6px; right: 6px; top: 50%; transform: translateY(-50%); width: auto; max-width: none; font-size: 11px; color: #3d3a33; }
+.key .dica b { display: block; font-size: 13px; }
 .key.down { transform: translateY(1px); box-shadow: inset 0 -1px 0 #b3ad9f, 0 0 1px #0006; background: linear-gradient(180deg, #e3ddcf, var(--key-down)); }
 /* 2, 4 e 6: capas pretas, como no modelo 3D */
 .key.preta { background: linear-gradient(180deg, #303238, #1d1f23); box-shadow: inset 0 -5px 0 #0b0c0e, 0 1px 3px #0006; }
-.key.preta b { color: #e2e5ea; }
-.key.preta kbd { border-color: #4a4f57; color: #a3a9b2; }
-.key.preta em { color: #8d939c; }
+.key.preta .dica { color: #e2e5ea; }
 .key.preta.down { box-shadow: inset 0 -1px 0 #0b0c0e, 0 0 1px #0006; background: linear-gradient(180deg, #1c1e22, #121316); }
 .key.lit::after { content: ""; position: absolute; left: 50%; top: 8px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
 .msg { color: var(--dim); font-size: 13px; }
-.help { width: min(640px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; font-size: 13px; }
-.help summary { cursor: pointer; color: var(--accent); }
-.help td { padding: 4px 8px 4px 0; vertical-align: top; }
-.help td:first-child { white-space: nowrap; }
 
 /* ---------------------------------------------------------------- depuração */
 .debug { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; font-size: 12px; }
@@ -154,21 +183,20 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .device.phone #oled { width: 352px; height: 176px; }
 .device.phone .fn-row { left: 12px; top: 226px; }
 .device.phone .fn { width: 112px; height: 58px; }
-.device.phone .fn span { top: 64px; font-size: 11px; }
+.device.phone .fn .dica.placa { max-width: 124px; }
 .device.phone .joystick { left: 26px; top: 322px; width: 146px; height: 146px; }
 .device.phone .joy-gate { inset: 22px; }
 .device.phone .joy-cap { width: 70px; height: 70px; margin: -35px 0 0 -35px; }
-.device.phone .joystick .cap { top: 152px; }
+.device.phone .joystick .clique { top: calc(100% + 13px); max-width: 220px; }
 .device.phone .encoder-area { left: 204px; top: 330px; width: 184px; height: 140px; }
 .device.phone .encoder { left: 42px; top: 0; width: 100px; height: 100px; }
 .device.phone .enc-mark { height: 20px; top: 6px; }
 .device.phone .enc-arrow { top: 30px; width: 40px; height: 40px; font-size: 13px; }
-.device.phone .encoder-area .cap { top: 110px; }
+.device.phone .encoder-area .dica { top: 110px; max-width: 184px; }
 .device.phone .keys { left: 12px; top: 500px; width: 376px; height: 246px; }
 .device.phone .key b { font-size: 30px; }
 .touch-only { display: none; }
 .touch .touch-only { display: table-row; }
-.touch .device kbd { display: none; }
 @media (max-width: 700px) {
   .top { padding: 8px 12px; flex-wrap: wrap; gap: 8px; }
   .top p { display: none; }
@@ -185,11 +213,9 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 }
 
 /* bordas: jacks atrás, USB-C e chave na parede da esquerda; parafusos da tampa */
-.porta {
-  position: absolute; display: flex; align-items: center; justify-content: center; font-size: 8px; letter-spacing: 0.06em;
-  color: #c3c8cf; background: #2b2e34; border-radius: 3px; box-shadow: inset 0 0 0 1px #0006;
-}
-.porta.lado { writing-mode: vertical-rl; }
+.porta { position: absolute; background: #2b2e34; border-radius: 3px; box-shadow: inset 0 0 0 1px #0006; }
+.porta.jack .dica { left: 50%; top: calc(100% + 6px); transform: translateX(-50%); }
+.porta.lado .dica { left: calc(100% + 6px); top: 50%; transform: translateY(-50%); max-width: 180px; text-align: left; }
 #jack-fone { cursor: pointer; }
-#jack-fone.plugado { background: #c2c6cc; color: #1d2026; }
+#jack-fone.plugado { background: #c2c6cc; }
 .parafuso { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f4f5f7, #b5bac2); }

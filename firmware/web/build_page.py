@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Monta o simulador num HTML só: CSS, JS, o código do worklet e o WebAssembly em base64.
+"""Monta o simulador num HTML só: CSS, JS (cores.js e app.js), o código do worklet e o WebAssembly em base64.
 
 Um arquivo único abre direto no navegador (file://), sem servidor, e o worklet sobe por Blob URL.
 Uso: build_page.py <pasta web> <core.wasm> <saída.html>
@@ -13,6 +13,7 @@ web, wasm, out = (pathlib.Path(a) for a in sys.argv[1:4])
 page = (web / "index.html").read_text(encoding="utf-8")
 parts = {
     "/*CSS*/": (web / "style.css").read_text(encoding="utf-8"),
+    "/*CORES*/": (web / "cores.js").read_text(encoding="utf-8"),
     "/*APP*/": (web / "app.js").read_text(encoding="utf-8"),
     "__WASM__": base64.b64encode(wasm.read_bytes()).decode("ascii"),
     "__WORKLET__": json.dumps((web / "worklet.js").read_text(encoding="utf-8")),

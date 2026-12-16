@@ -25,12 +25,34 @@
     <p>O mesmo firmware da placa ESP32-P4, compilado para WebAssembly. Teclado do computador, mouse ou toque.</p>
   </div>
   <div class="top-actions">
+    <button id="kb" class="kb" popovertarget="atalhos" aria-label="Teclado e gestos" title="Teclado e gestos">&#9000;</button>
     <label class="variant">Teclas
       <select id="variant"><option value="7">7</option><option value="14">14 (duas oitavas)</option></select>
     </label>
     <button id="power" class="power">Ligar o som</button>
   </div>
 </header>
+
+<div id="atalhos" class="atalhos" popover>
+  <div class="atalhos-topo">
+    <h2>Teclado e gestos</h2>
+    <button popovertarget="atalhos" popovertargetaction="hide" aria-label="Fechar">&times;</button>
+  </div>
+  <table>
+    <tr class="touch-only"><td>dedos</td><td>várias teclas e botões ao mesmo tempo. Encoder: arraste em círculo para girar, toque rápido = clique, segure parado e arraste = apertado + giro. Joystick: arraste; toque rápido = STOP. De lado, o aparelho fica maior</td></tr>
+    <tr><td><kbd>1</kbd>…<kbd>7</kbd></td><td>graus 1–7 (na variante de 14, <kbd>Q</kbd>…<kbd>U</kbd> são a oitava de cima). Duas teclas: a primeira dá o baixo e a segunda o acorde (segure <kbd>6</kbd> e toque <kbd>4</kbd>: F/A)</td></tr>
+    <tr><td>setas</td><td>joystick. Modos de acorde: tipo do acorde (as 8 direções aparecem com o mouse ou o dedo no joystick), com a tecla apertada ou sobre o acorde em hold; em hold, a direção fica até a próxima. Modo nota: ←→ bend, ↑ vibrato</td></tr>
+    <tr><td><kbd>Enter</kbd></td><td>clique do joystick: STOP (solta o acorde em hold, as notas, o arpejo e o repeat). Com uma tecla apertada e o joystick numa direção: trava esse tipo na tecla; no centro, destrava. Segurando <kbd>C</kbd> (MODO): tap tempo (2 toques já valem)</td></tr>
+    <tr><td><kbd>A</kbd> / <kbd>S</kbd></td><td>encoder, sempre (com ou sem tecla, em qualquer modo): tom. Segurando <kbd>D</kbd> (apertar o encoder): escala</td></tr>
+    <tr><td><kbd>D</kbd> clique</td><td>menu: clique abre e entra, <kbd>A</kbd>/<kbd>S</kbd> navegam ou mudam, segurar <kbd>D</kbd> 0,5 s volta. TOCAR: tom, escala, modo, hold, volume, oitavas. ACORDE: condução, baixo, 2 teclas, a oitava, a inversão e a trava de cada tecla, limpar travas. MODO: strum, arp, repeat. TEMPO: bpm, tap, clock out (MIDI, 24 PPQN). SOM: som e brilho de cada camada, 7 favoritos</td></tr>
+    <tr><td><kbd>Z</kbd> HOLD</td><td>toque: HOLD liga/desliga. Segurar + encoder: volume. Segurar + <kbd>1</kbd>…<kbd>4</kbd>: preset (em breve)</td></tr>
+    <tr><td><kbd>X</kbd> SOM</td><td>toque: próximo som da camada do modo. Segurar + encoder: brilho. Segurar + <kbd>1</kbd>…<kbd>7</kbd>: som favorito (configure no menu SOM)</td></tr>
+    <tr><td><kbd>C</kbd> MODO</td><td>toque: próximo modo (o acorde em hold continua). Segurar + <kbd>1</kbd>…<kbd>7</kbd>: ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP (SEQ e LOOP em breve). Segurar + encoder: parâmetro do modo (oitava do acorde ou das notas, velocidade do strum, divisão do arp e do repeat). Segurar + <kbd>Enter</kbd> em ritmo: tap tempo</td></tr>
+    <tr><td>tecla, depois botão</td><td>segure a tecla e toque <kbd>Z</kbd> (HOLD): oitava −1; <kbd>C</kbd> (MODO): oitava +1, até ±2; <kbd>X</kbd> (SOM): próxima inversão. Com duas teclas, vale para a de cima. Segurar <kbd>Z</kbd> 0,5 s liga/desliga o HOLD sem mexer na oitava</td></tr>
+    <tr><td>tempo dos botões</td><td>o toque vale ao soltar; girar, combinar ou segurar 0,5 s cancela o toque. Tecla e botão juntos (até 30 ms): vale tocar</td></tr>
+    <tr><td>modos</td><td>STRUM: a tecla dedilha o acorde, o baixo primeiro. ARP: arpejo no BPM (sobe, desce, vaivém, aleatório, +acorde: o acorde fica e o arpejo vai por cima). REPEAT: o acorde repete a cada divisão. Slash, inversão, trava e HOLD valem nos três; no NOTA, o acorde em hold segue no modo de antes</td></tr>
+  </table>
+</div>
 
 <nav class="abas" role="tablist" aria-label="Vistas">
   <button id="aba-synth" role="tab" aria-selected="true" aria-controls="painel-synth">Synth</button>
@@ -41,58 +63,41 @@
   <section class="device-wrap">
     <div id="device-fit" class="device-fit">
     <div id="device" class="device keys7" aria-label="Aparelho">
-      <div class="speaker" title="Alto-falante 8 Ω da placa (mudo com o fone)"><span id="spk-state"></span></div>
+      <div id="speaker" class="speaker"><span class="dica placa">alto-falante 8 Ω; mudo com o fone</span></div>
 
       <div class="encoder-area">
         <button class="enc-arrow" data-enc="-1" aria-label="Girar o encoder para a esquerda">&#9664;</button>
-        <div id="encoder" class="encoder" title="Encoder KY-040: role a roda do mouse para girar, clique para apertar">
+        <div id="encoder" class="encoder" aria-label="Encoder">
           <div class="enc-knob"><div class="enc-mark"></div></div>
         </div>
         <button class="enc-arrow" data-enc="1" aria-label="Girar o encoder para a direita">&#9654;</button>
-        <div class="cap" data-touch="encoder · arraste em círculo, toque = clique">encoder · A / S, segurar D</div>
+        <span class="dica placa">TOM; apertar e girar: escala; clique: menu</span>
       </div>
 
-      <div id="joystick" class="joystick" title="Joystick KY-023: arraste; toque rápido no topo = clique (STOP)">
+      <div id="joystick" class="joystick" aria-label="Joystick">
         <div class="joy-gate"></div>
         <div id="joycap" class="joy-cap"></div>
-        <div class="cap" data-touch="joystick · arraste; toque rápido = STOP">joystick · setas, Enter = STOP</div>
+        <span class="dica placa clique">clique: STOP; com tecla: trava o tipo</span>
       </div>
 
       <div class="fn-row">
-        <button class="fn gray" data-fn="0"><span>HOLD</span><kbd>Z</kbd></button>
-        <button class="fn yellow" data-fn="1"><span>SOM</span><kbd>X</kbd></button>
-        <button class="fn red" data-fn="2"><span>MODO</span><kbd>C</kbd></button>
+        <button class="fn hold" data-fn="0" aria-label="HOLD"><span class="dica nome">HOLD</span><span class="dica placa">toque: HOLD; + girar: volume</span></button>
+        <button class="fn som" data-fn="1" aria-label="SOM"><span class="dica nome">SOM</span><span class="dica placa">toque: próximo som; + girar: brilho</span></button>
+        <button class="fn modo" data-fn="2" aria-label="MODO"><span class="dica nome">MODO</span><span class="dica placa">toque: próximo modo; + girar: parâmetro do modo</span></button>
       </div>
 
       <div class="oled-bezel"><canvas id="oled" width="128" height="64"></canvas></div>
 
       <div id="keys" class="keys"></div>
 
-      <div id="jack-fone" class="porta jack" title="Jack de fone e linha (PJ-324 nº 1, chave no GPIO46): clique para ligar ou tirar o fone">FONE</div>
-      <div class="porta jack" title="MIDI TRS tipo A (PJ-324 nº 2)">MIDI</div>
-      <div id="usbc" class="porta lado" title="USB-C (HW-189): carga pelo MH-CD42 e dados no GPIO26/27 (USB OTG; o firmware ainda não usa)">USB-C</div>
-      <div id="chave" class="porta lado" title="Chave liga/desliga (gangorra entre o MH-CD42 e os 5 V da placa)">I/O</div>
+      <div id="jack-fone" class="porta jack"><span class="dica placa">fone e linha (chave no GPIO46); clique: põe ou tira o plugue</span></div>
+      <div class="porta jack"><span class="dica placa">MIDI out, TRS tipo A</span></div>
+      <div id="usbc" class="porta lado"><span class="dica placa">USB-C (HW-189): carga pelo MH-CD42 e dados no GPIO26/27 (USB OTG; o firmware ainda não usa)</span></div>
+      <div id="chave" class="porta lado"><span class="dica placa">chave liga/desliga</span></div>
       <i class="parafuso"></i><i class="parafuso"></i><i class="parafuso"></i><i class="parafuso"></i>
     </div>
     </div>
     <div id="msg" class="msg">Aperte <b>Ligar o som</b> ou qualquer tecla do aparelho.</div>
-    <details class="help" open>
-      <summary>Como tocar</summary>
-      <table>
-        <tr class="touch-only"><td>dedos</td><td>várias teclas e botões ao mesmo tempo. Encoder: arraste em círculo para girar, toque rápido = clique, segure parado e arraste = apertado + giro. Joystick: arraste; toque rápido = STOP. De lado, o aparelho fica maior</td></tr>
-        <tr><td><kbd>1</kbd>…<kbd>7</kbd></td><td>graus 1–7 (na variante de 14, <kbd>Q</kbd>…<kbd>U</kbd> são a oitava de cima). Duas teclas: a primeira dá o baixo e a segunda o acorde (segure <kbd>6</kbd> e toque <kbd>4</kbd>: F/A)</td></tr>
-        <tr><td>setas</td><td>joystick. Modos de acorde: tipo do acorde (↑ 7, ↗ 9, → add9, ↘ 6, ↓ sus4, ↙ dom7, ← paralelo, ↖ sus2), com a tecla apertada ou sobre o acorde em hold; em hold, a direção fica até a próxima. Modo nota: ←→ bend, ↑ vibrato</td></tr>
-        <tr><td><kbd>Enter</kbd></td><td>clique do joystick: STOP (solta o acorde em hold, as notas, o arpejo e o repeat). Com uma tecla apertada e o joystick numa direção: trava esse tipo na tecla; no centro, destrava. Segurando <kbd>C</kbd> (MODO): tap tempo (2 toques já valem)</td></tr>
-        <tr><td><kbd>A</kbd> / <kbd>S</kbd></td><td>encoder, sempre (com ou sem tecla, em qualquer modo): tom. Segurando <kbd>D</kbd> (apertar o encoder): escala</td></tr>
-        <tr><td><kbd>D</kbd> clique</td><td>menu: clique abre e entra, <kbd>A</kbd>/<kbd>S</kbd> navegam ou mudam, segurar <kbd>D</kbd> 0,5 s volta. TOCAR: tom, escala, modo, hold, volume, oitavas. ACORDE: condução, baixo, 2 teclas, a oitava, a inversão e a trava de cada tecla, limpar travas. MODO: strum, arp, repeat. TEMPO: bpm, tap, clock out (MIDI, 24 PPQN). SOM: som e brilho de cada camada, 7 favoritos</td></tr>
-        <tr><td><kbd>Z</kbd> HOLD</td><td>toque: HOLD liga/desliga. Segurar + encoder: volume. Segurar + <kbd>1</kbd>…<kbd>4</kbd>: preset (em breve)</td></tr>
-        <tr><td><kbd>X</kbd> SOM</td><td>toque: próximo som da camada do modo. Segurar + encoder: brilho. Segurar + <kbd>1</kbd>…<kbd>7</kbd>: som favorito (configure no menu SOM)</td></tr>
-        <tr><td><kbd>C</kbd> MODO</td><td>toque: próximo modo (o acorde em hold continua). Segurar + <kbd>1</kbd>…<kbd>7</kbd>: ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP (SEQ e LOOP em breve). Segurar + encoder: parâmetro do modo (oitava do acorde ou das notas, velocidade do strum, divisão do arp e do repeat). Segurar + <kbd>Enter</kbd> em ritmo: tap tempo</td></tr>
-        <tr><td>tecla, depois botão</td><td>segure a tecla e toque <kbd>Z</kbd> (HOLD): oitava −1; <kbd>C</kbd> (MODO): oitava +1, até ±2; <kbd>X</kbd> (SOM): próxima inversão. Com duas teclas, vale para a de cima. Segurar <kbd>Z</kbd> 0,5 s liga/desliga o HOLD sem mexer na oitava</td></tr>
-        <tr><td>tempo dos botões</td><td>o toque vale ao soltar; girar, combinar ou segurar 0,5 s cancela o toque. Tecla e botão juntos (até 30 ms): vale tocar</td></tr>
-        <tr><td>modos</td><td>STRUM: a tecla dedilha o acorde, o baixo primeiro. ARP: arpejo no BPM (sobe, desce, vaivém, aleatório, +acorde: o acorde fica e o arpejo vai por cima). REPEAT: o acorde repete a cada divisão. Slash, inversão, trava e HOLD valem nos três; no NOTA, o acorde em hold segue no modo de antes</td></tr>
-      </table>
-    </details>
   </section>
 
   <aside class="debug" id="debug">
@@ -153,6 +158,7 @@
 </section>
 
 <script>const WASM_B64 = "__WASM__"; const WORKLET_SRC = __WORKLET__;</script>
+<script>/*CORES*/</script>
 <script>/*APP*/</script>
 <script>
 {

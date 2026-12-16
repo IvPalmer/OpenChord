@@ -5,7 +5,13 @@
   const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const NOTE_B = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   const noteName = (n, flats) => (flats ? NOTE_B : NOTE)[n % 12] + (Math.floor(n / 12) - 1);
-  const DIRS = ['centro', '↑ 7', '↗ 9', '→ add9', '↘ 6', '↓ sus4', '↙ dom7', '← paralelo', '↖ sus2'];
+  // Direções do joystick 1–8 (JoyDir, theory.h), no sentido horário a partir de cima. O que cada uma
+  // faz vem do firmware (info.joymaps, da mensagem 'ready'), do mapa ativo: hoje só existe o padrão
+  // (0); quando houver os modos do joystick, mapaJoy passa a vir do núcleo.
+  const SETAS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+  let mapaJoy = 0;
+  const rotulosJoy = () => (info && info.joymaps && info.joymaps[mapaJoy]) || [];
+  const dirNome = (d) => (d ? `${SETAS[d - 1]} ${rotulosJoy()[d - 1] || ''}` : 'centro');
   // Índices do vetor de depuração (bindings.cpp, sim_debug).
   const DBG = {
     sel: 0, pressed: 1, scanned: 2, raw: 3, gpio: 19, fn: 20, encSw: 21, joySw: 22, jack: 23,
@@ -122,9 +128,9 @@
       for (const m of outbox.splice(0)) node.port.postMessage(m);
       ctx.resume().catch(() => {});  // no toque, o navegador só libera o áudio ao levantar o dedo
       audioStatus();
-      $('#msg').innerHTML = touch
-        ? 'Vários dedos valem. Segure uma tecla e arraste o joystick para mudar o acorde; com o HOLD, o joystick muda o acorde retido. MODO passa por ACORDE, NOTA, STRUM, ARP e REPEAT.'
-        : 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas com a tecla apertada mudam o acorde; com o HOLD (<kbd>Z</kbd>), o joystick muda o acorde retido. <kbd>C</kbd> passa por ACORDE, NOTA, STRUM, ARP e REPEAT.';
+      $('#msg').textContent = touch
+        ? 'Vários dedos valem. Com o dedo num controle, aparece o que ele faz.'
+        : 'Passe o mouse sobre um controle para ver o que ele faz.';
       send({ t: 'bat', mv: +$('#bat').value });
       send({ t: 'jack', v: $('#jack').checked ? 1 : 0 });
     })().catch((e) => {
@@ -153,7 +159,7 @@
   window.addEventListener('click', unlock, true);
 
   function fromWorklet(m) {
-    if (m.t === 'ready') { info = m; buildKeys(); buildTables(); }
+    if (m.t === 'ready') { info = m; buildKeys(); buildTables(); legendasJoy(); }
     else if (m.t === 'fb') drawOled(m.fb);
     else if (m.t === 'dbg') updateDebug(m.d, m.chord);
     else if (m.t === 'midi') onMidi(m.bytes);
@@ -193,7 +199,8 @@
       const up = k >= 7;
       const el = document.createElement('button');
       el.className = 'key ' + (deg % 2 && !(phone && n === 14) ? 'preta' : 'branca');
-      el.innerHTML = `<b>${deg + 1}</b><kbd>${up ? 'QWERTYU'[deg] : deg + 1}</kbd><em>${info ? 'C' + info.keymap[k].ch : ''}</em>`;
+      el.innerHTML = `<span class="dica"><b>grau ${deg + 1}${up ? ', oitava de cima' : ''}</b>acorde (no NOTA, nota)</span>`;
+      el.setAttribute('aria-label', `grau ${deg + 1}${up ? ', oitava de cima' : ''}`);
       let x, y, w, h;
       if (phone && n === 7) {
         // As larguras do bloco do modelo 3D; as alturas esticadas para o dedo.
@@ -207,8 +214,8 @@
         x = (x0 - T.bx) * MM; y = (T.by - y1) * MM; w = (x1 - x0) * MM; h = (y1 - y0) * MM;
       }
       Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
-      el.title = `grau ${deg + 1}${up ? ' (oitava de cima)' : ''}, canal ${info ? 'C' + info.keymap[k].ch : ''} do multiplexador`;
       hold(el, (d) => { el.classList.toggle('down', d); send({ t: 'key', i: k, d: d ? 1 : 0 }); });
+      comDica(el);
       box.appendChild(el);
       keyEls.push(el);
     }
@@ -241,6 +248,19 @@
     const r = 6.5 * MM - 5;  // parafusos da tampa nas torres dos cantos (4,5 da cavidade)
     document.querySelectorAll('.parafuso').forEach((e, i) => put(e, i % 2 ? T.w * MM - r - 10 : r, i < 2 ? r : T.h * MM - r - 10));
   }
+
+  // Legenda de um controle (os .dica dentro dele): com o mouse, ao passar por cima; no toque, só
+  // enquanto o dedo está nele. O desenho não tem texto fixo, como a tampa de verdade.
+  function comDica(el) {
+    const mostra = (v) => el.classList.toggle('dica-on', v);
+    el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') mostra(true); });
+    el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mostra(false); });
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') mostra(true); });
+    const solta = (e) => { if (e.pointerType !== 'mouse') mostra(false); };
+    el.addEventListener('pointerup', solta);
+    el.addEventListener('pointercancel', solta);
+  }
+  document.querySelectorAll('.speaker, .encoder-area, .joystick, .fn, .porta').forEach(comDica);
 
   // Botão de segurar com ponteiro (mouse ou toque, vários dedos).
   function hold(el, fn) {
@@ -315,6 +335,19 @@
   // ------------------------------------------------------------------ joystick
   const joy = $('#joystick'), cap = $('#joycap');
   let joyPtr = null;
+  // As 8 direções em volta do joystick, com o que cada uma faz no mapa ativo (do firmware).
+  function legendasJoy() {
+    joy.querySelectorAll('.dir').forEach((e) => e.remove());
+    rotulosJoy().forEach((txt, i) => {
+      const a = (i * Math.PI) / 4, r = 53;  // % da largura do joystick, a partir do centro
+      const el = document.createElement('span');
+      el.className = 'dica placa dir';
+      el.textContent = txt;
+      el.style.left = 50 + r * Math.sin(a) + '%';
+      el.style.top = 50 - r * Math.cos(a) + '%';
+      joy.appendChild(el);
+    });
+  }
   function setJoy(x, y) {
     const m = Math.hypot(x, y);
     if (m > 1) { x /= m; y /= m; }
@@ -445,8 +478,8 @@
       muxRows.push({ tr, bar: tr.querySelector('i'), v: tr.querySelector('.v'), st: tr.querySelector('.st') });
     }
     const rows = [
-      ['fnGray', PIN.FN_GRAY, 'botão cinza (HOLD)'], ['fnYellow', PIN.FN_YELLOW, 'botão amarelo (SOM)'],
-      ['fnRed', PIN.FN_RED, 'botão vermelho (MODO)'], ['encA', PIN.ENC_A, 'encoder CLK'],
+      ['fnGray', PIN.FN_GRAY, 'botão HOLD'], ['fnYellow', PIN.FN_YELLOW, 'botão SOM'],
+      ['fnRed', PIN.FN_RED, 'botão MODO'], ['encA', PIN.ENC_A, 'encoder CLK'],
       ['encB', PIN.ENC_B, 'encoder DT'], ['encSw', PIN.ENC_SW, 'encoder SW'],
       ['jack', PIN.JACK, 'chave do jack de fone'], ['joyX', PIN.JOY_X, 'joystick VRx (ADC)'],
       ['joyY', PIN.JOY_Y, 'joystick VRy (ADC)'], ['s', PIN.S0, 'S0–S3 do multiplexador (saída)'],
@@ -508,7 +541,7 @@
     gpioCells.joyX.lv.textContent = d[DBG.joyRawX];
     gpioCells.joyY.lv.textContent = d[DBG.joyRawY];
     gpioCells.joyX.rd.textContent = (d[DBG.joyX] / 1000).toFixed(2);
-    gpioCells.joyY.rd.textContent = (d[DBG.joyY] / 1000).toFixed(2) + ' · ' + DIRS[d[DBG.joyDir]];
+    gpioCells.joyY.rd.textContent = (d[DBG.joyY] / 1000).toFixed(2) + ' · ' + dirNome(d[DBG.joyDir]);
     const sel = d[DBG.sel];
     gpioCells.s.lv.innerHTML = [3, 2, 1, 0].map((b) => lvl((sel >> b) & 1)).join('');
     gpioCells.s.rd.textContent = 'canal C' + sel;
@@ -529,8 +562,8 @@
       ['hold', d[DBG.hold] ? '<span class="on">ligado</span>' : 'desligado'],
       ['tom', `${(flats ? NOTE_B : NOTE)[d[DBG.key]]} ${scale}`],
       ['acorde', d[DBG.chordOn] ? `${chord} <span class="off">(${notes.join(' ')})${d[DBG.latched] ? ' em hold' : ''}</span>` : '–'],
-      ['joystick', d[DBG.mode] === 1 ? `${DIRS[d[DBG.joyDir]]} · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%`
-        : `${DIRS[d[DBG.joyDir]]} <span class="off">(tipo do acorde: ${DIRS[d[DBG.chordDir]]})</span>`],
+      ['joystick', d[DBG.mode] === 1 ? `${dirNome(d[DBG.joyDir])} · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%`
+        : `${dirNome(d[DBG.joyDir])} <span class="off">(tipo do acorde: ${dirNome(d[DBG.chordDir])})</span>`],
       ['última nota', d[DBG.lastNote] >= 0 ? noteName(d[DBG.lastNote], flats) : '–'],
       ['sons', `acorde ${info.presets[d[DBG.sndChord]]} · notas ${info.presets[d[DBG.sndNote]]}`],
       ['oitavas', `acorde ${d[DBG.chordOct]} · notas ${d[DBG.noteOct]}`],
@@ -552,7 +585,7 @@
       ['alto-falante', d[DBG.speaker] ? 'ligado' : 'mudo: fone conectado'],
       ['saturou', d[DBG.clipped] + ' amostras'],
     ]);
-    $('#spk-state').textContent = d[DBG.speaker] ? '' : 'mudo';
+    $('#speaker').classList.toggle('mudo', !d[DBG.speaker]);
     $('#batv').innerHTML = kv([
       ['bateria simulada', (d[DBG.batSim] / 1000).toFixed(2) + ' V'],
       ['no C9 (ADC)', `${d[DBG.batAdcMv]} mV · bruto ${d[DBG.raw + 9]}`],
@@ -617,8 +650,6 @@
   const phoneMQ = matchMedia('(max-width: 700px) and (orientation: portrait)');
   const touch = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('touch', touch);
-  if (touch) document.querySelectorAll('.cap[data-touch]').forEach((c) => { c.textContent = c.dataset.touch; });
-  if (touch && innerWidth <= 700) $('.help').open = false;
   $('#device').addEventListener('contextmenu', (e) => e.preventDefault());
   let phone = phoneMQ.matches;
   function fit() {
@@ -642,6 +673,32 @@
   if (window.visualViewport) visualViewport.addEventListener('resize', fit);
   if (screen.orientation) screen.orientation.addEventListener('change', fit);
   phoneMQ.addEventListener('change', fit);
+
+  // ------------------------------------------------------------------ cores
+  // O visualizador 3D (o iframe da aba 3D) manda {tipo: "openchord.cores", tampa, laterais,
+  // botoes: [HOLD, SOM, MODO]}, em "#rrggbb". Valem os campos válidos (cores.js), mesmo numa mensagem
+  // parcial; eles ficam no localStorage, no mesmo formato, e voltam ao abrir a página. O texto sobre
+  // cada cor (legendas na tampa, nome dos botões) fica preto ou branco, o que contrastar mais.
+  const CORES = 'openchord.cores';
+  let cores = {};
+  function aplicarCores() {
+    const dev = $('#device'), st = dev.style;
+    if (cores.tampa) st.setProperty('--cor-tampa', cores.tampa);
+    if (cores.laterais) st.setProperty('--cor-laterais', cores.laterais);
+    if (cores.botoes) ['hold', 'som', 'modo'].forEach((b, i) => st.setProperty('--cor-' + b, cores.botoes[i]));
+    const cs = getComputedStyle(dev);
+    for (const n of ['tampa', 'hold', 'som', 'modo'])
+      st.setProperty('--tinta-' + n, OpenChordCores.tinta(cs.getPropertyValue('--cor-' + n).trim()));
+  }
+  try { cores = OpenChordCores.validar(JSON.parse(localStorage.getItem(CORES))) || {}; } catch (e) { /* sem localStorage */ }
+  aplicarCores();
+  addEventListener('message', (e) => {
+    const c = OpenChordCores.validar(e.data);
+    if (!c) return;
+    cores = { ...cores, ...c };
+    aplicarCores();
+    try { localStorage.setItem(CORES, JSON.stringify({ tipo: CORES, ...cores })); } catch (err) { /* sem localStorage */ }
+  });
 
   buildKeys();
 })();
