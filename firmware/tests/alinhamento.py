@@ -6,7 +6,9 @@ acompanharem:
 - os canais do multiplexador do `Config` (lidos do binário dos testes) contra a nota do SIG na LIGACAO;
 - a ordem dos pinos do simulador (`bindings.cpp` e o `PIN` do `app.js`) e o tooltip da USB-C;
 - a tabela `TAMPA[7]` do `app.js` contra "Peças" e "Furos dos controles na tampa" de
-  `hardware/cad/exports/base/relatorio.md`.
+  `hardware/cad/exports/base/relatorio.md`;
+- as legendas do joystick no simulador: vêm do mapa do firmware (`kDirLabels`), não de texto fixo.
+  A tampa impressa não tem texto, então não há legenda para comparar com o 3D.
 
 Uso: python3 alinhamento.py <binário test_core>
 """
@@ -168,6 +170,26 @@ for nome, peca in (("falante", "alto_falante"), ("encoder", "ky040"), ("joystick
     x, y = campo(nome)
     fx, fy = furos.get(peca, (None, None))
     check(fx is not None and perto(x, fx) and perto(y, fy), f"{nome} ({x}, {y}), furo na tampa ({fx}, {fy})")
+
+# --- legendas do joystick: do firmware ---------------------------------------------------------
+# O simulador mostra as 8 direções ao passar o mouse no joystick. Elas saem de kDirLabels pela
+# ligação sim_dir_label e pela mensagem 'ready' do worklet (joymaps), e não podem estar escritas na
+# página.
+
+bloco_dir = re.search(r"kDirLabels\[kDirCount\] = \{(.*?)\};", ler("firmware/core/theory.cpp"), re.S)
+rotulos = re.findall(r'"([^"]*)"', bloco_dir[1]) if bloco_dir else []
+check(len(rotulos) == 9 and rotulos[0] == "", f"theory.cpp: kDirLabels com {len(rotulos)} rótulos, esperava o centro vazio e 8")
+check(re.search(r"const char\* sim_dir_label\(int map, int dir\) \{[^}]*return dir_label\(\(JoyDir\)dir\);",
+                ler("firmware/web/bindings.cpp")) is not None, "bindings.cpp: sim_dir_label não devolve dir_label do núcleo")
+check(re.search(r"^EXPORTS :=(?:.*\\\n)*.*\bsim_dir_label\b", ler("Makefile"), re.M) is not None,
+      "Makefile: sim_dir_label fora dos EXPORTS do WASM")
+check(re.search(r"postMessage\(\{ t: 'ready',[^}]*\bjoymaps\b", ler("firmware/web/worklet.js")) is not None,
+      "worklet.js: a mensagem 'ready' não leva joymaps")
+check(re.search(r"info\.joymaps\[mapaJoy\]", app) is not None, "app.js: as legendas não vêm de info.joymaps")
+pagina = app + ler("firmware/web/index.html")
+for r in rotulos[1:]:
+    if re.search(r"[A-Za-z]", r):  # 7, 9 e 6 sozinhos aparecem em outros contextos
+        check(r not in pagina, f"app.js ou index.html escreve a legenda {r!r} do joystick: ela deve vir de kDirLabels")
 
 print(f"alinhamento simulador × circuito: {verificacoes} verificações, {len(falhas)} falhas")
 sys.exit(1 if falhas else 0)

@@ -66,6 +66,14 @@ int sim_key_degree(int k) {  // grau + 7 × oitava
 const char* sim_preset_name(int i) { return i >= 0 && i < kNumPresets ? kPresets[i].name : ""; }
 const char* sim_scale_name(int i) { return i >= 0 && i < kNumScales ? kScales[i].name : ""; }
 
+// Rótulo da direção dir (1–8, sentido horário a partir de cima) no mapa do joystick map. Hoje só
+// existe o mapa padrão (0), o de kDirLabels; os modos do joystick entram como mapas 1, 2...
+// Mapa ou direção que não existem devolvem "".
+const char* sim_dir_label(int map, int dir) {
+  if (map != 0 || dir <= kDirCenter || dir >= kDirCount) return "";
+  return dir_label((JoyDir)dir);
+}
+
 // GPIOs da placa, na ordem que o painel usa.
 int sim_pin(int which) {
   static const int kPins[] = {

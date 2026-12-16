@@ -1,5 +1,5 @@
 # Firmware do sintetizador de acordes: o mesmo núcleo para o simulador web e para o ESP32-P4.
-#   make test    testes do núcleo no host (clang++)
+#   make test    testes do núcleo no host (clang++), o alinhamento com o 3D e as cores do simulador (node)
 #   make sim     simulador: build/sim/index.html (abre direto no navegador), com o visualizador 3D ao lado
 #   make serve   serve o simulador em http://localhost:8000
 #   make esp     compila o firmware da placa (ESP-IDF)
@@ -22,6 +22,7 @@ CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 test: $(B)/tests/test_core
 	$(B)/tests/test_core
 	python3 $(FW)/tests/alinhamento.py $(B)/tests/test_core
+	node $(FW)/tests/test_cores.js
 
 $(B)/tests/test_core: $(CORE_SRC) $(CORE_HDR) $(SIM_SRC) $(FW)/tests/test_core.cpp
 	@mkdir -p $(dir $@)
@@ -32,7 +33,7 @@ EMCC := $(TC)/emsdk/upstream/emscripten/emcc
 EXPORTS := sim_init sim_buf_l sim_buf_r sim_process sim_key sim_fn sim_enc_sw sim_joy_sw \
   sim_joystick sim_encoder sim_battery sim_jack sim_framebuffer sim_frame_id sim_midi_pop \
   sim_midi_buf sim_debug sim_debug_len sim_pin sim_num_keys sim_key_channel sim_key_degree \
-  sim_preset_name sim_scale_name sim_chord_name
+  sim_preset_name sim_scale_name sim_chord_name sim_dir_label
 comma := ,
 empty :=
 space := $(empty) $(empty)
