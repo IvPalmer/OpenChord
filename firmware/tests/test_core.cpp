@@ -1017,6 +1017,18 @@ static void test_menu_pages() {
         probe.edited[0] = probe.edited[1] = true;
         probe.edit_layer = (uint8_t)(v & 1);
         probe.save_slot = (uint8_t)(v % kNumUserSlots);
+        // Presets com o som de nome mais longo, tempos do SISTEMA, bateria cheia e a USB.
+        probe.preset_sel = (uint8_t)(v % kNumPresets);
+        for (auto& pr : probe.preset) {
+          pr.used = v & 2;
+          pr.mode = (uint8_t)(v % kNumModes);
+          pr.sound[0] = pr.sound[1] = probe.user[7];
+        }
+        probe.dim_time = (uint8_t)(v % kNumDimTimes);
+        probe.sleep_time = (uint8_t)(v % kNumSleepTimes);
+        probe.battery_mv = (uint16_t)(4200 - v);
+        probe.battery_pct = (uint8_t)(100 - (v & 1) * 90);
+        probe.usb = v & 1;
         if (v & 1) {
           probe.sound[0] = probe.sound[1] = (uint8_t)(kSoundUser + 7);
           for (auto& f : probe.fav) f = (uint8_t)(kSoundUser + 7);
@@ -1292,13 +1304,13 @@ static void test_v2_order() {
     CHECK(!e.hold && e.mode == kModeChord && e.sound[kLayerChord] == 0);
   }
   {
-    // Botão primeiro: cinza + 1–4 preset (em breve), cinza + 5–7 nada; amarelo + tecla favorito.
-    // A tecla não toca, e o soltar do botão não dispara o toque.
+    // Botão primeiro: cinza + 1–4 preset (vazios: só o aviso), cinza + 5–7 nada; amarelo + tecla
+    // favorito. A tecla não toca, e o soltar do botão não dispara o toque.
     Bench b;
     const EngineState& e = b.dev.engine();
     for (int k = 0; k < 4; k++) {
       b.with_fn(0, [&] { b.press(k); b.release(k); });
-      CHECK(e.overlay == kOvSoon && e.soon == kSoonPreset && e.ov_arg == k && !e.hold);
+      CHECK(e.overlay == kOvPresetEmpty && e.ov_arg == k && !e.hold);
     }
     b.run(1600);  // o aviso some
     b.with_fn(0, [&] { b.press(5); b.release(5); });
@@ -1546,7 +1558,7 @@ static void test_v2_encoder_and_favorites() {
 // Mapa v2: todo atalho tem um item no menu (TOCAR, ACORDE e SOM; MODO e TEMPO têm testes próprios).
 static void test_v2_menu() {
   printf("mapa v2: itens do menu para cada atalho (issue #8)\n");
-  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS"};
+  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS", "PRESET", "SISTEMA"};
   for (int p = 0; p < kNumRootPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
   Bench b;
   const EngineState& e = b.dev.engine();
@@ -2756,6 +2768,731 @@ static void test_store_v1() {
   CHECK(!store_decode(blob, n, bank));
 }
 
+// ------------------------------------------------------------------ presets e energia (issue #8)
+
+// Tudo o que um preset guarda é igual nos dois estados (volume, HOLD e o acorde que soa ficam de fora).
+static bool same_setup(const EngineState& a, const EngineState& b) {
+  bool ok = a.key == b.key && a.scale == b.scale && a.mode == b.mode && a.style == b.style && a.bpm == b.bpm &&
+            a.strum_ms == b.strum_ms && a.strum_down == b.strum_down && a.arp_pattern == b.arp_pattern &&
+            a.arp_div == b.arp_div && a.rep_div == b.rep_div && a.rep_gate == b.rep_gate &&
+            a.chord_octave == b.chord_octave && a.note_octave == b.note_octave && a.lead == b.lead &&
+            a.bass == b.bass && a.two_key_slash == b.two_key_slash && a.fx_on == b.fx_on &&
+            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb;
+  for (int k = 0; k < kMaxKeys; k++)
+    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k];
+  for (int l = 0; l < kNumLayers; l++) {
+    ok = ok && a.bright[l] == b.bright[l] && a.sound[l] == b.sound[l] && a.edited[l] == b.edited[l] &&
+         strcmp(a.edit[l].name, b.edit[l].name) == 0;
+    for (int p = 0; p < kNumSoundParams; p++) ok = ok && a.edit[l].v[p] == b.edit[l].v[p];
+  }
+  return ok;
+}
+
+static bool same_preset(const Preset& a, const Preset& b) {
+  bool ok = a.used == b.used && a.key == b.key && a.scale == b.scale && a.mode == b.mode && a.style == b.style &&
+            a.bpm == b.bpm && a.strum_ms == b.strum_ms && a.strum_down == b.strum_down &&
+            a.arp_pattern == b.arp_pattern && a.arp_div == b.arp_div && a.rep_div == b.rep_div &&
+            a.rep_gate == b.rep_gate && a.chord_octave == b.chord_octave && a.note_octave == b.note_octave &&
+            a.lead == b.lead && a.bass == b.bass && a.two_key_slash == b.two_key_slash && a.fx_on == b.fx_on &&
+            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb;
+  for (int k = 0; k < kMaxKeys; k++)
+    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k];
+  for (int l = 0; l < kNumLayers; l++) {
+    ok = ok && a.bright[l] == b.bright[l] && a.sound_id[l] == b.sound_id[l] &&
+         strcmp(a.sound[l].name, b.sound[l].name) == 0;
+    for (int p = 0; p < kNumSoundParams; p++) ok = ok && a.sound[l].v[p] == b.sound[l].v[p];
+  }
+  return ok;
+}
+
+// Um estado cheio de ajustes, longe do de fábrica, em cada coisa que o preset guarda.
+static void rich_setup(Bench& b) {
+  Engine& en = b.dev.engine_for_test();
+  b.turn(2);  // tom: ré
+  b.hal.set_enc_sw(true);
+  b.run(6);
+  b.turn(3);  // escala: dórico
+  b.hal.set_enc_sw(false);
+  b.run(6);
+  b.with_red([&] { b.press(3); b.release(3); });  // ARP
+  en.set_arp(kArpUpDown, 4);
+  en.set_bpm(97);
+  en.set_strum(80, true);
+  en.set_repeat(2, 70);
+  en.set_fx(kFxDelayFb, 65);
+  en.set_fx(kFxReverb, 40);
+  en.set_fx(kFxDelayDiv, 5);
+  en.set_fx(kFxDelayTone, 30);
+  en.set_lead(true);
+  en.set_bass(kBassInversion);
+  en.set_two_key_slash(false);
+  b.menu_item(0, 5);  // TOCAR > oitava acorde -1, oitava notas +2
+  b.turn(-1);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(2);
+  b.menu_close();
+  b.with_fn(1, [&] { b.turn(-3); });  // brilho do acorde 45
+  b.press(4);  // tecla 5: oitava +1, 1ª inversão, trava no ↑
+  b.edit(2);
+  b.edit(1);
+  b.joy(0, 1);
+  b.click_joy();
+  b.joy(0, 0);
+  b.release(4);
+  // Notas: um som do usuário (U1 SINO); acorde: BRUMA mexida no editor.
+  b.engine_set_sound(kLayerChord, 4);
+  b.engine_set_param(kLayerChord, kSpDecay, 1000);
+  en.save_user(0);
+  b.engine_set_sound(kLayerNote, kSoundUser);
+  b.engine_set_sound(kLayerChord, 7);
+  b.engine_set_param(kLayerChord, kSpCutoff, 900);
+  b.with_fn(0, [&] { b.turn(-6); });  // volume 50: não vai no preset
+  b.run(1600);                         // os avisos somem
+}
+
+static void test_presets() {
+  printf("presets P1–P4: gravar, chamar com HOLD + 1–4, religar, confirmação (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  rich_setup(b);
+  CHECK(e.key == 2 && e.scale == 3 && e.mode == kModeArp && e.chord_octave == -1 && e.note_octave == 2);
+  CHECK(e.key_oct[4] == 1 && e.key_inv[4] == 1 && e.key_lock[4] == kDirUp && e.bright[kLayerChord] == 45);
+  CHECK(e.edited[kLayerChord] && !e.edited[kLayerNote] && e.sound[kLayerNote] == kSoundUser && e.volume == 50);
+  EngineState* want = new EngineState(e);
+  // PRESET > gravar em P1 (vazio): grava sem perguntar, num bloco só dos presets.
+  uint32_t sounds_w = b.hal.store_writes();
+  b.menu_item(kPagePreset, 1);
+  CHECK(e.menu_level == 3 && e.preset_sel == 0);
+  char v[16];
+  Engine::menu_value(e, kMiPresetSave, v, sizeof v);
+  CHECK_STR(v, "P1 vazio");
+  b.click_enc();
+  CHECK(!e.confirm && e.menu_level == 2 && e.preset[0].used && e.overlay == kOvPresetSaved);
+  Engine::menu_value(e, kMiPresetSave, v, sizeof v);
+  CHECK_STR(v, "P1 BRUMA");  // o som da camada do modo (ARP: o acorde)
+  b.menu_close();
+  CHECK(b.hal.store_writes(kStorePresets) == 1 && b.hal.store_writes() == sounds_w);
+  // Muda tudo e chama P1 com HOLD + 1: volta, sem tocar a tecla; o volume fica o de agora.
+  b.turn(5);
+  b.with_red([&] { b.press(0); b.release(0); });
+  b.engine_set_sound(kLayerChord, 2);
+  b.engine_set_sound(kLayerNote, 3);
+  Engine& en = b.dev.engine_for_test();
+  en.set_bpm(150);
+  en.set_fx(kFxReverb, 0);
+  en.clear_locks();
+  en.set_lead(false);
+  b.run(1600);
+  CHECK(!same_setup(e, *want));
+  int mark = b.midi_n;
+  b.with_fn(0, [&] { b.press(0); b.release(0); });
+  CHECK(same_setup(e, *want) && e.overlay == kOvPreset && e.ov_arg == 0 && e.volume == 50 && !e.hold);
+  CHECK(b.count(0x90, -1, mark) == 0 && !e.chord_on);
+  b.render_peak(1);
+  CHECK(b.dev.synth().param(kLayerChord, kSpCutoff) == 900 && b.dev.synth().param(kLayerNote, kSpDecay) == 1000);
+  // Religar: os presets voltam do bloco; o aparelho liga no padrão e HOLD + 1 traz tudo de novo.
+  b.dev.init(&b.hal, b.cfg);
+  b.run(20);
+  CHECK(e.preset[0].used && !e.preset[1].used && e.key == 0 && e.mode == kModeChord && e.sound[kLayerChord] == 0);
+  b.with_fn(0, [&] { b.press(0); b.release(0); });
+  CHECK(same_setup(e, *want) && e.overlay == kOvPreset);
+  // HOLD + 2 (vazio): só o aviso; nada muda.
+  b.run(1600);
+  EngineState* before = new EngineState(e);
+  b.with_fn(0, [&] { b.press(1); b.release(1); });
+  CHECK(e.overlay == kOvPresetEmpty && e.ov_arg == 1 && same_setup(e, *before) && e.preset_sel == before->preset_sel);
+  CHECK(e.volume == before->volume && !e.chord_on);
+  // Gravar por cima: o primeiro clique pergunta (a caixa na tela), girar cancela, o segundo clique
+  // grava.
+  b.turn(1);  // tom: mi bemol
+  uint32_t pw = b.hal.store_writes(kStorePresets);
+  b.menu_item(kPagePreset, 1);
+  CHECK(e.preset_sel == 0);
+  b.click_enc();
+  CHECK(e.confirm && e.menu_level == 3 && e.preset[0].key == 2 && b.hal.store_writes(kStorePresets) == pw);
+  b.run(50);
+  {
+    const uint8_t* fb = b.dev.framebuffer();
+    int lit = 0;
+    for (int i = 0; i < Display::kBytes; i++) lit += fb[i] != 0;
+    CHECK(lit > 100);
+  }
+  b.turn(1);
+  CHECK(!e.confirm && e.preset_sel == 0 && e.preset[0].key == 2);
+  b.click_enc();
+  CHECK(e.confirm);
+  b.click_enc();
+  CHECK(!e.confirm && e.preset[0].key == 3 && b.hal.store_writes(kStorePresets) == pw + 1);
+  b.menu_close();
+  // PRESET > carregar: o mesmo que HOLD + tecla, e um vazio só avisa.
+  b.turn(4);
+  b.menu_item(kPagePreset, 0);
+  CHECK(e.menu_level == 3);
+  b.click_enc();
+  CHECK(e.key == 3 && e.menu_level == 2 && e.overlay == kOvPreset);
+  b.click_enc();
+  b.turn(2);  // P3, vazio
+  Engine::menu_value(e, kMiPresetLoad, v, sizeof v);
+  CHECK_STR(v, "P3 vazio");
+  b.click_enc();
+  CHECK(e.key == 3 && e.overlay == kOvPresetEmpty && e.ov_arg == 2);
+  b.menu_close();
+  // O som vai por valor: regravar o U1 com outro som não muda o preset; a camada volta com o som
+  // gravado e o "*".
+  b.engine_set_sound(kLayerChord, 1);
+  en.save_user(0);
+  CHECK_STR(e.user[0].name, "U1 VIDRO");
+  b.with_fn(0, [&] { b.press(0); b.release(0); });
+  CHECK(e.sound[kLayerNote] == kSoundUser && e.edited[kLayerNote] && e.edit[kLayerNote].v[kSpDecay] == 1000);
+  CHECK_STR(e.edit[kLayerNote].name, "U1 SINO");
+  char lab[16];
+  sound_label(e, kLayerNote, lab, sizeof lab);
+  CHECK_STR(lab, "U1 SINO*");
+  // Com um acorde em hold, chamar um preset não corta: o acorde segue, no tom e no estilo do preset.
+  b.with_red([&] { b.press(0); b.release(0); });  // ACORDE
+  b.tap_fn(0);
+  b.press(0);
+  b.release(0);
+  CHECK(e.chord_latched && e.style == kModeChord);
+  b.with_fn(0, [&] { b.press(0); b.release(0); });
+  CHECK(e.chord_on && e.chord_latched && e.style == kModeArp && e.hold);
+  CHECK_STR(e.chord_name, "Ebm");  // mi bemol dórico
+  delete want;
+  delete before;
+}
+
+// Refaz um bloco dos presets com menos parâmetros por som (como uma versão que tivesse menos).
+static uint32_t fnv(const uint8_t* p, int n) {
+  uint32_t h = 2166136261u;
+  for (int i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+  return h;
+}
+static int repack_presets(const uint8_t* in, uint8_t* out, int params) {
+  int records = in[12], keys = in[13], old = in[14];
+  memcpy(out, in, 20);
+  out[14] = (uint8_t)params;
+  const uint8_t* p = in + 20;
+  uint8_t* q = out + 20;
+  for (int r = 0; r < records; r++) {
+    memcpy(q, p, 1 + kPresetFields + 3 * keys);
+    p += 1 + kPresetFields + 3 * keys;
+    q += 1 + kPresetFields + 3 * keys;
+    for (int l = 0; l < kNumLayers; l++) {
+      memcpy(q, p, 1 + kSoundName + 2 * params);
+      p += 1 + kSoundName + 2 * old;
+      q += 1 + kSoundName + 2 * params;
+    }
+  }
+  int len = (int)(q - out) - 12;
+  out[6] = (uint8_t)(len & 0xFF);
+  out[7] = (uint8_t)(len >> 8);
+  uint32_t h = fnv(out + 12, len);
+  for (int i = 0; i < 4; i++) out[8 + i] = (uint8_t)(h >> (8 * i));
+  return len + 12;
+}
+
+static void test_preset_store() {
+  printf("presets na memória: bloco próprio, migração e corrupção (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  auto reboot = [&] {
+    b.dev.init(&b.hal, b.cfg);
+    b.run(20);
+    b.render_peak(1);  // esvazia a fila da síntese, como o áudio faria
+  };
+  auto presets_empty = [&] {
+    bool ok = e.dim_time == kDimTimeDefault && e.sleep_time == kSleepTimeDefault;
+    for (int p = 0; p < kNumPresets; p++) ok = ok && !e.preset[p].used;
+    return ok;
+  };
+  // Um aparelho de antes dos presets, com só o bloco dos sons (versão 1, até sem os efeitos): liga com
+  // os slots e os favoritos, os presets vazios e os tempos de fábrica, sem gravar nada.
+  Sound s = kFactory[2];
+  StrBuf nb(s.name, kSoundName);
+  nb.add("U1 GOTA");
+  uint8_t blob[kStoreMax];
+  int n = make_blob(blob, kNumSoundParamsV1, s, kSoundUser, 1);
+  memcpy(b.hal.store_data(), blob, n);
+  b.hal.set_store_len(n);
+  reboot();
+  CHECK_STR(e.user[0].name, "U1 GOTA");
+  CHECK(e.fav[0] == kSoundUser && presets_empty() && b.hal.store_writes(kStorePresets) == 0);
+  // Também a partir de um bloco da versão 2.
+  n = make_blob(blob, kNumSoundParams, s, kSoundUser, 2);
+  memcpy(b.hal.store_data(), blob, n);
+  b.hal.set_store_len(n);
+  reboot();
+  CHECK_STR(e.user[0].name, "U1 GOTA");
+  CHECK(presets_empty());
+  // Gravar um preset escreve só o bloco dos presets; o dos sons continua na versão 2.
+  uint32_t sw = b.hal.store_writes();
+  b.engine_set_sound(kLayerChord, kSoundUser);
+  b.dev.engine_for_test().save_preset(2);
+  b.run(1);
+  CHECK(b.hal.store_writes(kStorePresets) == 1 && b.hal.store_writes() == sw);
+  CHECK(b.hal.store_data()[4] == kStoreVersion && b.hal.store_data(kStorePresets)[4] == kPresetVersion);
+  printf("  bloco dos presets: %d bytes\n", b.hal.store_len(kStorePresets));
+  CHECK(b.hal.store_len(kStorePresets) <= kPresetStoreMax);
+  // SISTEMA: escurecer em 2 min e dormir em 2 min, gravados ao sair do valor.
+  b.menu_item(kPageSystem, 0);
+  b.turn(2);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(-1);
+  b.menu_close();
+  CHECK(e.dim_time == 3 && e.sleep_time == 1 && b.hal.store_writes(kStorePresets) == 3);
+  CHECK(b.dev.engine_for_test().dim_ms() == 120000 && b.dev.engine_for_test().sleep_ms() == 120000);
+  reboot();
+  CHECK(e.preset[2].used && e.dim_time == 3 && e.sleep_time == 1);
+  CHECK_STR(e.user[0].name, "U1 GOTA");
+  // O bloco dos presets corrompido, de versão mais nova, cortado, vazio ou lixo: presets vazios e
+  // tempos de fábrica; os sons do usuário ficam.
+  uint8_t good[kPresetStoreMax];
+  int good_n = b.hal.store_len(kStorePresets);
+  memcpy(good, b.hal.store_data(kStorePresets), good_n);
+  auto reboot_presets = [&](const uint8_t* data, int len) {
+    memcpy(b.hal.store_data(kStorePresets), data, len);
+    b.hal.set_store_len(len, kStorePresets);
+    reboot();
+  };
+  uint8_t bad[kPresetStoreMax];
+  memcpy(bad, good, good_n);
+  bad[100] ^= 0x55;
+  reboot_presets(bad, good_n);
+  CHECK(presets_empty());
+  CHECK_STR(e.user[0].name, "U1 GOTA");
+  memcpy(bad, good, good_n);
+  bad[4] = kPresetVersion + 1;
+  reboot_presets(bad, good_n);
+  CHECK(presets_empty());
+  reboot_presets(good, good_n - 1);
+  CHECK(presets_empty());
+  reboot_presets(good, 5);
+  CHECK(presets_empty());
+  reboot_presets(good, 0);
+  CHECK(presets_empty());
+  for (int i = 0; i < 600; i++) bad[i] = (uint8_t)(i * 37 + 11);
+  reboot_presets(bad, 600);
+  CHECK(presets_empty());
+  b.press(0);
+  CHECK(b.render_peak(50) > 0);  // e o aparelho toca
+  b.release(0);
+  // O bloco dos sons corrompido: os presets ficam. O P3 apontava para o U1, agora vazio: a camada volta
+  // com o som gravado no preset, marcado como editado.
+  reboot_presets(good, good_n);
+  CHECK(e.preset[2].used);
+  uint8_t* st = b.hal.store_data();
+  st[20] ^= 0x33;
+  reboot();
+  CHECK(e.user[0].name[0] == 0 && e.preset[2].used && e.dim_time == 3);
+  b.with_fn(0, [&] { b.press(2); b.release(2); });
+  CHECK(e.overlay == kOvPreset && e.sound[kLayerChord] == kSoundUser && e.edited[kLayerChord]);
+  CHECK_STR(e.edit[kLayerChord].name, "U1 GOTA");
+  b.render_peak(1);
+  CHECK(b.dev.synth().param(kLayerChord, kSpPw) == kFactory[2].v[kSpPw]);
+  // Menos parâmetros por som que os desta versão: os que faltam vêm do padrão (efeitos desligados).
+  uint8_t small[kPresetStoreMax];
+  int sn = repack_presets(good, small, kNumSoundParamsV1);
+  PresetBank bank = {};
+  CHECK(preset_decode(small, sn, bank));
+  CHECK(bank.preset[2].used && bank.preset[2].sound[kLayerChord].v[kSpPw] == kFactory[2].v[kSpPw]);
+  CHECK(bank.preset[2].sound[kLayerChord].v[kSpDelay] == 0 && bank.dim_time == 3);
+  // O que preset_encode escreve, preset_decode lê igual; valores fora da faixa voltam para dentro.
+  PresetBank back = {};
+  uint8_t enc[kPresetStoreMax];
+  bank.preset[0] = bank.preset[2];
+  bank.preset[0].key_lock[3] = kDirDownLeft;
+  bank.resume = bank.preset[2];
+  int en = preset_encode(bank, enc, sizeof enc);
+  CHECK(en > 0 && preset_decode(enc, en, back));
+  bool same = same_preset(back.resume, bank.resume) && back.dim_time == bank.dim_time;
+  for (int p = 0; p < kNumPresets; p++) same = same && same_preset(back.preset[p], bank.preset[p]);
+  CHECK(same);
+  CHECK(preset_encode(bank, enc, 100) == 0);  // não cabe: não escreve
+  bank.preset[1] = bank.preset[2];
+  bank.preset[1].chord_octave = 9;
+  bank.preset[1].key_lock[0] = 77;
+  bank.preset[1].sound[kLayerNote].v[kSpCutoff] = 30000;
+  en = preset_encode(bank, enc, sizeof enc);
+  CHECK(preset_decode(enc, en, back));
+  CHECK(back.preset[1].chord_octave == 2 && back.preset[1].key_lock[0] == kDirCenter);
+  CHECK(back.preset[1].sound[kLayerNote].v[kSpCutoff] == 12000);
+}
+
+// Bench com os tempos do SISTEMA mais curtos: escurecer em 10 s e dormir em 1 min.
+static void short_times(Bench& b) {
+  b.dev.engine_for_test().set_times(0, 0);
+  b.run(1);
+}
+
+static int lit_pixels(const Device& d) {
+  int lit = 0;
+  for (int i = 0; i < Display::kBytes; i++)
+    for (int bit = 0; bit < 8; bit++) lit += (d.framebuffer()[i] >> bit) & 1;
+  return lit;
+}
+
+static void test_power_idle() {
+  printf("energia: escurecer, repouso e o acordar engolido (issue #8)\n");
+  {
+    // Padrão: escurece em 30 s parado; uma tecla escuro toca (e acorda a tela).
+    Bench b;
+    const Device& d = b.dev;
+    CHECK(d.engine().dim_time == kDimTimeDefault && kDimTimes[kDimTimeDefault] == 30);
+    CHECK(kSleepTimes[kSleepTimeDefault] == 300);
+    b.run(29900);
+    CHECK(d.power_state() == kPowerAwake);
+    b.run(200);
+    CHECK(d.power_state() == kPowerDim && d.engine().power == kPowerDim && d.audio_active());
+    int mark = b.midi_n;
+    b.press(0);
+    CHECK(d.power_state() == kPowerAwake && b.count(0x90, 48, mark) == 1);
+    b.release(0);
+    // Escuro de novo e, sem nada impedindo, repouso em 5 min desde a última entrada.
+    b.run(300000 - 6 - 100);
+    CHECK(d.power_state() == kPowerDim);
+    b.run(200);
+    CHECK(d.power_state() == kPowerSleep && !d.audio_active());
+    b.run(50);
+    CHECK(lit_pixels(d) == 0);  // tela apagada
+  }
+  Bench b;
+  const Device& d = b.dev;
+  const EngineState& e = d.engine();
+  short_times(b);
+  b.run(10100);
+  CHECK(d.power_state() == kPowerDim);
+  b.run(50000);
+  CHECK(d.power_state() == kPowerSleep);
+  auto sleep_again = [&] {
+    b.run(61000);
+    return d.power_state() == kPowerSleep;
+  };
+  // A tecla que acorda não toca, nem ao soltar; a próxima toca.
+  int mark = b.midi_n;
+  b.press(0);
+  CHECK(d.power_state() == kPowerAwake && !e.chord_on && b.midi_n == mark);
+  b.release(0);
+  CHECK(b.midi_n == mark && !e.chord_on);
+  b.run(50);
+  CHECK(lit_pixels(d) > 100);  // a tela voltou
+  b.run(kWakeGraceMs);         // passado o instante do acordar
+  b.press(0);
+  CHECK(e.chord_on && b.count(0x90, 48, mark) == 1);
+  b.release(0);
+  // Duas teclas juntas no acordar: nenhuma toca.
+  CHECK(sleep_again());
+  mark = b.midi_n;
+  b.hal.set_key(2, true);
+  b.run(2);
+  b.hal.set_key(4, true);
+  b.run(10);
+  b.hal.set_key(2, false);
+  b.hal.set_key(4, false);
+  b.run(10);
+  CHECK(b.midi_n == mark && !e.chord_on);
+  // HOLD: o toque que acorda não liga o HOLD.
+  CHECK(sleep_again());
+  b.tap_fn(0);
+  CHECK(d.power_state() == kPowerAwake && !e.hold && e.overlay == kOvNone);
+  b.run(kWakeGraceMs);
+  b.tap_fn(0);
+  CHECK(e.hold);
+  b.tap_fn(0);
+  // Encoder: o giro que acorda não muda o tom até parar; depois, muda.
+  CHECK(sleep_again());
+  b.turn(3);
+  CHECK(d.power_state() == kPowerAwake && e.key == 0);
+  b.run(400);
+  b.turn(1);
+  CHECK(e.key == 1);
+  b.turn(-1);
+  // Clique do encoder: não abre o menu.
+  CHECK(sleep_again());
+  b.click_enc();
+  CHECK(d.power_state() == kPowerAwake && e.menu_level == 0);
+  // Clique do joystick: não é STOP (nem aviso).
+  CHECK(sleep_again());
+  b.click_joy();
+  CHECK(d.power_state() == kPowerAwake && e.overlay == kOvNone);
+  b.run(kWakeGraceMs);
+  // Joystick no NOTA: o empurrão que acorda não vira bend até voltar ao centro.
+  b.with_red([&] { b.press(1); b.release(1); });
+  CHECK(e.mode == kModeNote);
+  CHECK(sleep_again());
+  mark = b.midi_n;
+  b.joy(0.9f, 0);
+  b.run(30);
+  CHECK(d.power_state() == kPowerAwake && e.bend == 0 && b.count(0xE1, -1, mark) == 0);
+  b.joy(0, 0);
+  b.run(kWakeGraceMs);
+  b.joy(0.9f, 0);
+  CHECK(e.bend > 0);
+  b.joy(0, 0);
+}
+
+static void test_power_blocks() {
+  printf("energia: o que impede o repouso (issue #8)\n");
+  CHECK(Power::can_sleep(0) && !Power::can_sleep(kBlockUsb) && !Power::can_sleep(kBlockSound));
+  auto sleeps_after = [](Bench& b, int ms) {
+    b.run(ms);
+    return b.dev.power_state() == kPowerSleep;
+  };
+  {
+    // Nota soando (tecla segurada).
+    Bench b;
+    short_times(b);
+    b.press(0);
+    CHECK(!sleeps_after(b, 70000) && (b.dev.power().blocks() & kBlockSound));
+    CHECK(b.dev.power_state() == kPowerDim);  // escurece mesmo assim
+    b.release(0);
+    CHECK(sleeps_after(b, 61000));
+  }
+  {
+    // Nota no NOTA.
+    Bench b;
+    short_times(b);
+    b.with_red([&] { b.press(1); b.release(1); });
+    b.press(2);
+    CHECK(!sleeps_after(b, 70000) && (b.dev.power().blocks() & kBlockSound));
+    b.release(2);
+  }
+  {
+    // HOLD: o acorde retido.
+    Bench b;
+    short_times(b);
+    b.tap_fn(0);
+    b.press(0);
+    b.release(0);
+    CHECK(b.dev.engine().chord_latched);
+    CHECK(!sleeps_after(b, 70000) && (b.dev.power().blocks() & kBlockSound));
+    b.click_joy();  // STOP
+    CHECK(sleeps_after(b, 61000));
+  }
+  {
+    // ARP andando (em hold).
+    Bench b;
+    short_times(b);
+    b.with_red([&] { b.press(3); b.release(3); });
+    b.tap_fn(0);
+    b.press(0);
+    b.release(0);
+    CHECK(!sleeps_after(b, 70000) && (b.dev.power().blocks() & kBlockRunning));
+    CHECK(b.dev.engine_for_test().sleep_blocks() == (kBlockSound | kBlockRunning));
+  }
+  {
+    // MIDI clock saindo.
+    Bench b;
+    short_times(b);
+    b.dev.engine_for_test().set_clock_out(true);
+    CHECK(!sleeps_after(b, 70000) && b.dev.power().blocks() == kBlockClock);
+    b.dev.engine_for_test().set_clock_out(false);
+    CHECK(sleeps_after(b, 61000));
+  }
+  {
+    // USB com um computador: não dorme; desconectar conta o tempo de dormir a partir dali.
+    Bench b;
+    short_times(b);
+    b.hal.set_usb(true);
+    CHECK(!sleeps_after(b, 70000) && b.dev.power().blocks() == kBlockUsb && b.dev.input().usb_host);
+    CHECK(b.dev.engine().usb);
+    char v[16];
+    Engine::menu_value(b.dev.engine(), kMiUsb, v, sizeof v);
+    CHECK_STR(v, "conectado");
+    b.hal.set_usb(false);
+    CHECK(!sleeps_after(b, 59000));
+    CHECK(sleeps_after(b, 2000));
+  }
+  {
+    // "nunca": nem escurece nem dorme.
+    Bench b;
+    b.dev.engine_for_test().set_times(kNumDimTimes - 1, kNumSleepTimes - 1);
+    b.run(1);
+    CHECK(!sleeps_after(b, 1900000) && b.dev.power_state() == kPowerAwake);
+  }
+}
+
+static void test_battery_levels() {
+  printf("energia: bateria baixa e crítica, com histerese (issue #8)\n");
+  {
+    // A política sozinha, com a tensão exata.
+    Power p;
+    p.init(0);
+    uint32_t t = 0;
+    auto at = [&](int mv, int ms) {
+      for (int i = 0; i < ms; i++) p.tick(t++, 0, (uint16_t)mv, 0, 0);
+    };
+    at(3900, 10);
+    CHECK(p.battery() == kBatteryOk);
+    at(kBatLowMv, kBatLowMs - 10);
+    CHECK(p.battery() == kBatteryOk);  // precisa de 2 s seguidos
+    at(kBatLowMv + 1, 5);
+    at(kBatLowMv, kBatLowMs + 5);
+    CHECK(p.battery() == kBatteryLow);
+    // Sem flapping: tudo entre o limiar e o de limpar mantém o aviso.
+    int changes = 0;
+    BatteryLevel last = p.battery();
+    for (int i = 0; i < 4000; i++) {
+      at(i % 2 ? kBatLowMv - 20 : kBatLowClearMv - 1, 1);
+      if (p.battery() != last) { changes++; last = p.battery(); }
+    }
+    CHECK(changes == 0 && p.battery() == kBatteryLow);
+    at(kBatLowClearMv, 1);
+    CHECK(p.battery() == kBatteryOk);
+    // Crítico: 5 s seguidos; um mergulho curto não desliga.
+    at(kBatCriticalMv, kBatCriticalMs - 100);
+    at(kBatCriticalMv + 50, 10);
+    CHECK(p.state() == kPowerAwake);
+    at(kBatCriticalMv, kBatCriticalMs + 5);
+    CHECK(p.state() == kPowerShutdown && p.battery() == kBatteryCritical);
+    at(4000, kShutdownMs - 10);  // nem carregando volta: desliga
+    CHECK(p.state() == kPowerShutdown);
+    at(4000, 20);
+    CHECK(p.state() == kPowerOff);
+    // Ao ligar, vale o limiar de ligar de novo (3,5 V): sem carga, a tensão sobe sozinha.
+    Power q;
+    q.init(0);
+    t = 0;
+    for (int i = 0; i < (int)kBatCriticalMs + 10; i++) q.tick(t++, 0, kBatCriticalMv + 50, 0, 0);
+    CHECK(q.state() == kPowerShutdown);
+    Power r;
+    r.init(0);
+    t = 0;
+    for (int i = 0; i < 10; i++) r.tick(t++, 0, kBatCriticalClearMv, 0, 0);
+    for (int i = 0; i < (int)kBatCriticalMs + 10; i++) r.tick(t++, 0, kBatCriticalMv + 50, 0, 0);
+    CHECK(r.state() == kPowerAwake);
+  }
+  // No aparelho, pelo divisor simulado: aviso na tela e o ícone piscando.
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  b.hal.set_battery_mv(3580);
+  b.run(3500);
+  CHECK(e.battery == kBatteryLow && e.overlay == kOvBattery && b.dev.power_state() == kPowerAwake);
+  b.run(1600);
+  bool on = false, off = false;
+  for (int i = 0; i < 20; i++) {
+    b.run(50);
+    // O ícone da bateria fica em x 110–125, y 1–7.
+    int px = 0;
+    const uint8_t* fb = b.dev.framebuffer();
+    for (int x = 110; x < 126; x++) px += fb[x] != 0;
+    on = on || px > 10;
+    off = off || px == 0;
+  }
+  CHECK(on && off);
+  b.hal.set_battery_mv(3650);
+  b.run(3000);
+  CHECK(e.battery == kBatteryLow);  // ainda dentro da histerese
+  b.hal.set_battery_mv(3750);
+  b.run(3000);
+  CHECK(e.battery == kBatteryOk);
+  char v[16];
+  Engine::menu_value(e, kMiBattery, v, sizeof v);
+  printf("  SISTEMA > bateria: %s\n", v);
+  CHECK(v[0] == '3' && v[1] == '.' && v[4] == 'V');
+}
+
+static void test_critical_shutdown() {
+  printf("energia: bateria crítica salva a sessão, cala o áudio e desliga (issue #8)\n");
+  Bench b;
+  const Device& d = b.dev;
+  const EngineState& e = d.engine();
+  // Tocando: um acorde em hold no tom de fá, com um som mexido e o clock saindo.
+  b.turn(5);
+  b.engine_set_param(kLayerChord, kSpCutoff, 2200);
+  b.dev.engine_for_test().set_clock_out(true);
+  b.tap_fn(0);
+  b.press(0);
+  b.release(0);
+  float peak = 0;
+  for (int i = 0; i < 300; i++) { b.run(1); float p = b.render_peak(1); peak = p > peak ? p : peak; }
+  CHECK(peak > 0.01f && e.chord_latched);
+  uint32_t pw = b.hal.store_writes(kStorePresets);
+  // Bateria crítica: 5 s abaixo de 3,4 V (o filtro da leitura leva ~1 s para chegar lá).
+  b.hal.set_battery_mv(3300);
+  int mark = b.midi_n;
+  int t = 0;
+  while (d.power_state() == kPowerAwake && t < 8000) { b.run(1); b.render_peak(1); t++; }
+  printf("  desligando %d ms depois de a bateria cair\n", t);
+  CHECK(d.power_state() == kPowerShutdown && t > (int)kBatCriticalMs && t < (int)kBatCriticalMs + 2000);
+  // Estado salvo (o bloco dos presets, com a sessão), tudo parado, o clock mandou o stop.
+  CHECK(b.hal.store_writes(kStorePresets) == pw + 1 && !e.chord_on && !e.clock_out);
+  CHECK(b.count(0xFC, -1, mark) == 1 && b.count(0x80, -1, mark) >= 3);
+  // O áudio desce até o silêncio em 300 ms, sem degrau.
+  float first = 0, last = 1;
+  for (int i = 0; i < 400; i++) {
+    b.run(1);
+    float p = b.render_peak(1);
+    if (i < 5) first = p > first ? p : first;
+    if (i >= 350) last = p;
+  }
+  CHECK(first > 0.001f && last < 1e-4f);
+  b.run(50);
+  CHECK(lit_pixels(d) > 200);  // o aviso na tela
+  // Durante o aviso, as entradas não valem.
+  b.press(3);
+  b.release(3);
+  CHECK(!e.chord_on);
+  b.run(kShutdownMs);
+  CHECK(d.power_state() == kPowerOff && !d.audio_active());
+  b.run(50);
+  CHECK(lit_pixels(d) == 0);
+  // Carregou e religou: a sessão volta uma vez (tom, som mexido; o HOLD e o acorde, não).
+  b.hal.set_battery_mv(3900);
+  b.dev.init(&b.hal, b.cfg);
+  b.run(20);
+  CHECK(e.key == 5 && e.edit[kLayerChord].v[kSpCutoff] == 2200 && e.edited[kLayerChord] && e.overlay == kOvResumed);
+  CHECK(!e.chord_on && !e.clock_out && b.hal.store_writes(kStorePresets) == pw + 2);  // a sessão saiu do bloco
+  b.dev.init(&b.hal, b.cfg);
+  b.run(20);
+  CHECK(e.key == 0 && !e.edited[kLayerChord] && e.overlay == kOvNone);
+}
+
+static void test_system_menu() {
+  printf("menu: páginas PRESET e SISTEMA (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  // SISTEMA: escurecer e dormir pelo encoder; bateria e USB só mostram (o clique não faz nada).
+  b.menu_item(kPageSystem, 0);
+  char v[16];
+  Engine::menu_value(e, kMiDimTime, v, sizeof v);
+  CHECK_STR(v, "30 s");
+  b.turn(-1);
+  Engine::menu_value(e, kMiDimTime, v, sizeof v);
+  CHECK_STR(v, "10 s");
+  b.turn(9);
+  Engine::menu_value(e, kMiDimTime, v, sizeof v);
+  CHECK_STR(v, "nunca");
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  Engine::menu_value(e, kMiSleepTime, v, sizeof v);
+  CHECK_STR(v, "5 min");
+  b.turn(-2);
+  Engine::menu_value(e, kMiSleepTime, v, sizeof v);
+  CHECK_STR(v, "1 min");
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  CHECK(e.menu_level == 2 && e.menu_item == 2);
+  Engine::menu_value(e, kMiBattery, v, sizeof v);
+  CHECK(strstr(v, "V ") != nullptr && strchr(v, '%') != nullptr);
+  b.turn(1);
+  b.click_enc();
+  CHECK(e.menu_level == 2);
+  Engine::menu_value(e, kMiUsb, v, sizeof v);
+  CHECK_STR(v, "nao");
+  b.menu_close();
+  // Escurecer "nunca", dormir em 1 min: 61 s parado já dorme, sem escurecer antes.
+  b.run(59000);
+  CHECK(b.dev.power_state() == kPowerAwake);
+  b.run(3000);
+  CHECK(b.dev.power_state() == kPowerSleep);
+}
+
 static void test_voice_budget() {
   printf("orçamento de vozes\n");
   Bench b;
@@ -2891,6 +3628,13 @@ int main(int argc, char** argv) {
   test_fx_bypass_and_silence();
   test_fx_menu();
   test_store_v1();
+  test_presets();
+  test_preset_store();
+  test_power_idle();
+  test_power_blocks();
+  test_battery_levels();
+  test_critical_shutdown();
+  test_system_menu();
   test_voice_budget();
   test_render_cost();
   test_display();

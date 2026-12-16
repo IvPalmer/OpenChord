@@ -44,8 +44,8 @@
     <tr><td>setas</td><td>joystick. Modos de acorde: tipo do acorde (as 8 direções aparecem com o mouse ou o dedo no joystick), com a tecla apertada ou sobre o acorde em hold; em hold, a direção fica até a próxima. Modo nota: ←→ bend, ↑ vibrato</td></tr>
     <tr><td><kbd>Enter</kbd></td><td>clique do joystick: STOP (solta o acorde em hold, as notas, o arpejo e o repeat). Com uma tecla apertada e o joystick numa direção: trava esse tipo na tecla; no centro, destrava. Segurando <kbd>C</kbd> (MODO): tap tempo (2 toques já valem)</td></tr>
     <tr><td><kbd>A</kbd> / <kbd>S</kbd></td><td>encoder, sempre (com ou sem tecla, em qualquer modo): tom. Segurando <kbd>D</kbd> (apertar o encoder): escala</td></tr>
-    <tr><td><kbd>D</kbd> clique</td><td>menu: clique abre e entra, <kbd>A</kbd>/<kbd>S</kbd> navegam ou mudam, segurar <kbd>D</kbd> 0,5 s volta. TOCAR: tom, escala, modo, hold, volume, oitavas. ACORDE: condução, baixo, 2 teclas, a oitava, a inversão e a trava de cada tecla, limpar travas. MODO: strum, arp, repeat. TEMPO: bpm, tap, clock out (MIDI, 24 PPQN). SOM: som e brilho de cada camada, 7 favoritos</td></tr>
-    <tr><td><kbd>Z</kbd> HOLD</td><td>toque: HOLD liga/desliga. Segurar + encoder: volume. Segurar + <kbd>1</kbd>…<kbd>4</kbd>: preset (em breve)</td></tr>
+    <tr><td><kbd>D</kbd> clique</td><td>menu: clique abre e entra, <kbd>A</kbd>/<kbd>S</kbd> navegam ou mudam, segurar <kbd>D</kbd> 0,5 s volta. TOCAR: tom, escala, modo, hold, volume, oitavas. ACORDE: condução, baixo, 2 teclas, a oitava, a inversão e a trava de cada tecla, limpar travas. MODO: strum, arp, repeat. TEMPO: bpm, tap, clock out (MIDI, 24 PPQN). SOM: som e brilho de cada camada, 7 favoritos. PRESET: carregar e gravar P1–P4. SISTEMA: escurecer, dormir, bateria, USB</td></tr>
+    <tr><td><kbd>Z</kbd> HOLD</td><td>toque: HOLD liga/desliga. Segurar + encoder: volume. Segurar + <kbd>1</kbd>…<kbd>4</kbd>: preset P1–P4 (grave no menu PRESET)</td></tr>
     <tr><td><kbd>X</kbd> SOM</td><td>toque: próximo som da camada do modo. Segurar + encoder: brilho. Segurar + <kbd>1</kbd>…<kbd>7</kbd>: som favorito (configure no menu SOM)</td></tr>
     <tr><td><kbd>C</kbd> MODO</td><td>toque: próximo modo (o acorde em hold continua). Segurar + <kbd>1</kbd>…<kbd>7</kbd>: ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP (SEQ e LOOP em breve). Segurar + encoder: parâmetro do modo (oitava do acorde ou das notas, velocidade do strum, divisão do arp e do repeat). Segurar + <kbd>Enter</kbd> em ritmo: tap tempo</td></tr>
     <tr><td>tecla, depois botão</td><td>segure a tecla e toque <kbd>Z</kbd> (HOLD): oitava −1; <kbd>C</kbd> (MODO): oitava +1, até ±2; <kbd>X</kbd> (SOM): próxima inversão. Com duas teclas, vale para a de cima. Segurar <kbd>Z</kbd> 0,5 s liga/desliga o HOLD sem mexer na oitava</td></tr>
@@ -137,6 +137,11 @@
     <section>
       <h3>Fone <small>contato de chave do jack → <span id="pin-jack"></span></small></h3>
       <label class="chk"><input type="checkbox" id="jack"> plugue conectado</label>
+    </section>
+
+    <section>
+      <h3>USB <small>computador montou o aparelho (TinyUSB): não dorme</small></h3>
+      <label class="chk"><input type="checkbox" id="usb"> computador conectado</label>
     </section>
 
     <section>

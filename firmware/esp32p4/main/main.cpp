@@ -4,6 +4,13 @@
 //   núcleo 0, prioridade baixa: OLED, só quando a tela muda
 // O núcleo e a síntese conversam por uma fila sem trava (Synth::post), então controle e áudio
 // rodam em núcleos diferentes sem mutex.
+//
+// Energia (a política é do núcleo, power.h; aqui só se age conforme Device::power_state()):
+//   escurecido  contraste baixo no OLED
+//   repouso     OLED desligado e amplificador desligado. A CPU segue: as teclas e o joystick passam
+//               pelo mux analógico até o ADC, e um light sleep com acordar por GPIO não os veria.
+//   desligar    (bateria crítica, 3 s depois do aviso) deep sleep com o timer de 1 min; ao acordar, só
+//               mede a bateria e volta a dormir até ela passar de 3,5 V (carregando).
 #include <string.h>
 
 #include "audio_out.h"
@@ -15,6 +22,7 @@
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_memory_utils.h"
+#include "esp_sleep.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -34,6 +42,15 @@ static openchord::Device s_dev;  // estático: o objeto é grande demais para a 
 static SemaphoreHandle_t s_fb_lock;
 static uint8_t s_fb[openchord::Display::kBytes];
 static volatile uint32_t s_fb_id = 0;
+static volatile openchord::PowerState s_power = openchord::kPowerAwake;
+
+static constexpr uint64_t kOffWakeUs = 60ull * 1000 * 1000;  // desligado: confere a bateria a cada 1 min
+
+static void deep_sleep() {
+  audio_speaker(false);
+  esp_sleep_enable_timer_wakeup(kOffWakeUs);
+  esp_deep_sleep_start();
+}
 
 // Medições de CPU (µs acumulados por janela de 2 s), para calibrar o orçamento na placa.
 static volatile int64_t s_ctrl_us = 0, s_ctrl_max = 0, s_audio_us = 0, s_audio_max = 0;
@@ -60,6 +77,7 @@ static void control_task(void*) {
   uint32_t shown = s_dev.frame_id();
   bool speaker = !s_dev.speaker_enabled();  // força a primeira atualização
   uint8_t midi[64];
+  int off_ms = 0;
   for (;;) {
     int64_t t0 = esp_timer_get_time();
     s_dev.control_tick();
@@ -67,9 +85,17 @@ static void control_task(void*) {
     int n;
     while ((n = s_dev.midi_pop(midi, sizeof midi)) > 0) uart_write_bytes(kMidiUart, midi, n);
 
-    if (s_dev.speaker_enabled() != speaker) {
-      speaker = s_dev.speaker_enabled();
+    // O amplificador só com o alto-falante em uso e acordado (no repouso o áudio está parado).
+    bool spk = s_dev.speaker_enabled() && s_dev.audio_active();
+    if (spk != speaker) {
+      speaker = spk;
       audio_speaker(speaker);
+    }
+    s_power = s_dev.power_state();
+    // Desligar: o MIDI já saiu e a memória já foi gravada; dá 100 ms para a tarefa do OLED apagá-lo.
+    if (s_power == openchord::kPowerOff && ++off_ms > 100) {
+      uart_wait_tx_done(kMidiUart, pdMS_TO_TICKS(20));
+      deep_sleep();
     }
     if (s_dev.frame_id() != shown && xSemaphoreTake(s_fb_lock, 0) == pdTRUE) {
       memcpy(s_fb, s_dev.framebuffer(), sizeof s_fb);
@@ -99,7 +125,16 @@ static void audio_task(void*) {
 static void display_task(void*) {
   static uint8_t fb[openchord::Display::kBytes];
   uint32_t drawn = 0;
+  openchord::PowerState shown = openchord::kPowerAwake;
   for (;;) {
+    openchord::PowerState p = s_power;
+    if (p != shown) {  // painel ligado ou não, e o contraste
+      bool on = p < openchord::kPowerSleep || p == openchord::kPowerShutdown;
+      bool was = shown < openchord::kPowerSleep || shown == openchord::kPowerShutdown;
+      if (on != was) oled_power(on);
+      if (on) oled_contrast(p == openchord::kPowerDim ? kOledContrastDim : kOledContrast);
+      shown = p;
+    }
     if (s_fb_id != drawn && xSemaphoreTake(s_fb_lock, portMAX_DELAY) == pdTRUE) {
       memcpy(fb, s_fb, sizeof fb);
       drawn = s_fb_id;
@@ -121,7 +156,7 @@ extern "C" void app_main(void) {
   i2c_master_bus_handle_t bus = nullptr;
   ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &bus));
 
-  // NVS (slots de som e favoritos). Partição cheia ou de outra versão do IDF: apaga e recomeça; o
+  // NVS (slots de som, favoritos e presets). Partição cheia ou de outra versão do IDF: apaga e recomeça; o
   // aparelho volta aos sons de fábrica.
   esp_err_t nvs = nvs_flash_init();
   if (nvs == ESP_ERR_NVS_NO_FREE_PAGES || nvs == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -131,12 +166,27 @@ extern "C" void app_main(void) {
   if (nvs != ESP_OK) ESP_LOGE(TAG, "nvs: %s, os sons do usuário não serão gravados", esp_err_to_name(nvs));
 
   s_hal.init();
+  static openchord::Config cfg;
+  openchord::config_7_keys(cfg);  // variante de 14 teclas: openchord::config_14_keys(cfg)
+
+  // Acordou do desligado pela bateria crítica: só mede a bateria (8 leituras do divisor). Abaixo do
+  // limiar de religar, volta a dormir sem ligar o áudio nem a tela.
+  if (esp_sleep_get_wakeup_causes() & (1u << ESP_SLEEP_WAKEUP_TIMER)) {
+    static openchord::Input probe;
+    uint32_t sum = 0;
+    for (int i = 0; i < 8; i++) {
+      probe.init(cfg, s_hal);
+      sum += probe.state().battery_mv;
+    }
+    uint32_t mv = sum / 8;
+    ESP_LOGI(TAG, "acordou desligado: bateria %u mV", (unsigned)mv);
+    if (mv < openchord::kBatCriticalClearMv) deep_sleep();
+  }
+
   midi_init();
   audio_init(bus);
   bool oled = oled_init(bus);
 
-  static openchord::Config cfg;
-  openchord::config_7_keys(cfg);  // variante de 14 teclas: openchord::config_14_keys(cfg)
   s_dev.init(&s_hal, cfg);
   // A linha do delay (576 KB) vem do malloc do init: na PSRAM (sdkconfig.defaults).
   const void* dly = s_dev.synth().delay_memory();

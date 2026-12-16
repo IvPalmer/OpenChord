@@ -7,3 +7,9 @@
 
 bool oled_init(i2c_master_bus_handle_t bus);
 void oled_draw(const uint8_t* fb);
+// Energia: desligar (0xAE; o painel e a bomba de carga param, a RAM fica) e o contraste (0x81),
+// baixo para escurecer.
+void oled_power(bool on);
+void oled_contrast(uint8_t level);
+static constexpr uint8_t kOledContrast = 0xCF;
+static constexpr uint8_t kOledContrastDim = 0x08;

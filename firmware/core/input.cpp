@@ -38,6 +38,7 @@ void Input::init(const Config& cfg, Hal& hal) {
   s_.jack_inserted = pin_deb_[kPinJack].state;
   enc_prev_ = (uint8_t)((s_.gpio[kPinEncA] ? 2 : 0) | (s_.gpio[kPinEncB] ? 1 : 0));
   scan_battery(hal);
+  s_.usb_host = hal.usb_host_connected();
 }
 
 bool Input::read_channel(Hal& hal, uint8_t ch) {
@@ -103,6 +104,7 @@ void Input::tick(Hal& hal, EventList& out) {
   scan_encoder(out);
   if (c.joy_period_ticks == 0 || ticks_ % c.joy_period_ticks == 0) scan_joystick(hal, out);
   if (c.battery_period_ticks && ticks_ % c.battery_period_ticks == 0 && ticks_) scan_battery(hal);
+  s_.usb_host = hal.usb_host_connected();
   ticks_++;
 }
 

@@ -25,6 +25,7 @@ class SimHal final : public Hal {
   void encoder_step(int dir);           // enfileira cliques (+ horário)
   void set_battery_mv(int mv) { battery_mv_ = mv; }
   void set_jack(bool inserted) { jack_ = inserted; }
+  void set_usb(bool host) { usb_ = host; }  // um computador montou o aparelho pela USB
   void tick();  // 1 ms: avança a quadratura do encoder
 
   int battery_mv() const { return battery_mv_; }
@@ -36,25 +37,30 @@ class SimHal final : public Hal {
   uint16_t raw_to_mv(uint16_t raw) override { return (uint16_t)((uint32_t)raw * 3300u / 4095u); }
   uint16_t joy_read_raw(uint8_t axis) override;
   bool gpio_level(Pin pin) override;
-  int storage_read(uint8_t* buf, int max) override;
-  bool storage_write(const uint8_t* buf, int len) override;
+  int storage_read(StoreArea area, uint8_t* buf, int max) override;
+  bool storage_write(StoreArea area, const uint8_t* buf, int len) override;
+  bool usb_host_connected() override { return usb_; }
 
-  // Memória simulada: continua igual em configure() e no init() da Device, como a flash ao
-  // religar. O simulador web a copia para o localStorage a cada gravação (store_writes muda).
+  // Memória simulada, um bloco por StoreArea (sem área: o dos sons): continua igual em configure()
+  // e no init() da Device, como a flash ao religar. O simulador web a copia para o localStorage a
+  // cada gravação (store_writes muda).
   static constexpr int kStoreSize = 2048;
-  uint8_t* store_data() { return store_; }
-  int store_len() const { return store_len_; }
-  void set_store_len(int n) { store_len_ = n < 0 ? 0 : (n > kStoreSize ? kStoreSize : n); }
-  uint32_t store_writes() const { return store_writes_; }
+  uint8_t* store_data(int area = kStoreSounds) { return store_[area_of(area)]; }
+  int store_len(int area = kStoreSounds) const { return store_len_[area_of(area)]; }
+  void set_store_len(int n, int area = kStoreSounds) {
+    store_len_[area_of(area)] = n < 0 ? 0 : (n > kStoreSize ? kStoreSize : n);
+  }
+  uint32_t store_writes(int area = kStoreSounds) const { return store_writes_[area_of(area)]; }
 
  private:
   int noise(int amp);
+  static int area_of(int a) { return a == kStorePresets ? kStorePresets : kStoreSounds; }
 
   Config cfg_;
   int8_t key_of_channel_[16];
   bool keys_[kMaxKeys] = {};
   bool fn_[kNumFn] = {};
-  bool enc_sw_ = false, joy_sw_ = false, jack_ = false;
+  bool enc_sw_ = false, joy_sw_ = false, jack_ = false, usb_ = false;
   float joy_[2] = {0, 0};
   int battery_mv_ = 3900;
   uint8_t ch_ = 0;
@@ -62,9 +68,9 @@ class SimHal final : public Hal {
   int pending_ = 0;      // cliques a gerar
   int phase_ = 0;        // posição dentro do clique (0..3)
   uint32_t rng_ = 12345;
-  uint8_t store_[kStoreSize] = {};
-  int store_len_ = 0;
-  uint32_t store_writes_ = 0;
+  uint8_t store_[kNumStoreAreas][kStoreSize] = {};
+  int store_len_[kNumStoreAreas] = {};
+  uint32_t store_writes_[kNumStoreAreas] = {};
 };
 
 }  // namespace openchord

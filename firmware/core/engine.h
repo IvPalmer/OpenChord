@@ -22,7 +22,8 @@
 // O editor de som fica na página SOM do menu: cada parâmetro de sound.h (os efeitos do som também),
 // ouvido na hora, e gravar num dos 8 slots do usuário (por cima de um ocupado, pede confirmação). A
 // página EFEITOS tem o que vale para os dois sons: ligar e desligar tudo, o delay (divisão no BPM,
-// retorno, cor) e o reverb.
+// retorno, cor) e o reverb. A página PRESET grava e carrega P1–P4 (preset.h; gravar por cima pede
+// confirmação), e a SISTEMA tem os tempos de escurecer e dormir, a bateria e a USB (power.h).
 // Os toques disparam ao soltar; giro, combinação ou pressão longa (0,5 s) consomem o toque. Tecla
 // e botão a até 30 ms um do outro valem como tocar: a tecla soa na hora e o atalho não vale.
 //
@@ -34,6 +35,8 @@
 #include "config.h"
 #include "input.h"
 #include "midi.h"
+#include "power.h"
+#include "preset.h"
 #include "synth.h"
 #include "theory.h"
 
@@ -51,10 +54,11 @@ enum Overlay : uint8_t {
   kOvNone, kOvVolume, kOvBright, kOvSound, kOvScale, kOvKey, kOvOctave, kOvChordOctave,
   kOvMode, kOvHold, kOvStop, kOvJack, kOvInversion, kOvKeyOctave, kOvLock, kOvLocksCleared,
   kOvBpm, kOvTap, kOvModeParam, kOvSoon, kOvFav, kOvHoldPress, kOvSaved,
+  kOvPreset, kOvPresetEmpty, kOvPresetSaved, kOvBattery, kOvResumed,
 };
 
 // O que ainda não existe e mostra "em breve" (kOvSoon). Os PRs seguintes trocam o aviso pela função.
-enum Soon : uint8_t { kSoonMode, kSoonPreset, kSoonTransport };
+enum Soon : uint8_t { kSoonMode, kSoonTransport };
 
 // Sons favoritos: SOM + tecla 1–7 põe o favorito na camada do modo. Apontam para sons de fábrica ou
 // do usuário (ids de sound.h) e ficam gravados junto com os slots.
@@ -93,6 +97,8 @@ enum MenuItemId : uint8_t {
   kMiEditLayer,  // qual camada o editor ajusta
   kMiSave,       // gravar o som da camada num slot do usuário
   kMiFxOn, kMiDlyDiv, kMiDlyFb, kMiDlyTone, kMiReverb,                         // EFEITOS
+  kMiPresetLoad, kMiPresetSave,                                                 // PRESET
+  kMiDimTime, kMiSleepTime, kMiBattery, kMiUsb,                                 // SISTEMA
   kMiSubOsc, kMiSubEnv, kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx,
   kMiSubFavs,                                                                   // subpáginas
   kMiParam1,     // um item por parâmetro do som, na ordem de SoundParam
@@ -105,10 +111,12 @@ struct MenuPage {
   uint8_t items[16];
   uint8_t parent;  // página de onde se entra (kNoParent nas da raiz)
 };
-constexpr int kNumRootPages = 6;   // TOCAR, ACORDE, MODO, TEMPO, SOM, EFEITOS
+constexpr int kNumRootPages = 8;   // TOCAR, ACORDE, MODO, TEMPO, SOM, EFEITOS, PRESET, SISTEMA
 constexpr int kPageSound = 4;
 constexpr int kPageFx = 5;
-constexpr int kNumMenuPages = 13;  // as da raiz e as 7 subpáginas da SOM
+constexpr int kPagePreset = 6;
+constexpr int kPageSystem = 7;
+constexpr int kNumMenuPages = 15;  // as da raiz e as 7 subpáginas da SOM
 extern const MenuPage kMenuPages[kNumMenuPages];
 const char* menu_item_name(int id);
 bool menu_item_is_action(int id);
@@ -184,6 +192,21 @@ struct EngineState {
   uint8_t dly_tone = 60;                  // cor dos ecos, 0..100% (escuro a claro)
   uint8_t reverb = 25;                    // mistura do reverb, 0..100%
 
+  // Presets P1–P4 (preset.h). preset_sel: o do item da página PRESET.
+  Preset preset[kNumPresets] = {};
+  uint8_t preset_sel = 0;
+
+  // Energia (power.h). Os tempos são da página SISTEMA e ficam no bloco dos presets; o resto a Device
+  // mede e decide a cada tique (set_power), para a tela e o menu.
+  uint8_t dim_time = kDimTimeDefault;      // índice em kDimTimes
+  uint8_t sleep_time = kSleepTimeDefault;  // índice em kSleepTimes
+  uint8_t power = kPowerAwake;             // PowerState
+  uint8_t battery = kBatteryOk;            // BatteryLevel
+  uint16_t battery_mv = 0;
+  uint8_t battery_pct = 0;
+  bool usb = false;
+  bool blink = true;                       // fase do pisca do ícone com a bateria baixa
+
   // Notas.
   bool note_down[kMaxKeys] = {};
   uint8_t note_of_key[kMaxKeys] = {};
@@ -200,7 +223,7 @@ struct EngineState {
   Overlay overlay = kOvNone;
   uint32_t overlay_until = 0;
   uint8_t soon = kSoonMode;  // kOvSoon: o que ainda não existe
-  int8_t ov_arg = 0;         // kOvSoon e kOvFav: o modo, o preset ou o favorito (base 0)
+  int8_t ov_arg = 0;         // kOvSoon, kOvFav, kOvPreset...: o modo, o preset ou o favorito (base 0)
   uint8_t hold_press = 0;    // kOvHoldPress: quanto do 0,5 s do cinza já passou, 0..100
   bool jack = false;
 };
@@ -215,6 +238,8 @@ int next_sound(const EngineState& e, int id, int d);
 void sound_label(const EngineState& e, int layer, char* out, int max);
 // Valor do item "gravar em": "U3 vazio" ou o nome do que está no slot.
 void slot_text(const EngineState& e, int slot, char* out, int max);
+// Valor dos itens da página PRESET: "P2 vazio" ou "P2 " + o som da camada do modo do preset.
+void preset_text(const EngineState& e, int p, char* out, int max);
 
 class Engine {
  public:
@@ -247,6 +272,27 @@ class Engine {
   void load_store(const uint8_t* in, int n);
   bool store_dirty() const { return store_dirty_; }
   void store_saved() { store_dirty_ = false; }
+  // Presets P1–P4: HOLD + 1–4 e a página PRESET. Um vazio só avisa, e nada muda.
+  void load_preset(int p);
+  void save_preset(int p);
+  // O bloco dos presets (preset.h), com a sessão salva e os tempos do SISTEMA; gravado como o dos
+  // sons. Ao carregar, uma sessão salva na bateria crítica volta (uma vez só).
+  int save_presets(uint8_t* out, int max);
+  void load_presets(const uint8_t* in, int n);
+  bool presets_dirty() const { return presets_dirty_; }
+  void presets_saved() { presets_dirty_ = false; }
+  // Energia. sleep_blocks: o que a lógica impede (kBlockSound, kBlockRunning, kBlockTransport,
+  // kBlockClock); set_times: os índices da página SISTEMA; set_power: o que a Device decidiu e mediu.
+  uint8_t sleep_blocks() const;
+  bool transport_active() const { return false; }  // SEQ e LOOP: gravação e transporte, com o looper
+  void set_times(int dim, int sleep);
+  uint32_t dim_ms() const { return 1000u * kDimTimes[s_.dim_time]; }
+  uint32_t sleep_ms() const { return 1000u * kSleepTimes[s_.sleep_time]; }
+  void set_power(uint8_t state, uint8_t battery, uint16_t mv, uint8_t pct, bool usb, bool blink);
+  void battery_low();  // entrou em bateria baixa: o aviso
+  // Bateria crítica: salva a sessão (volta no próximo boot), para tudo (o clock manda o stop) e baixa
+  // o volume da síntese em 300 ms, sem degrau. O volume do usuário (s_.volume) não muda.
+  void shutdown();
   const EngineState& state() const { return s_; }
   bool flats() const { return key_uses_flats(s_.key, s_.scale); }
   int active_layer() const { return s_.mode == kModeNote ? kLayerNote : kLayerChord; }
@@ -270,7 +316,8 @@ class Engine {
   void set_bright(int layer, int v);
   void default_save_slot();
   void step_mode(int d);
-  void load_preset(int p);
+  void capture(Preset& p) const;
+  void apply(const Preset& p);
   void transport();
   void soon(Soon what, int arg);
   void enc_turn(int d);
@@ -360,6 +407,12 @@ class Engine {
   uint32_t now_ = 0;
   bool store_dirty_ = false;
   UserBank io_ = {};  // rascunho de save_store e load_store
+  bool presets_dirty_ = false;
+  Preset resume_ = {};     // a sessão do bloco dos presets
+  PresetBank pio_ = {};    // rascunho de save_presets e load_presets
+  bool fading_ = false;    // shutdown(): o volume descendo
+  uint32_t fade_at_ = 0;
+  int fade_sent_ = -1;
   int16_t bend_sent_ = 0;
   uint8_t vib_sent_ = 0;
   uint32_t last_mod_ms_ = 0;

@@ -5,8 +5,13 @@
 //   render()        quando o áudio pede amostras (tarefa de áudio)
 //   midi_pop()      bytes MIDI para a UART ou o Web MIDI
 //   framebuffer()   os 1024 bytes da tela, quando frame_id() muda
-// Os dados do usuário (slots de som e favoritos) são lidos da HAL no init() e gravados pelo
-// control_tick() quando mudam, fora da edição de um valor no menu.
+// Os dados do usuário (slots de som e favoritos; presets e os tempos do SISTEMA, num bloco à parte) são
+// lidos da HAL no init() e gravados pelo control_tick() quando mudam, fora da edição de um valor no
+// menu. A energia (power.h) é decidida aqui e a plataforma age conforme power_state():
+//   kPowerDim       contraste baixo no OLED
+//   kPowerSleep     OLED desligado, amplificador desligado, render() pode parar (audio_active())
+//   kPowerShutdown  o aviso de bateria crítica na tela; o áudio já desce sozinho
+//   kPowerOff       desligar (placa: deep sleep; simulador: tela apagada)
 #pragma once
 #include <stdint.h>
 
@@ -16,6 +21,8 @@
 #include "hal.h"
 #include "input.h"
 #include "midi.h"
+#include "power.h"
+#include "preset.h"
 #include "synth.h"
 
 namespace openchord {
@@ -32,6 +39,10 @@ class Device {
   uint32_t now_ms() const { return ms_; }
   // O alto-falante da placa fica mudo com o fone conectado.
   bool speaker_enabled() const { return !input_.state().jack_inserted; }
+  // Energia: o estado e se o áudio precisa rodar (no repouso e desligado, não).
+  PowerState power_state() const { return power_.state(); }
+  bool audio_active() const { return power_.state() < kPowerSleep; }
+  const Power& power() const { return power_; }
 
   const Config& config() const { return cfg_; }
   const InputState& input() const { return input_.state(); }
@@ -42,10 +53,13 @@ class Device {
   const EventList& last_events() const { return events_; }
 
  private:
+  void sync_power();
+
   Config cfg_;
   Hal* hal_ = nullptr;
   Input input_;
   Engine engine_;
+  Power power_;
   Synth synth_;
   MidiOut midi_;
   Display display_;
@@ -53,7 +67,7 @@ class Device {
   uint32_t ms_ = 0;
   uint32_t frame_id_ = 0;
   uint32_t frame_hash_ = 0;
-  uint8_t store_buf_[kStoreMax] = {};
+  uint8_t store_buf_[kPresetStoreMax > kStoreMax ? kPresetStoreMax : kStoreMax] = {};
 };
 
 }  // namespace openchord

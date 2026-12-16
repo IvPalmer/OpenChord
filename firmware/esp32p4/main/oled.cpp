@@ -46,7 +46,7 @@ bool oled_init(i2c_master_bus_handle_t bus) {
       0xA1,        // espelha colunas (conector em cima)
       0xC8,        // varre de baixo para cima
       0xDA, 0x12,  // pinos COM
-      0x81, 0xCF,  // contraste
+      0x81, kOledContrast,  // contraste
       0xD9, 0xF1,  // pré-carga
       0xDB, 0x40,  // VCOMH
       0xA4, 0xA6,  // segue a RAM, não invertido
@@ -70,4 +70,16 @@ void oled_draw(const uint8_t* fb) {
     memcpy(data + 1, fb + page * 128, 128);
     i2c_master_transmit(s_dev, data, sizeof data, 50);
   }
+}
+
+void oled_power(bool on) {
+  if (!s_dev) return;
+  const uint8_t c[] = {(uint8_t)(on ? 0xAF : 0xAE)};
+  cmds(c, sizeof c);
+}
+
+void oled_contrast(uint8_t level) {
+  if (!s_dev) return;
+  const uint8_t c[] = {0x81, level};
+  cmds(c, sizeof c);
 }

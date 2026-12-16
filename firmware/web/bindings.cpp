@@ -33,6 +33,9 @@ void sim_process(int n) {
   int done = 0;
   while (done < n) {
     if (g_until_tick == 0) {
+      // Desligado pela bateria crítica: a placa acorda a cada minuto e só religa acima de 3,5 V. Aqui
+      // religa assim que o painel sobe a bateria até lá (carregando).
+      if (g_dev.power_state() == kPowerOff && g_hal.battery_mv() >= kBatCriticalClearMv) g_dev.init(&g_hal, g_cfg);
       g_hal.tick();
       g_dev.control_tick();
       g_until_tick = 48;
@@ -52,6 +55,8 @@ void sim_joystick(float x, float y) { g_hal.set_joystick(x, y); }
 void sim_encoder(int dir) { g_hal.encoder_step(dir); }
 void sim_battery(int mv) { g_hal.set_battery_mv(mv); }
 void sim_jack(int inserted) { g_hal.set_jack(inserted != 0); }
+// Um computador montou a USB (na placa, o TinyUSB da issue #7): o aparelho não dorme.
+void sim_usb(int host) { g_hal.set_usb(host != 0); }
 
 const uint8_t* sim_framebuffer() { return g_dev.framebuffer(); }
 uint32_t sim_frame_id() { return g_dev.frame_id(); }
@@ -73,14 +78,15 @@ const char* sim_sound_name(int layer) {
   return buf;
 }
 
-// Memória do usuário (slots de som e favoritos), o mesmo bloco que a placa guarda na NVS. A página
-// copia o que tem no localStorage para sim_store_buf e chama sim_store_load antes do sim_init; o
-// worklet devolve o bloco à página quando sim_store_writes muda.
-uint8_t* sim_store_buf() { return g_hal.store_data(); }
+// Memória do usuário, os mesmos blocos que a placa guarda na NVS: área 0 (kStoreSounds) os slots de
+// som e os favoritos, área 1 (kStorePresets) P1–P4 e os tempos do SISTEMA. A página copia o que tem no
+// localStorage para sim_store_buf(área) e chama sim_store_load(área, n) antes do sim_init; o worklet
+// devolve o bloco à página quando sim_store_writes(área) muda.
+uint8_t* sim_store_buf(int area) { return g_hal.store_data(area); }
 int sim_store_max() { return SimHal::kStoreSize; }
-int sim_store_len() { return g_hal.store_len(); }
-void sim_store_load(int len) { g_hal.set_store_len(len); }
-uint32_t sim_store_writes() { return g_hal.store_writes(); }
+int sim_store_len(int area) { return g_hal.store_len(area); }
+void sim_store_load(int area, int len) { g_hal.set_store_len(len, area); }
+uint32_t sim_store_writes(int area) { return g_hal.store_writes(area); }
 
 // Rótulo da direção dir (1–8, sentido horário a partir de cima) no mapa do joystick map. Hoje só
 // existe o mapa padrão (0), o de kDirLabels; os modos do joystick entram como mapas 1, 2...
@@ -166,6 +172,15 @@ int32_t* sim_debug() {
   d[i++] = e.dly_div;
   d[i++] = s.delay_current() / 48;  // ms
   d[i++] = (int32_t)(s.delay_peak() * 1000.f);
+  // Energia (74–79): estado, nível da bateria, o que impede o repouso (bits de SleepBlock), USB, e os
+  // segundos desde a última entrada e desde que nada impede.
+  const Power& pw = g_dev.power();
+  d[i++] = pw.state();
+  d[i++] = pw.battery();
+  d[i++] = pw.blocks();
+  d[i++] = in.usb_host;
+  d[i++] = (int32_t)(pw.idle_ms(g_dev.now_ms()) / 1000);
+  d[i++] = (int32_t)(pw.quiet_ms(g_dev.now_ms()) / 1000);
   return d;
 }
 

@@ -24,6 +24,8 @@ const MenuPage kMenuPages[kNumMenuPages] = {
     {"SOM", 13, {kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiEditLayer, kMiSubOsc, kMiSubEnv,
                  kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx, kMiSave, kMiSubFavs}, kNoParent},
     {"EFEITOS", 5, {kMiFxOn, kMiDlyDiv, kMiDlyFb, kMiDlyTone, kMiReverb}, kNoParent},
+    {"PRESET", 2, {kMiPresetLoad, kMiPresetSave}, kNoParent},
+    {"SISTEMA", 4, {kMiDimTime, kMiSleepTime, kMiBattery, kMiUsb}, kNoParent},
     // Subpáginas da SOM, na ordem de kMiSubOsc..kMiSubFavs.
     {"OSC", 12, {P(kSpWave1), P(kSpSemi1), P(kSpFine1), P(kSpLevel1), P(kSpWave2), P(kSpSemi2), P(kSpFine2),
                  P(kSpLevel2), P(kSpDetune), P(kSpPw), P(kSpFmRatio), P(kSpFmIndex)}, kPageSound},
@@ -101,11 +103,20 @@ const char* menu_item_name(int id) {
     case kMiDlyFb: return "delay retorno";
     case kMiDlyTone: return "delay cor";
     case kMiReverb: return "reverb";
+    case kMiPresetLoad: return "carregar";
+    case kMiPresetSave: return "gravar";
+    case kMiDimTime: return "escurecer";
+    case kMiSleepTime: return "dormir";
+    case kMiBattery: return "bateria";
+    case kMiUsb: return "usb";
     default: return "";
   }
 }
 
-bool menu_item_is_action(int id) { return id == kMiClearLocks || id == kMiTap || menu_submenu(id) >= 0; }
+// A bateria e a USB só mostram: o clique não faz nada.
+bool menu_item_is_action(int id) {
+  return id == kMiClearLocks || id == kMiTap || id == kMiBattery || id == kMiUsb || menu_submenu(id) >= 0;
+}
 
 int menu_submenu(int id) { return id >= kMiSubOsc && id <= kMiSubFavs ? kNumRootPages + (id - kMiSubOsc) : -1; }
 
@@ -144,6 +155,15 @@ void slot_text(const EngineState& e, int slot, char* out, int max) {
   slot = clampi(slot, 0, kNumUserSlots - 1);
   if (e.user[slot].name[0]) b.add(e.user[slot].name);
   else b.add("U").add_int(slot + 1).add(" vazio");
+}
+
+void preset_text(const EngineState& e, int p, char* out, int max) {
+  StrBuf b(out, max);
+  p = clampi(p, 0, kNumPresets - 1);
+  const Preset& r = e.preset[p];
+  b.add("P").add_int(p + 1).add(" ");
+  if (!r.used) b.add("vazio");
+  else b.add(r.sound[r.mode == kModeNote ? kLayerNote : kLayerChord].name);
 }
 
 void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
@@ -199,6 +219,18 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiDlyFb: b.add_int(e.dly_fb).add("%"); break;
     case kMiDlyTone: b.add_int(e.dly_tone).add("%"); break;
     case kMiReverb: b.add_int(e.reverb).add("%"); break;
+    case kMiPresetLoad:
+    case kMiPresetSave: preset_text(e, e.preset_sel, out, max); break;
+    case kMiDimTime: time_text(kDimTimes[clampi(e.dim_time, 0, kNumDimTimes - 1)], out, max); break;
+    case kMiSleepTime: time_text(kSleepTimes[clampi(e.sleep_time, 0, kNumSleepTimes - 1)], out, max); break;
+    case kMiBattery: {  // "3.85V 62%"
+      int cv = e.battery_mv % 1000 / 10;
+      b.add_int(e.battery_mv / 1000).put('.');
+      if (cv < 10) b.put('0');
+      b.add_int(cv).add("V ").add_int(e.battery_pct).add("%");
+      break;
+    }
+    case kMiUsb: b.add(e.usb ? "conectado" : "nao"); break;
     default: break;
   }
 }
@@ -231,6 +263,10 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   bend_sent_ = 0;
   vib_sent_ = 0;
   store_dirty_ = false;
+  presets_dirty_ = false;
+  resume_ = Preset{};
+  fading_ = false;
+  fade_sent_ = -1;
   send(kCmdVolume, 0, 0, s_.volume);
   send(kCmdTempo, 0, 0, s_.bpm);
   set_fx(kFxOn, s_.fx_on);
@@ -1071,8 +1107,204 @@ void Engine::step_mode(int d) {
   set_mode(m);
 }
 
-// Presets P1–P4 (cinza + 1–4): entram com o PR de som e efeitos.
-void Engine::load_preset(int p) { soon(kSoonPreset, p); }
+// ------------------------------------------------------------------ presets
+// Tudo o que o preset guarda, do estado de agora (preset.h).
+void Engine::capture(Preset& p) const {
+  p = Preset{};
+  p.used = true;
+  p.key = s_.key;
+  p.scale = s_.scale;
+  p.mode = s_.mode;
+  p.style = s_.style;
+  p.bpm = s_.bpm;
+  p.strum_ms = s_.strum_ms;
+  p.strum_down = s_.strum_down;
+  p.arp_pattern = s_.arp_pattern;
+  p.arp_div = s_.arp_div;
+  p.rep_div = s_.rep_div;
+  p.rep_gate = s_.rep_gate;
+  p.chord_octave = s_.chord_octave;
+  p.note_octave = s_.note_octave;
+  p.lead = s_.lead;
+  p.bass = s_.bass;
+  p.two_key_slash = s_.two_key_slash;
+  p.fx_on = s_.fx_on;
+  p.dly_div = s_.dly_div;
+  p.dly_fb = s_.dly_fb;
+  p.dly_tone = s_.dly_tone;
+  p.reverb = s_.reverb;
+  for (int k = 0; k < kMaxKeys; k++) {
+    p.key_oct[k] = s_.key_oct[k];
+    p.key_inv[k] = s_.key_inv[k];
+    p.key_lock[k] = s_.key_lock[k];
+  }
+  for (int l = 0; l < kNumLayers; l++) {
+    p.bright[l] = s_.bright[l];
+    p.sound_id[l] = s_.sound[l];
+    p.sound[l] = s_.edit[l];
+  }
+}
+
+static bool same_sound(const Sound& a, const Sound& b) {
+  for (int i = 0; i < kSoundName; i++) {
+    if (a.name[i] != b.name[i]) return false;
+    if (!a.name[i]) break;
+  }
+  for (int k = 0; k < kNumSoundParams; k++)
+    if (a.v[k] != b.v[k]) return false;
+  return true;
+}
+
+// Põe o preset em tudo, pelas mesmas funções do menu (a síntese recebe cada ajuste). O acorde em hold
+// continua, no tom, nas oitavas e no estilo novos, como quando o SOM ou o MODO mudam com ele soando.
+void Engine::apply(const Preset& p) {
+  s_.key = (int8_t)wrap12(p.key);
+  s_.scale = (int8_t)clampi(p.scale, 0, kNumScales - 1);
+  // Os parâmetros dos modos antes do estilo: trocar de estilo recomeça a saída com eles.
+  set_strum(p.strum_ms, p.strum_down);
+  set_arp(p.arp_pattern, p.arp_div);
+  set_repeat(p.rep_div, p.rep_gate);
+  // SEQ e LOOP ainda não existem: um preset de uma versão mais nova cai no ACORDE. O estilo (o acorde
+  // por baixo do NOTA) é sempre um modo de acorde.
+  Mode m = p.mode < kNumModes && mode_ready(p.mode) ? (Mode)p.mode : kModeChord;
+  Mode st = p.style < kNumModes && mode_ready(p.style) && p.style != kModeNote ? (Mode)p.style : kModeChord;
+  if (m != kModeNote) {
+    st = m;
+    s_.bend = 0;
+    s_.vibrato = 0;
+  }
+  s_.mode = m;
+  if (s_.style != st) {
+    s_.style = st;
+    if (s_.chord_on) start_output(false);
+  }
+  set_bpm(p.bpm);
+  s_.chord_octave = (int8_t)clampi(p.chord_octave, -2, 2);
+  s_.note_octave = (int8_t)clampi(p.note_octave, -2, 2);
+  s_.lead = p.lead;
+  s_.bass = p.bass < kBassCount ? p.bass : (uint8_t)kBassRoot;
+  s_.two_key_slash = p.two_key_slash;
+  set_fx(kFxOn, p.fx_on);
+  set_fx(kFxDelayDiv, p.dly_div);
+  set_fx(kFxDelayFb, p.dly_fb);
+  set_fx(kFxDelayTone, p.dly_tone);
+  set_fx(kFxReverb, p.reverb);
+  for (int k = 0; k < kMaxKeys; k++) {
+    s_.key_oct[k] = (int8_t)clampi(p.key_oct[k], -2, 2);
+    s_.key_inv[k] = (int8_t)clampi(p.key_inv[k], 0, kMaxChordTones - 1);
+    s_.key_lock[k] = p.key_lock[k] < kDirCount ? (JoyDir)p.key_lock[k] : kDirCenter;
+  }
+  // Sons por valor. Se o som do id não for mais o gravado (slot regravado ou apagado), a camada fica
+  // com o gravado e o "*" de editado.
+  for (int l = 0; l < kNumLayers; l++) {
+    int id = p.sound_id[l];
+    if (id >= kNumFactory && !is_user_sound(id)) id = 0;
+    s_.sound[l] = (uint8_t)id;
+    s_.edit[l] = p.sound[l];
+    sound_clamp(s_.edit[l]);
+    s_.edited[l] = !sound_valid(s_, id) || !same_sound(sound_of(s_, id), s_.edit[l]);
+    if (synth_) synth_->post_sound((uint8_t)l, s_.edit[l]);
+    set_bright(l, p.bright[l]);
+  }
+  default_save_slot();
+  if (s_.chord_on && s_.chord_src >= 0) {
+    s_.chord_pos = (int8_t)choose_pos(s_.chord_src);
+    voice_current(false);
+  }
+}
+
+// HOLD + 1–4 e o item "carregar". Um preset vazio só avisa: nada muda.
+void Engine::load_preset(int p) {
+  if (p < 0 || p >= kNumPresets) return;
+  s_.ov_arg = (int8_t)p;
+  if (!s_.preset[p].used) {
+    show(kOvPresetEmpty);
+    return;
+  }
+  apply(s_.preset[p]);
+  s_.preset_sel = (uint8_t)p;
+  show(kOvPreset);
+}
+
+void Engine::save_preset(int p) {
+  if (p < 0 || p >= kNumPresets) return;
+  capture(s_.preset[p]);
+  s_.preset_sel = (uint8_t)p;
+  presets_dirty_ = true;
+  s_.ov_arg = (int8_t)p;
+  show(kOvPresetSaved);
+}
+
+int Engine::save_presets(uint8_t* out, int max) {
+  for (int i = 0; i < kNumPresets; i++) pio_.preset[i] = s_.preset[i];
+  pio_.resume = resume_;
+  pio_.dim_time = s_.dim_time;
+  pio_.sleep_time = s_.sleep_time;
+  return preset_encode(pio_, out, max);
+}
+
+// Lê P1–P4, a sessão e os tempos do SISTEMA. Ausente, corrompido ou de versão mais nova: presets
+// vazios e os tempos de fábrica, sem mexer nos sons do usuário (que estão no outro bloco). Uma sessão
+// salva na bateria crítica volta agora e sai do bloco: só uma vez.
+void Engine::load_presets(const uint8_t* in, int n) {
+  static const PresetBank kNone = {};
+  pio_ = kNone;
+  if (!preset_decode(in, n, pio_)) return;
+  for (int i = 0; i < kNumPresets; i++) s_.preset[i] = pio_.preset[i];
+  set_times(pio_.dim_time, pio_.sleep_time);
+  resume_ = pio_.resume;
+  if (resume_.used) {
+    apply(resume_);
+    resume_.used = false;
+    presets_dirty_ = true;
+    show(kOvResumed);
+  }
+}
+
+// ------------------------------------------------------------------ energia
+uint8_t Engine::sleep_blocks() const {
+  uint8_t b = 0;
+  bool notes = false;
+  for (int k = 0; k < kMaxKeys; k++) notes = notes || s_.note_down[k];
+  if (s_.chord_on || notes || held_n_ > 0 || arp_note_ >= 0) b |= kBlockSound;
+  if (s_.chord_on && (s_.style == kModeArp || s_.style == kModeRepeat ||
+                      (s_.style == kModeStrum && strum_i_ < s_.chord_n)))
+    b |= kBlockRunning;
+  if (transport_active()) b |= kBlockTransport;
+  if (s_.clock_out) b |= kBlockClock;
+  return b;
+}
+
+void Engine::set_times(int dim, int sleep) {
+  s_.dim_time = (uint8_t)clampi(dim, 0, kNumDimTimes - 1);
+  s_.sleep_time = (uint8_t)clampi(sleep, 0, kNumSleepTimes - 1);
+}
+
+void Engine::set_power(uint8_t state, uint8_t battery, uint16_t mv, uint8_t pct, bool usb, bool blink) {
+  s_.power = state;
+  s_.battery = battery;
+  s_.battery_mv = mv;
+  s_.battery_pct = pct;
+  s_.usb = usb;
+  s_.blink = blink;
+}
+
+void Engine::battery_low() { show(kOvBattery); }
+
+static constexpr uint32_t kFadeMs = 300;
+
+void Engine::shutdown() {
+  capture(resume_);
+  presets_dirty_ = true;
+  s_.menu_level = 0;
+  s_.confirm = false;
+  s_.overlay = kOvNone;
+  set_clock_out(false);
+  stop_all();
+  fading_ = true;
+  fade_at_ = now_;
+  fade_sent_ = -1;
+}
 
 // Transporte do SEQ e do LOOP (clique do joystick): entra com o looper.
 void Engine::transport() { soon(kSoonTransport, s_.mode); }
@@ -1170,6 +1402,15 @@ void Engine::menu_confirm() {
     }
     s_.confirm = false;
     save_user(s_.save_slot);
+  } else if (id == kMiPresetSave) {
+    if (!s_.confirm && s_.preset[s_.preset_sel].used) {
+      s_.confirm = true;
+      return;
+    }
+    s_.confirm = false;
+    save_preset(s_.preset_sel);
+  } else if (id == kMiPresetLoad) {
+    load_preset(s_.preset_sel);
   }
   s_.menu_level = 2;
 }
@@ -1240,6 +1481,10 @@ void Engine::menu_turn(int d) {
       case kMiDlyFb: set_fx(kFxDelayFb, s_.dly_fb + 5 * d); break;
       case kMiDlyTone: set_fx(kFxDelayTone, s_.dly_tone + 5 * d); break;
       case kMiReverb: set_fx(kFxReverb, s_.reverb + 5 * d); break;
+      case kMiPresetLoad:
+      case kMiPresetSave: s_.preset_sel = (uint8_t)(((s_.preset_sel + d) % kNumPresets + kNumPresets) % kNumPresets); break;
+      case kMiDimTime: set_times(s_.dim_time + d, s_.sleep_time); presets_dirty_ = true; break;
+      case kMiSleepTime: set_times(s_.dim_time, s_.sleep_time + d); presets_dirty_ = true; break;
       default: break;
     }
     // O valor novo já aparece na linha do item; o aviso das funções usadas acima (modo, HOLD,
@@ -1320,6 +1565,14 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
     vib_sent_ = vib;
   }
   run_tempo(now_ms);
+  if (fading_) {  // shutdown(): o volume desce a cada 1 ms, sem degrau
+    uint32_t t = now_ms - fade_at_;
+    int v = t >= kFadeMs ? 0 : (int)(s_.volume * (kFadeMs - t) / kFadeMs);
+    if (v != fade_sent_) {
+      send(kCmdVolume, 0, 0, v);
+      fade_sent_ = v;
+    }
+  }
 }
 
 }  // namespace openchord
