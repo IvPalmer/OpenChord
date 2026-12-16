@@ -124,6 +124,7 @@ class Synth {
   };
   VoiceView voice(int layer, int i) const;
   int16_t param(int layer, int p) const { return layers_[layer].snd.v[p]; }
+  float bright(int layer) const { return layers_[layer].bright; }  // 0..1, como param: para os testes
   bool stereo() const { return stereo_; }
   // Delay: tempo pedido (amostras), o que soa agora, o pico dos ecos e a memória da linha (nullptr:
   // sem memória). O pico é escrito pelo áudio e lido pelo painel.

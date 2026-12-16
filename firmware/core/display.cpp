@@ -125,9 +125,14 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
       v.add_signed(e.edit_key >= 0 ? e.key_oct[e.edit_key] : 0);
       break;
     case kOvLock: {
-      JoyDir l = e.edit_key >= 0 ? e.key_lock[e.edit_key] : kDirCenter;
-      t.add("TRAVA DA TECLA ").add_int(e.edit_key + 1);
-      v.add(l == kDirCenter ? "solta" : dir_label(l));
+      int k = e.edit_key >= 0 ? e.edit_key : 0;
+      JoyDir l = e.key_lock[k];
+      t.add("TRAVA DA TECLA ").add_int(k + 1);
+      if (l == kDirCenter) v.add("solta");
+      // Um empréstimo travado com a tecla soando: o que foi emprestado ("bVI menor").
+      else if (e.key_lock_map[k] == kMapBorrow && e.chord_on && e.chord_src == k && e.chord_locked)
+        v.add(e.chord_roman).add(" ").add(borrow_source(e.chord));
+      else v.add(joy_label(e.key_lock_map[k], l));
       break;
     }
     case kOvLocksCleared: t.add("TRAVAS"); v.add("limpas"); break;
@@ -233,12 +238,39 @@ static void draw_menu(Display& d, const EngineState& e) {
   if (e.confirm) draw_confirm(d, e, p.items[e.menu_item]);
 }
 
-// Bateria crítica: o aviso fica na tela até a plataforma desligar.
-static void draw_shutdown(Display& d) {
+// Bateria crítica: o aviso fica na tela até a plataforma desligar. Diz o que fazer e quanto a bateria
+// tem, porque ligar com ela abaixo de 3,5 V também cai aqui, ~5 s depois, e parecia travamento.
+static void draw_shutdown(Display& d, const EngineState& e) {
+  char buf[16];
+  battery_text(e.battery_mv, e.battery_pct, buf, sizeof buf);
   d.frame(0, 0, 128, 64);
-  centered(d, 8, "BATERIA", 2);
-  centered(d, 26, "CRITICA", 2);
-  centered(d, 46, "salvo, desligando", 1);
+  centered(d, 4, "CARREGUE", 2);
+  centered(d, 21, "A BATERIA", 2);
+  centered(d, 40, buf, 1);
+  centered(d, 52, "salvo, desligando", 1);
+}
+
+// Linha de baixo do acorde: o romano à esquerda; à direita, "trava " e o que a direção fez (no
+// EMPRESTIMO, a origem; "sem grau" na b5 do blues), ou a barra do bend no EXPRESSAO.
+static void chord_line(Display& d, const EngineState& e) {
+  char left[24], right[24];
+  StrBuf l(left, sizeof left), r(right, sizeof right);
+  if (e.chord_dir != kDirCenter) {
+    if (e.chord_locked) r.add("trava ");
+    if (e.chord_map == kMapBorrow) r.add(e.chord.source ? borrow_source(e.chord) : "sem grau");
+    else r.add(joy_label(e.chord_map, e.chord_dir));
+  }
+  int rw = Display::text_width(right);
+  l.add(e.chord_roman);
+  // "hold" só cabe com folga; o cabeçalho já mostra o HOLD.
+  if (e.chord_latched && Display::text_width(left) + Display::text_width("  hold") + 4 + rw <= 128) l.add("  hold");
+  d.text(0, 38, left);
+  if (right[0]) d.text(127 - rw, 38, right);
+  if (e.joy_map == kMapExpr && e.bend) {  // bend: marca no meio, barra para o lado
+    int w = e.bend * 20 / 8192;
+    d.fill(w < 0 ? 107 + w : 107, 40, w < 0 ? -w : w, 3);
+    d.fill(107, 38, 1, 7);
+  }
 }
 
 void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats) {
@@ -246,7 +278,7 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
   // No repouso e desligado a tela fica apagada (a placa ainda desliga o OLED).
   if (e.power == kPowerSleep || e.power == kPowerOff) return;
   if (e.power == kPowerShutdown) {
-    draw_shutdown(d);
+    draw_shutdown(d, e);
     return;
   }
   if (e.menu_level) {
@@ -255,10 +287,12 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
     return;
   }
   char buf[32];
-  // Cabeçalho: modo, hold, fone, bateria.
+  // Cabeçalho: modo, modo do joystick (fora do PADRAO, nos modos de acorde), hold, fone, bateria. Sem
+  // espaço antes da bateria, o FONE sai (a troca do fone já tem aviso).
   int x = d.label(0, 0, mode_name(e.mode)) + 3;
+  if (e.mode != kModeNote && e.joy_map != kMapDefault) x += d.label(x, 0, joy_map_tag(e.joy_map)) + 3;
   if (e.hold) x += d.label(x, 0, "HOLD") + 3;
-  if (in.jack_inserted) x += d.text(x, 1, "FONE") + 2;
+  if (in.jack_inserted && x + Display::text_width("FONE") <= 108) x += d.text(x, 1, "FONE") + 2;
   // Bateria baixa: o ícone pisca (meio segundo aceso, meio apagado).
   if (e.battery != kBatteryLow || e.blink) battery(d, 110, 1, in.battery_pct);
   {
@@ -273,14 +307,7 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
     if (e.chord_on) {
       int sc = Display::text_width(e.chord_name, 3) <= 124 ? 3 : 2;
       centered(d, sc == 3 ? 13 : 17, e.chord_name, sc);
-      StrBuf b(buf, sizeof buf);
-      b.add(e.chord_roman);
-      if (e.chord_latched) b.add("  hold");
-      d.text(0, 38, buf);
-      StrBuf l(buf, sizeof buf);
-      if (e.chord_locked) l.add("trava ");
-      l.add(dir_label(e.chord_dir));
-      if (buf[0]) d.text(127 - Display::text_width(buf), 38, buf);
+      chord_line(d, e);
     } else {
       centered(d, 13, pc_name(e.key, flats), 3);
       centered(d, 38, "toque um grau", 1);

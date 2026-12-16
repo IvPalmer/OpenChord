@@ -24,6 +24,7 @@ const MenuPage kMenuPages[kNumMenuPages] = {
     {"SOM", 13, {kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiEditLayer, kMiSubOsc, kMiSubEnv,
                  kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx, kMiSave, kMiSubFavs}, kNoParent},
     {"EFEITOS", 5, {kMiFxOn, kMiDlyDiv, kMiDlyFb, kMiDlyTone, kMiReverb}, kNoParent},
+    {"JOYSTICK", 1, {kMiJoyMap}, kNoParent},
     {"PRESET", 2, {kMiPresetLoad, kMiPresetSave}, kNoParent},
     {"SISTEMA", 4, {kMiDimTime, kMiSleepTime, kMiBattery, kMiUsb}, kNoParent},
     // Subpáginas da SOM, na ordem de kMiSubOsc..kMiSubFavs.
@@ -103,6 +104,7 @@ const char* menu_item_name(int id) {
     case kMiDlyFb: return "delay retorno";
     case kMiDlyTone: return "delay cor";
     case kMiReverb: return "reverb";
+    case kMiJoyMap: return "modo";
     case kMiPresetLoad: return "carregar";
     case kMiPresetSave: return "gravar";
     case kMiDimTime: return "escurecer";
@@ -199,7 +201,7 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
       if (e.key_inv[k] == 0) b.add(e.lead ? "auto" : "fund");
       else b.add_int(e.key_inv[k]).add("a");
       break;
-    case kMiKeyLock: b.add(e.key_lock[k] == kDirCenter ? "solta" : dir_label(e.key_lock[k])); break;
+    case kMiKeyLock: b.add(e.key_lock[k] == kDirCenter ? "solta" : joy_label(e.key_lock_map[k], e.key_lock[k])); break;
     case kMiSoundChord: sound_label(e, kLayerChord, out, max); break;
     case kMiSoundNote: sound_label(e, kLayerNote, out, max); break;
     case kMiEditLayer: b.add(e.edit_layer == kLayerChord ? "acorde" : "notas"); break;
@@ -219,17 +221,12 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiDlyFb: b.add_int(e.dly_fb).add("%"); break;
     case kMiDlyTone: b.add_int(e.dly_tone).add("%"); break;
     case kMiReverb: b.add_int(e.reverb).add("%"); break;
+    case kMiJoyMap: b.add(joy_map_name(e.joy_map)); break;
     case kMiPresetLoad:
     case kMiPresetSave: preset_text(e, e.preset_sel, out, max); break;
     case kMiDimTime: time_text(kDimTimes[clampi(e.dim_time, 0, kNumDimTimes - 1)], out, max); break;
     case kMiSleepTime: time_text(kSleepTimes[clampi(e.sleep_time, 0, kNumSleepTimes - 1)], out, max); break;
-    case kMiBattery: {  // "3.85V 62%"
-      int cv = e.battery_mv % 1000 / 10;
-      b.add_int(e.battery_mv / 1000).put('.');
-      if (cv < 10) b.put('0');
-      b.add_int(cv).add("V ").add_int(e.battery_pct).add("%");
-      break;
-    }
+    case kMiBattery: battery_text(e.battery_mv, e.battery_pct, out, max); break;  // "3.85V 62%"
     case kMiUsb: b.add(e.usb ? "conectado" : "nao"); break;
     default: break;
   }
@@ -260,8 +257,9 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   seq_last_ = -1;
   clk_ms_ = clk_acc_ = 0;
   tap_n_ = 0;
+  mod_layer_ = kLayerNote;
   bend_sent_ = 0;
-  vib_sent_ = 0;
+  vib_sent_ = dark_sent_ = 0;
   store_dirty_ = false;
   presets_dirty_ = false;
   resume_ = Preset{};
@@ -324,7 +322,8 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       break;
     case kEvJoyDir:
       s_.joy = (JoyDir)ev.a;
-      if (s_.mode == kModeNote) break;
+      // No NOTA e no EXPRESSAO o joystick é contínuo (modulate): não mexe no acorde.
+      if (s_.mode == kModeNote || !joy_map_types(s_.joy_map)) break;
       center_pending_ = false;
       if (s_.chord_key >= 0 && s_.joy == kDirCenter && s_.chord_dir != kDirCenter) {
         // Volta ao centro com a tecla apertada: a tríade volta daqui a kCenterGraceMs, se a tecla
@@ -334,10 +333,12 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       } else if (s_.chord_key >= 0) {
         // Com a tecla do acorde apertada, o joystick troca o tipo na hora (sem redisparar).
         play_chord(s_.chord_key, false);
-      } else if (s_.chord_latched && s_.joy != kDirCenter && s_.joy != s_.chord_dir) {
+      } else if (s_.chord_latched && s_.joy != kDirCenter &&
+                 (s_.joy != s_.chord_dir || s_.chord_map != s_.joy_map)) {
         // Acorde em hold: uma direção nova troca o tipo e fica. A volta da mola ao centro não
         // desfaz, senão soltar a tecla e o joystick juntos perderia o acorde escolhido.
         s_.chord_dir = s_.joy;
+        s_.chord_map = s_.joy_map;
         revoice();
       }
       break;
@@ -354,10 +355,13 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
         break;
       }
       if (s_.mode != kModeNote && s_.chord_key >= 0) {
-        // Tecla apertada + direção + clique: trava esse tipo na tecla; no centro, destrava.
-        s_.key_lock[s_.chord_key] = s_.joy;
+        // Tecla apertada + direção + clique: trava na tecla o que o modo do joystick produz ali (o
+        // modo vai junto); no centro, destrava. No EXPRESSAO, que não escolhe acorde, destrava.
+        JoyDir d = type_dir();
+        s_.key_lock[s_.chord_key] = d;
+        s_.key_lock_map[s_.chord_key] = d != kDirCenter ? s_.joy_map : (uint8_t)kMapDefault;
         s_.edit_key = s_.chord_key;
-        s_.chord_locked = s_.joy != kDirCenter;
+        s_.chord_locked = d != kDirCenter;
         show(kOvLock);
         break;
       }
@@ -467,11 +471,13 @@ int Engine::choose_pos(int k) {
 void Engine::play_chord(int k, bool retrigger) {
   s_.chord_key = (int8_t)k;
   s_.chord_src = (int8_t)k;
-  // Joystick fora do centro manda; no centro vale a trava da tecla.
-  s_.chord_dir = s_.joy != kDirCenter ? s_.joy : s_.key_lock[k];
-  s_.chord_locked = s_.joy == kDirCenter && s_.key_lock[k] != kDirCenter;
+  // Joystick fora do centro manda (no modo ativo); no centro vale a trava da tecla (no modo dela).
+  JoyDir d = type_dir();
+  s_.chord_dir = d != kDirCenter ? d : s_.key_lock[k];
+  s_.chord_map = d != kDirCenter ? s_.joy_map : s_.key_lock_map[k];
+  s_.chord_locked = d == kDirCenter && s_.key_lock[k] != kDirCenter;
   s_.slash_key = (int8_t)slash_below(k);
-  s_.chord = build_chord(s_.key, s_.scale, cfg_->keys[k].degree, s_.chord_dir);
+  s_.chord = build_chord(s_.key, s_.scale, cfg_->keys[k].degree, s_.chord_dir, s_.chord_map);
   s_.chord_pos = (int8_t)choose_pos(k);
   voice_current(retrigger);
   s_.chord_on = true;
@@ -483,7 +489,7 @@ void Engine::voice_current(bool retrigger) {
   int k = s_.chord_src;
   if (k < 0) return;
   const KeyDef& kd = cfg_->keys[k];
-  s_.chord = build_chord(s_.key, s_.scale, kd.degree, s_.chord_dir);
+  s_.chord = build_chord(s_.key, s_.scale, kd.degree, s_.chord_dir, s_.chord_map);
   int root = cfg_->chord_base_note + 12 * (kd.octave + s_.key_oct[k] + s_.chord_octave) +
              wrap12(s_.key) + s_.chord.root_off;
   int pos = clampi(s_.chord_pos, -s_.chord.n, s_.chord.n);
@@ -510,13 +516,15 @@ void Engine::voice_current(bool retrigger) {
   for (int i = 0; i < un; i++) upper_[i] = up[i];
   upper_n_ = un;
   set_chord_notes(notes, n, retrigger);
-  // Nome: com a nota mais grave fora da fundamental, vira barra (C/E, F/A).
+  // Nome: com a nota mais grave fora da fundamental, vira barra (C/E, F/A). Um empréstimo tem a grafia
+  // dele (Ab em dó maior, não G#); o baixo de outra tecla, a do tom.
   int low_pc = bass_pc >= 0 ? bass_pc : (un > 0 ? up[0] % 12 : s_.chord.root_pc);
+  bool cf = chord_flats(s_.chord, flats());
   StrBuf b(s_.chord_name, sizeof s_.chord_name);
   char base_name[16];
-  chord_name(s_.chord, flats(), base_name, sizeof base_name);
+  chord_name(s_.chord, cf, base_name, sizeof base_name);
   b.add(base_name);
-  if (low_pc != s_.chord.root_pc) b.add("/").add(pc_name(low_pc, flats()));
+  if (low_pc != s_.chord.root_pc) b.add("/").add(pc_name(low_pc, s_.slash_key >= 0 ? flats() : cf));
   roman_name(s_.chord, s_.chord_roman, sizeof(s_.chord_roman));
 }
 
@@ -877,7 +885,12 @@ void Engine::mode_param(int d) {
 
 void Engine::clear_locks() {
   for (auto& l : s_.key_lock) l = kDirCenter;
+  for (auto& m : s_.key_lock_map) m = kMapDefault;
   show(kOvLocksCleared);
+}
+
+void Engine::set_joy_map(int m) {
+  s_.joy_map = (uint8_t)(m < 0 || m >= kNumJoyMaps ? kMapDefault : m);
 }
 
 void Engine::release_chord() {
@@ -990,15 +1003,18 @@ void Engine::key_inversion(int k, int d) {
 
 int Engine::key_chord_n(int k) const {
   if (s_.chord_on && s_.chord_src == k) return s_.chord.n;
-  return build_chord(s_.key, s_.scale, cfg_->keys[k].degree, s_.key_lock[k]).n;
+  return build_chord(s_.key, s_.scale, cfg_->keys[k].degree, s_.key_lock[k], s_.key_lock_map[k]).n;
 }
 
-void Engine::set_key_lock(int k, JoyDir dir) {
+void Engine::set_key_lock(int k, JoyDir dir, int map) {
+  if (map < 0 || map >= kNumJoyMaps || !joy_map_types(map)) dir = kDirCenter;
   s_.key_lock[k] = dir;
+  s_.key_lock_map[k] = dir != kDirCenter ? (uint8_t)map : (uint8_t)kMapDefault;
   s_.edit_key = (int8_t)k;
   // O acorde dessa tecla soando com o joystick no centro segue a trava nova.
-  if (s_.chord_on && s_.chord_src == k && s_.joy == kDirCenter) {
+  if (s_.chord_on && s_.chord_src == k && type_dir() == kDirCenter) {
     s_.chord_dir = dir;
+    s_.chord_map = s_.key_lock_map[k];
     s_.chord_locked = dir != kDirCenter;
     s_.chord_pos = (int8_t)choose_pos(k);
     voice_current(false);
@@ -1095,7 +1111,14 @@ void Engine::load_store(const uint8_t* in, int n) {
 
 void Engine::set_bright(int layer, int v) {
   s_.bright[layer] = (uint8_t)clampi(v, 0, 100);
-  send(kCmdBright, (uint8_t)layer, 0, s_.bright[layer]);
+  send_bright(layer);
+}
+
+// O brilho que a síntese recebe: o escolhido, menos o filtro fechando do EXPRESSAO na camada do acorde.
+void Engine::send_bright(int layer) {
+  int v = s_.bright[layer];
+  if (layer == kLayerChord) v = v * (100 - s_.darken) / 100;
+  send(kCmdBright, (uint8_t)layer, 0, v);
 }
 
 // Próximo modo pronto na direção d (SEQ e LOOP ficam de fora até existirem). O acorde em hold
@@ -1133,10 +1156,12 @@ void Engine::capture(Preset& p) const {
   p.dly_fb = s_.dly_fb;
   p.dly_tone = s_.dly_tone;
   p.reverb = s_.reverb;
+  p.joy_map = s_.joy_map;
   for (int k = 0; k < kMaxKeys; k++) {
     p.key_oct[k] = s_.key_oct[k];
     p.key_inv[k] = s_.key_inv[k];
     p.key_lock[k] = s_.key_lock[k];
+    p.key_lock_map[k] = s_.key_lock_map[k];
   }
   for (int l = 0; l < kNumLayers; l++) {
     p.bright[l] = s_.bright[l];
@@ -1189,10 +1214,14 @@ void Engine::apply(const Preset& p) {
   set_fx(kFxDelayFb, p.dly_fb);
   set_fx(kFxDelayTone, p.dly_tone);
   set_fx(kFxReverb, p.reverb);
+  set_joy_map(p.joy_map);
   for (int k = 0; k < kMaxKeys; k++) {
     s_.key_oct[k] = (int8_t)clampi(p.key_oct[k], -2, 2);
     s_.key_inv[k] = (int8_t)clampi(p.key_inv[k], 0, kMaxChordTones - 1);
-    s_.key_lock[k] = p.key_lock[k] < kDirCount ? (JoyDir)p.key_lock[k] : kDirCenter;
+    // Trava fora da faixa, ou num modo que não escolhe acorde: sem trava.
+    bool ok = p.key_lock[k] < kDirCount && p.key_lock_map[k] < kNumJoyMaps && joy_map_types(p.key_lock_map[k]);
+    s_.key_lock[k] = ok ? (JoyDir)p.key_lock[k] : kDirCenter;
+    s_.key_lock_map[k] = ok && s_.key_lock[k] != kDirCenter ? p.key_lock_map[k] : (uint8_t)kMapDefault;
   }
   // Sons por valor. Se o som do id não for mais o gravado (slot regravado ou apagado), a camada fica
   // com o gravado e o "*" de editado.
@@ -1456,7 +1485,10 @@ void Engine::menu_turn(int d) {
       case kMiEditKey: s_.edit_key = (int8_t)clampi(k + d, 0, cfg_->num_keys - 1); break;
       case kMiKeyOct: key_octave(k, d); break;
       case kMiKeyInv: key_inversion(k, d); break;
-      case kMiKeyLock: set_key_lock(k, (JoyDir)(((s_.key_lock[k] + d) % kDirCount + kDirCount) % kDirCount)); break;
+      case kMiKeyLock:  // as direções do modo ativo (no EXPRESSAO, só "solta")
+        set_key_lock(k, (JoyDir)(((s_.key_lock[k] + d) % kDirCount + kDirCount) % kDirCount), s_.joy_map);
+        break;
+      case kMiJoyMap: set_joy_map(((s_.joy_map + d) % kNumJoyMaps + kNumJoyMaps) % kNumJoyMaps); break;
       case kMiSoundChord: set_sound(kLayerChord, next_sound(s_, s_.sound[kLayerChord], d)); break;
       case kMiSoundNote: set_sound(kLayerNote, next_sound(s_, s_.sound[kLayerNote], d)); break;
       case kMiEditLayer:
@@ -1511,6 +1543,49 @@ void Engine::menu_back() {
   s_.menu_level--;
 }
 
+static bool moved(int a, int b, int step) { return a - b > step || b - a > step || (a == 0) != (b == 0); }
+
+// Joystick contínuo. No NOTA, nas notas: bend (eixo X, ±2 semitons) e vibrato (para cima). No
+// EXPRESSAO, o mesmo no acorde e, para baixo, o filtro fechando (o brilho do acorde até 0). Manda no
+// máximo a cada 5 ms e só o que mudou; fora dos dois, volta tudo a zero na última camada modulada.
+void Engine::modulate(const InputState& in, uint32_t now_ms) {
+  int layer = s_.mode == kModeNote ? kLayerNote : (s_.joy_map == kMapExpr ? kLayerChord : -1);
+  int16_t bend = 0;
+  uint8_t vib = 0, dark = 0;
+  if (layer >= 0) {
+    float x = in.joy_x, y = in.joy_y;
+    if (x > 0.08f || x < -0.08f) bend = (int16_t)clampi((int)(x * 8191.f), -8192, 8191);
+    if (y > 0.15f) vib = (uint8_t)clampi((int)((y - 0.15f) / 0.85f * 100.f), 0, 100);
+    if (layer == kLayerChord && y < -0.15f) dark = (uint8_t)clampi((int)((-y - 0.15f) / 0.85f * 100.f), 0, 100);
+    if (layer != mod_layer_) {
+      // Trocou de camada (NOTA ↔ EXPRESSAO): a antiga volta ao normal na hora.
+      uint8_t ch = midi_ch(mod_layer_);
+      if (bend_sent_) { send(kCmdBend, (uint8_t)mod_layer_, 0, 0); midi_->pitch_bend(ch, 0); }
+      if (vib_sent_) { send(kCmdVibrato, (uint8_t)mod_layer_, 0, 0); midi_->control(ch, 1, 0); }
+      if (dark_sent_) { s_.darken = 0; send_bright(kLayerChord); midi_->control(ch, 74, 64); }
+      bend_sent_ = 0;
+      vib_sent_ = dark_sent_ = 0;
+      mod_layer_ = (int8_t)layer;
+    }
+  }
+  s_.bend = bend;
+  s_.vibrato = vib;
+  s_.darken = dark;
+  bool changed = moved(bend, bend_sent_, 80) || moved(vib, vib_sent_, 1) || moved(dark, dark_sent_, 1);
+  if (!changed || now_ms - last_mod_ms_ < 5) return;
+  last_mod_ms_ = now_ms;
+  uint8_t l = (uint8_t)mod_layer_, ch = midi_ch(l);
+  send(kCmdBend, l, 0, bend);
+  send(kCmdVibrato, l, 0, vib);
+  if (dark != dark_sent_) send_bright(kLayerChord);
+  if (bend != bend_sent_) midi_->pitch_bend(ch, bend);
+  if (vib != vib_sent_) midi_->control(ch, 1, (uint8_t)(vib * 127 / 100));
+  if (dark != dark_sent_) midi_->control(ch, 74, (uint8_t)(64 * (100 - dark) / 100));
+  bend_sent_ = bend;
+  vib_sent_ = vib;
+  dark_sent_ = dark;
+}
+
 void Engine::tick(const InputState& in, uint32_t now_ms) {
   if (enc_down_ && !enc_used_ && !enc_long_ && now_ms - enc_down_at_ >= kEncLongMs) {
     enc_long_ = true;  // segurar parado: volta um nível do menu; o soltar não conta como clique
@@ -1543,27 +1618,7 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
   }
   now_ = now_ms;
   if (s_.overlay != kOvNone && (int32_t)(now_ms - s_.overlay_until) >= 0) s_.overlay = kOvNone;
-  // Modo nota: o joystick vira bend (eixo X, ±2 semitons) e vibrato (para cima).
-  int16_t bend = 0;
-  uint8_t vib = 0;
-  if (s_.mode == kModeNote) {
-    float x = in.joy_x, y = in.joy_y;
-    if (x > 0.08f || x < -0.08f) bend = (int16_t)clampi((int)(x * 8191.f), -8192, 8191);
-    if (y > 0.15f) vib = (uint8_t)clampi((int)((y - 0.15f) / 0.85f * 100.f), 0, 100);
-  }
-  s_.bend = bend;
-  s_.vibrato = vib;
-  bool changed = (bend - bend_sent_ > 80 || bend_sent_ - bend > 80) || (bend == 0) != (bend_sent_ == 0) ||
-                 (vib - vib_sent_ > 1 || vib_sent_ - vib > 1) || (vib == 0) != (vib_sent_ == 0);
-  if (changed && now_ms - last_mod_ms_ >= 5) {
-    last_mod_ms_ = now_ms;
-    send(kCmdBend, kLayerNote, 0, bend);
-    send(kCmdVibrato, kLayerNote, 0, vib);
-    if (bend != bend_sent_) midi_->pitch_bend(midi_ch(kLayerNote), bend);
-    if (vib != vib_sent_) midi_->control(midi_ch(kLayerNote), 1, (uint8_t)(vib * 127 / 100));
-    bend_sent_ = bend;
-    vib_sent_ = vib;
-  }
+  modulate(in, now_ms);
   run_tempo(now_ms);
   if (fading_) {  // shutdown(): o volume desce a cada 1 ms, sem degrau
     uint32_t t = now_ms - fade_at_;

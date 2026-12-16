@@ -4,10 +4,12 @@
 // Controles, mapa v2 (issue #8):
 //   7 teclas            graus 1–7 (acorde ou nota, conforme o modo); duas teclas nos modos de
 //                       acorde: a de baixo dá o baixo, a de cima o acorde (slash)
-//   joystick            só expressão: tipo do acorde; no modo nota, bend (←→) e vibrato (↑)
-//   clique do joystick  STOP. Com uma tecla de acorde apertada: trava nela o tipo do joystick (no
-//                       centro, destrava). Com o vermelho apertado: tap tempo. No SEQ e no LOOP:
-//                       transporte
+//   joystick            só expressão: o acorde, pelo modo do joystick (JoyMap, theory.h: PADRAO,
+//                       EMPRESTIMO, TENSOES; no EXPRESSAO, bend, vibrato e filtro no acorde); no
+//                       modo nota, bend (←→) e vibrato (↑)
+//   clique do joystick  STOP. Com uma tecla de acorde apertada: trava nela o que o modo do joystick
+//                       produz (no centro, destrava). Com o vermelho apertado: tap tempo. No SEQ e
+//                       no LOOP: transporte
 //   encoder             sempre, com ou sem tecla e em qualquer modo: girar = tom; apertar e girar
 //                       = escala; clique = menu; segurar parado 0,5 s = volta um nível
 // Os botões têm nome de função, porque as cores vão ser configuráveis: HOLD (fn 0, hoje cinza),
@@ -22,8 +24,9 @@
 // O editor de som fica na página SOM do menu: cada parâmetro de sound.h (os efeitos do som também),
 // ouvido na hora, e gravar num dos 8 slots do usuário (por cima de um ocupado, pede confirmação). A
 // página EFEITOS tem o que vale para os dois sons: ligar e desligar tudo, o delay (divisão no BPM,
-// retorno, cor) e o reverb. A página PRESET grava e carrega P1–P4 (preset.h; gravar por cima pede
-// confirmação), e a SISTEMA tem os tempos de escurecer e dormir, a bateria e a USB (power.h).
+// retorno, cor) e o reverb. A JOYSTICK escolhe o modo do joystick. A página PRESET grava e carrega
+// P1–P4 (preset.h; gravar por cima pede confirmação), e a SISTEMA tem os tempos de escurecer e dormir,
+// a bateria e a USB (power.h).
 // Os toques disparam ao soltar; giro, combinação ou pressão longa (0,5 s) consomem o toque. Tecla
 // e botão a até 30 ms um do outro valem como tocar: a tecla soa na hora e o atalho não vale.
 //
@@ -83,7 +86,7 @@ enum BassMode : uint8_t { kBassOff, kBassRoot, kBassInversion, kBassCount };
 
 // Menu do encoder: clique abre e entra; girar navega ou muda; segurar 0,5 s volta um nível. Todo
 // atalho tem um item aqui. As páginas seguem a ordem do mapa v2 (TOCAR, ACORDE, MODO, LOOP, TEMPO,
-// SOM, EFEITOS, JOYSTICK, PRESET, SISTEMA); só existem as que já têm itens.
+// SOM, EFEITOS, JOYSTICK, PRESET, SISTEMA); só existem as que já têm itens (a LOOP, com o looper).
 // A página SOM tem subpáginas (OSC, ENVELOPE, FILTRO, LFO, VOZ, EFEITOS do som, FAVORITOS): um item
 // com ">" entra nela, e segurar 0,5 s volta para a SOM. Elas não aparecem na lista da raiz.
 enum MenuItemId : uint8_t {
@@ -97,6 +100,7 @@ enum MenuItemId : uint8_t {
   kMiEditLayer,  // qual camada o editor ajusta
   kMiSave,       // gravar o som da camada num slot do usuário
   kMiFxOn, kMiDlyDiv, kMiDlyFb, kMiDlyTone, kMiReverb,                         // EFEITOS
+  kMiJoyMap,                                                                    // JOYSTICK
   kMiPresetLoad, kMiPresetSave,                                                 // PRESET
   kMiDimTime, kMiSleepTime, kMiBattery, kMiUsb,                                 // SISTEMA
   kMiSubOsc, kMiSubEnv, kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx,
@@ -111,12 +115,13 @@ struct MenuPage {
   uint8_t items[16];
   uint8_t parent;  // página de onde se entra (kNoParent nas da raiz)
 };
-constexpr int kNumRootPages = 8;   // TOCAR, ACORDE, MODO, TEMPO, SOM, EFEITOS, PRESET, SISTEMA
+constexpr int kNumRootPages = 9;   // TOCAR, ACORDE, MODO, TEMPO, SOM, EFEITOS, JOYSTICK, PRESET, SISTEMA
 constexpr int kPageSound = 4;
 constexpr int kPageFx = 5;
-constexpr int kPagePreset = 6;
-constexpr int kPageSystem = 7;
-constexpr int kNumMenuPages = 15;  // as da raiz e as 7 subpáginas da SOM
+constexpr int kPageJoy = 6;
+constexpr int kPagePreset = 7;
+constexpr int kPageSystem = 8;
+constexpr int kNumMenuPages = 16;  // as da raiz e as 7 subpáginas da SOM
 extern const MenuPage kMenuPages[kNumMenuPages];
 const char* menu_item_name(int id);
 bool menu_item_is_action(int id);
@@ -139,6 +144,7 @@ struct EngineState {
   // NUVEM, VIDRO, GOTA, TUBO, SINO, RAIO, GRAVE: pad, teclado, pluck, órgão, sino, lead e baixo.
   uint8_t fav[kNumFavs] = {0, 1, 2, 3, 4, 5, 6};
   JoyDir joy = kDirCenter;
+  uint8_t joy_map = kMapDefault;  // modo do joystick (JoyMap), da página JOYSTICK
 
   // Sons (issue #8). edit é o som de cada camada como está agora: o editor mexe nele e a síntese
   // ouve na hora; edited diz se mudou desde que foi escolhido. user são os 8 slots (nome vazio:
@@ -156,6 +162,7 @@ struct EngineState {
   int8_t chord_key = -1;       // tecla que segura o acorde (-1 = nenhuma)
   int8_t chord_src = -1;       // tecla de onde veio o acorde que soa (continua no hold)
   JoyDir chord_dir = kDirCenter;
+  uint8_t chord_map = kMapDefault;  // modo do joystick em que chord_dir vale (o da trava, se travado)
   bool chord_locked = false;   // o tipo veio da trava da tecla
   int8_t chord_pos = 0;        // posição das vozes (ver voice_position)
   int8_t slash_key = -1;       // tecla que dá o baixo, com duas teclas
@@ -163,7 +170,7 @@ struct EngineState {
   uint8_t chord_notes[kMaxChordNotes] = {};
   uint8_t chord_n = 0;
   char chord_name[20] = "";
-  char chord_roman[8] = "";
+  char chord_roman[12] = "";  // "subV/vii" no EMPRESTIMO
 
   // Expressão do acorde (issue #8).
   bool lead = false;              // condução de vozes
@@ -172,6 +179,8 @@ struct EngineState {
   int8_t key_inv[kMaxKeys] = {};  // inversão por tecla (0 = fundamental, ou a condução decide)
   int8_t key_oct[kMaxKeys] = {};  // oitava por tecla, -2..+2
   JoyDir key_lock[kMaxKeys] = {}; // tipo travado por tecla (centro = sem trava)
+  uint8_t key_lock_map[kMaxKeys] = {};  // modo do joystick de cada trava: ela toca o mesmo acorde
+                                        // em qualquer modo ativo
   int8_t edit_key = 0;            // tecla do último ajuste de inversão, oitava ou trava (tela e
                                   // menu ACORDE, onde o item "tecla" a escolhe)
 
@@ -211,8 +220,9 @@ struct EngineState {
   bool note_down[kMaxKeys] = {};
   uint8_t note_of_key[kMaxKeys] = {};
   int16_t last_note = -1;
-  int16_t bend = 0;        // -8192..8191
-  uint8_t vibrato = 0;     // 0..100
+  int16_t bend = 0;        // -8192..8191, no NOTA (notas) ou no EXPRESSAO (acorde)
+  uint8_t vibrato = 0;     // 0..100, idem
+  uint8_t darken = 0;      // 0..100: o filtro fechando no EXPRESSAO (joystick para baixo)
 
   // Menu do encoder.
   uint8_t menu_level = 0;  // 0 fechado, 1 páginas, 2 itens, 3 mudando o valor do item
@@ -252,6 +262,8 @@ class Engine {
   void set_bass(int mode) { s_.bass = (uint8_t)(mode < 0 || mode >= kBassCount ? kBassRoot : mode); revoice(); }
   void set_two_key_slash(bool on) { s_.two_key_slash = on; }
   void clear_locks();
+  // Modo do joystick (página JOYSTICK). O acorde que soa não muda; o próximo movimento usa o novo.
+  void set_joy_map(int m);
   // Tempo e modos (menus TEMPO e MODO).
   void set_mode(int m);
   void set_bpm(int bpm);
@@ -308,7 +320,10 @@ class Engine {
   void shortcut(int f, int k);
   void key_octave(int k, int d);
   void key_inversion(int k, int d);
-  void set_key_lock(int k, JoyDir dir);
+  void set_key_lock(int k, JoyDir dir, int map);
+  JoyDir type_dir() const { return joy_map_types(s_.joy_map) ? s_.joy : kDirCenter; }
+  void modulate(const InputState& in, uint32_t now_ms);
+  void send_bright(int layer);
   void revoice_key(int k);
   int key_chord_n(int k) const;
   void set_hold(bool on);
@@ -413,8 +428,10 @@ class Engine {
   bool fading_ = false;    // shutdown(): o volume descendo
   uint32_t fade_at_ = 0;
   int fade_sent_ = -1;
+  // Joystick contínuo (NOTA e EXPRESSAO): a camada que ele modula e o que já foi mandado.
+  int8_t mod_layer_ = kLayerNote;
   int16_t bend_sent_ = 0;
-  uint8_t vib_sent_ = 0;
+  uint8_t vib_sent_ = 0, dark_sent_ = 0;
   uint32_t last_mod_ms_ = 0;
 };
 

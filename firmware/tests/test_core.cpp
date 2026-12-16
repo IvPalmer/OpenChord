@@ -131,6 +131,137 @@ static void test_scales_and_positions() {
   CHECK(lead_position(f, 53, prev, 0) == 0);   // sem acorde anterior: fundamental
 }
 
+// Nome, romano e origem de um acorde num mapa do joystick, com a grafia que a tela usa.
+struct Named { char name[16], roman[12]; const char* src; int root_off; };
+static Named named(int key, int scale, int degree, JoyDir dir, int map) {
+  Named r{};
+  Chord c = build_chord(key, scale, degree, dir, map);
+  chord_name(c, chord_flats(c, key_uses_flats(key, scale)), r.name, sizeof r.name);
+  roman_name(c, r.roman, sizeof r.roman);
+  r.src = borrow_source(c);
+  r.root_off = c.root_off;
+  return r;
+}
+
+static void test_joy_maps_theory() {
+  printf("modos do joystick: rótulos, empréstimo e tensões (issue #8)\n");
+  // Rótulos: o centro vazio e o ↑ preenchido em todo mapa (o simulador lista os mapas até um ↑ vazio);
+  // o padrão é o de dir_label; mapa ou direção inválidos não têm rótulo.
+  bool labels = true;
+  for (int m = 0; m < kNumJoyMaps; m++) {
+    labels = labels && joy_label(m, kDirCenter)[0] == 0 && joy_label(m, kDirUp)[0] && joy_map_name(m)[0];
+    labels = labels && (m == kMapDefault) == (joy_map_tag(m)[0] == 0);
+  }
+  for (int d = 0; d < kDirCount; d++) labels = labels && strcmp(joy_label(kMapDefault, (JoyDir)d), dir_label((JoyDir)d)) == 0;
+  CHECK(labels);
+  CHECK_STR(joy_label(kNumJoyMaps, kDirUp), "");
+  CHECK_STR(joy_label(kMapBorrow, kDirCount), "");
+  CHECK_STR(joy_label(kMapBorrow, kDirUp), "paralelo");
+  CHECK_STR(joy_label(kMapTension, kDirUpLeft), "9sus4");
+  CHECK_STR(joy_label(kMapExpr, kDirDown), "filtro");
+  CHECK_STR(joy_map_name(kMapBorrow), "emprestimo");
+  CHECK(!joy_map_types(kMapExpr) && joy_map_types(kMapBorrow));
+  // Dó maior, ↑ paralelo: a menor natural, com a grafia em bemóis (Ab, não G#).
+  const char* par_c[7] = {"Cm", "Ddim", "Eb", "Fm", "Gm", "Ab", "Bb"};
+  const char* par_c_r[7] = {"i", "iio", "bIII", "iv", "v", "bVI", "bVII"};
+  for (int d = 0; d < 7; d++) {
+    Named n = named(0, 0, d, kDirUp, kMapBorrow);
+    CHECK_STR(n.name, par_c[d]);
+    CHECK_STR(n.roman, par_c_r[d]);
+    CHECK_STR(n.src, "menor");
+  }
+  // As outras escalas de origem em dó maior.
+  Named n = named(0, 0, 1, kDirDown, kMapBorrow);  // napolitano
+  CHECK_STR(n.name, "Db"); CHECK_STR(n.roman, "bII"); CHECK_STR(n.src, "frigio");
+  n = named(0, 0, 3, kDirUpRight, kMapBorrow);  // lídio: #iv°, com sustenido
+  CHECK_STR(n.name, "F#dim"); CHECK_STR(n.roman, "#ivo"); CHECK_STR(n.src, "lidio");
+  n = named(0, 0, 1, kDirUpRight, kMapBorrow);
+  CHECK_STR(n.name, "D"); CHECK_STR(n.roman, "II");
+  n = named(0, 0, 6, kDirRight, kMapBorrow);
+  CHECK_STR(n.name, "Bb"); CHECK_STR(n.roman, "bVII"); CHECK_STR(n.src, "mixo");
+  n = named(0, 0, 3, kDirDownRight, kMapBorrow);  // dórico: o IV é o mesmo
+  CHECK_STR(n.name, "F"); CHECK_STR(n.roman, "IV"); CHECK_STR(n.src, "dorico");
+  n = named(0, 0, 2, kDirDownLeft, kMapBorrow);  // harmônica: III+
+  CHECK_STR(n.name, "Ebaug"); CHECK_STR(n.roman, "bIII+"); CHECK_STR(n.src, "m harm");
+  n = named(0, 0, 3, kDirDownLeft, kMapBorrow);
+  CHECK_STR(n.name, "Fm"); CHECK_STR(n.roman, "iv");
+  // Funções: V/x e subV/x, com 7ª, perto da tecla.
+  n = named(0, 0, 1, kDirLeft, kMapBorrow);
+  CHECK_STR(n.name, "A7"); CHECK_STR(n.roman, "V/ii"); CHECK_STR(n.src, "dom sec"); CHECK(n.root_off == 9);
+  n = named(0, 0, 4, kDirLeft, kMapBorrow);
+  CHECK_STR(n.name, "D7"); CHECK_STR(n.roman, "V/V"); CHECK(n.root_off == 2);
+  n = named(0, 0, 0, kDirLeft, kMapBorrow);
+  CHECK_STR(n.name, "G7"); CHECK_STR(n.roman, "V/I"); CHECK(n.root_off == 7);
+  n = named(0, 0, 6, kDirLeft, kMapBorrow);
+  CHECK_STR(n.name, "F#7"); CHECK_STR(n.roman, "V/vii");
+  n = named(0, 0, 1, kDirUpLeft, kMapBorrow);
+  CHECK_STR(n.name, "Eb7"); CHECK_STR(n.roman, "subV/ii"); CHECK_STR(n.src, "tritono"); CHECK(n.root_off == 3);
+  n = named(0, 0, 6, kDirUpLeft, kMapBorrow);
+  CHECK_STR(n.roman, "subV/vii");
+  // Fá maior: bVI, bVII e iv.
+  n = named(5, 0, 5, kDirUp, kMapBorrow); CHECK_STR(n.name, "Db"); CHECK_STR(n.roman, "bVI");
+  n = named(5, 0, 6, kDirUp, kMapBorrow); CHECK_STR(n.name, "Eb"); CHECK_STR(n.roman, "bVII");
+  n = named(5, 0, 3, kDirUp, kMapBorrow); CHECK_STR(n.name, "Bbm"); CHECK_STR(n.roman, "iv");
+  // Lá menor, ↑ paralelo: a maior (IV e V maiores); ↙ harmônica: V e vii°; ↘ dórico: IV.
+  const char* par_a[7] = {"A", "Bm", "C#m", "D", "E", "F#m", "G#dim"};
+  const char* par_a_r[7] = {"I", "ii", "#iii", "IV", "V", "#vi", "#viio"};
+  for (int d = 0; d < 7; d++) {
+    Named m = named(9, 1, d, kDirUp, kMapBorrow);
+    CHECK_STR(m.name, par_a[d]);
+    CHECK_STR(m.roman, par_a_r[d]);
+    CHECK_STR(m.src, "maior");
+  }
+  n = named(9, 1, 4, kDirDownLeft, kMapBorrow); CHECK_STR(n.name, "E"); CHECK_STR(n.roman, "V");
+  n = named(9, 1, 6, kDirDownLeft, kMapBorrow); CHECK_STR(n.name, "G#dim"); CHECK_STR(n.roman, "#viio");
+  n = named(9, 1, 3, kDirDownRight, kMapBorrow); CHECK_STR(n.name, "D"); CHECK_STR(n.roman, "IV");
+  // Pentatônica maior de dó (5 notas): o grau é o da escala dos acordes (maior), e as teclas de cima
+  // ficam na oitava de cima.
+  n = named(0, 8, 3, kDirUp, kMapBorrow); CHECK_STR(n.name, "Gm"); CHECK_STR(n.roman, "v"); CHECK(n.root_off == 7);
+  n = named(0, 8, 5, kDirUp, kMapBorrow); CHECK_STR(n.name, "Cm"); CHECK_STR(n.roman, "i"); CHECK(n.root_off == 12);
+  n = named(0, 8, 6, kDirDown, kMapBorrow); CHECK_STR(n.name, "Db"); CHECK_STR(n.roman, "bII"); CHECK(n.root_off == 13);
+  // Pentatônica menor de lá: o paralelo é a maior.
+  n = named(9, 9, 1, kDirUp, kMapBorrow); CHECK_STR(n.name, "C#m"); CHECK_STR(n.roman, "#iii"); CHECK_STR(n.src, "maior");
+  // Blues de lá (6 notas): a b5 não tem grau, fica o diminuto de passagem, em qualquer direção.
+  for (int d = 1; d < kDirCount; d++) {
+    n = named(9, 10, 3, (JoyDir)d, kMapBorrow);
+    CHECK_STR(n.name, "D#dim");
+    CHECK_STR(n.roman, "bvo");
+    CHECK_STR(n.src, "");
+  }
+  n = named(9, 10, 2, kDirUp, kMapBorrow); CHECK_STR(n.name, "D"); CHECK_STR(n.roman, "IV");
+  // Origem igual à escala: o mesmo acorde (dórico num tom dórico).
+  n = named(2, 3, 3, kDirDownRight, kMapBorrow); CHECK_STR(n.name, "G"); CHECK_STR(n.roman, "IV");
+  // No centro, todo mapa toca a tríade da escala.
+  for (int m = 0; m < kNumJoyMaps; m++) {
+    n = named(0, 0, 5, kDirCenter, m);
+    CHECK_STR(n.name, "Am");
+  }
+  // TENSOES: cores fixas na fundamental do grau.
+  const char* ten[kDirCount] = {"C", "C13", "Cmaj7(#11)", "C6/9", "Cm9", "Cm11", "C7(b9)", "C7(#9)", "C9sus4"};
+  for (int d = 0; d < kDirCount; d++) { n = named(0, 0, 0, (JoyDir)d, kMapTension); CHECK_STR(n.name, ten[d]); }
+  Chord t = build_chord(0, 0, 0, kDirUp, kMapTension);
+  CHECK(t.n == 5 && t.iv[1] == 4 && t.iv[2] == 10 && t.iv[3] == 14 && t.iv[4] == 21);
+  n = named(0, 0, 1, kDirDown, kMapTension); CHECK_STR(n.name, "Dm11"); CHECK_STR(n.roman, "ii");
+  n = named(0, 0, 4, kDirUp, kMapTension); CHECK_STR(n.name, "G13"); CHECK_STR(n.roman, "V");
+  // EXPRESSAO não muda o acorde.
+  n = named(0, 0, 0, kDirUp, kMapExpr); CHECK_STR(n.name, "C");
+  // Nenhum romano, origem ou rótulo passa do que a linha de baixo do acorde comporta: romano à
+  // esquerda, "trava " e o rótulo (ou a origem) à direita, com 4 px entre eles.
+  bool fits = true;
+  for (int m = 0; m < kNumJoyMaps; m++)
+    for (int sc = 0; sc < kNumScales; sc++)
+      for (int dg = 0; dg < 7; dg++)
+        for (int d = 1; d < kDirCount; d++) {
+          Chord c = build_chord(0, sc, dg, (JoyDir)d, m);
+          char rn[12], right[24];
+          roman_name(c, rn, sizeof rn);
+          StrBuf rb(right, sizeof right);
+          rb.add("trava ").add(m == kMapBorrow ? (c.source ? borrow_source(c) : "sem grau") : joy_label(m, (JoyDir)d));
+          fits = fits && Display::text_width(rn) + 4 + Display::text_width(right) <= 128;
+        }
+  CHECK(fits);
+}
+
 // Bancada: aparelho + circuito simulado. Guarda a saída MIDI com o ms em que cada byte saiu.
 struct Bench {
   static constexpr int kMidiMax = 16384;
@@ -1005,6 +1136,8 @@ static void test_menu_pages() {
         probe.key_oct[13] = -2;
         probe.key_inv[13] = (int8_t)(v % 4);
         probe.key_lock[13] = (JoyDir)(v % kDirCount);
+        probe.key_lock_map[13] = (uint8_t)(v / kDirCount % 3);  // PADRAO, EMPRESTIMO, TENSOES
+        probe.joy_map = (uint8_t)(v % kNumJoyMaps);
         probe.sound[0] = probe.sound[1] = (uint8_t)(v % kNumFactory);
         probe.bright[0] = probe.bright[1] = 100;
         for (auto& f : probe.fav) f = (uint8_t)(v % kNumFactory);
@@ -1244,6 +1377,186 @@ static void test_joystick_on_held_chord() {
   b.joy(0, -1);
   CHECK_STR(b.dev.engine().chord_name, "Gsus2");
   b.joy(0, 0);
+}
+
+// A tela tem o texto s em algum lugar (escala scale; label: invertido, como Display::label). O texto
+// precisa de uma coluna apagada de cada lado, para "bVI" não casar dentro de "bVII".
+static bool screen_has(const Device& dev, const char* s, int scale = 1, bool label = false) {
+  Display t;
+  int w = label ? t.label(0, 0, s) : Display::text_width(s, scale);
+  if (!label) t.text(0, 0, s, scale);
+  int h = label ? 9 : 7 * scale;
+  const uint8_t* fb = dev.framebuffer();
+  auto px = [fb](int x, int y) -> bool {
+    if (x < 0 || x >= Display::kW || y < 0 || y >= Display::kH) return false;
+    return (fb[(y >> 3) * Display::kW + x] >> (y & 7)) & 1;
+  };
+  for (int y0 = 0; y0 + h <= Display::kH; y0++)
+    for (int x0 = 0; x0 + w <= Display::kW; x0++) {
+      bool ok = true;
+      for (int y = 0; y < h && ok; y++) {
+        for (int x = 0; x < w && ok; x++) ok = px(x0 + x, y0 + y) == t.get(x, y);
+        if (!label) ok = ok && !px(x0 - 1, y0 + y) && !px(x0 + w, y0 + y);
+      }
+      if (ok) return true;
+    }
+  return false;
+}
+
+// Valor da última mensagem de controle cc no canal ch (status 0xB0 | ch), ou -1.
+static int last_cc(const Bench& b, int ch, int cc) {
+  int v = -1;
+  for (int i = 0; i < b.midi_n; i += midi_msg_len(b.midi[i]))
+    if (b.midi[i] == (0xB0 | ch) && b.midi[i + 1] == cc) v = b.midi[i + 2];
+  return v;
+}
+
+static void test_joy_maps() {
+  printf("modos do joystick no aparelho: menu, tela, trava e EXPRESSAO (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  Engine& en = b.dev.engine_for_test();
+  // JOYSTICK > modo, pelo encoder: padrao, emprestimo, tensoes, expressao, em ciclo.
+  CHECK_STR(kMenuPages[kPageJoy].name, "JOYSTICK");
+  b.menu_item(kPageJoy, 0);
+  char v[16];
+  Engine::menu_value(e, kMiJoyMap, v, sizeof v);
+  CHECK_STR(v, "padrao");
+  b.turn(1);
+  Engine::menu_value(e, kMiJoyMap, v, sizeof v);
+  CHECK(e.joy_map == kMapBorrow && e.menu_level == 3);
+  CHECK_STR(v, "emprestimo");
+  b.turn(3);
+  CHECK(e.joy_map == kMapDefault);
+  b.turn(-3);
+  CHECK(e.joy_map == kMapBorrow);
+  b.menu_close();
+  // Tecla 6 em dó maior + ↑: o bVI da menor, Ab (com o baixo). A tela mostra o acorde, o romano, a
+  // origem e o EMP no cabeçalho.
+  b.press(5);
+  b.joy(0, 1);
+  CHECK_STR(e.chord_name, "Ab");
+  CHECK_STR(e.chord_roman, "bVI");
+  CHECK(e.chord_map == kMapBorrow && e.chord_n == 4 && e.chord_notes[0] % 12 == 8 && e.chord_notes[2] % 12 == 0 &&
+        e.chord_notes[3] % 12 == 3);
+  b.run(50);
+  CHECK(screen_has(b.dev, "Ab", 3) && screen_has(b.dev, "bVI") && screen_has(b.dev, "menor"));
+  CHECK(screen_has(b.dev, "EMP", 1, true) && screen_has(b.dev, "ACORDE", 1, true));
+  // Trava: tecla + ↑ + clique; o modo vai junto, e o aviso diz o que foi emprestado.
+  b.click_joy();
+  CHECK(e.key_lock[5] == kDirUp && e.key_lock_map[5] == kMapBorrow && e.chord_on && e.overlay == kOvLock);
+  b.run(50);
+  CHECK(screen_has(b.dev, "bVI menor", 2));
+  b.joy(0, 0);
+  b.run(100);
+  CHECK_STR(e.chord_name, "Ab");
+  b.release(5);
+  // Com o PADRAO ativo, a tecla 6 continua tocando o Ab travado; o joystick fora do centro manda, no
+  // modo ativo (↑ = 7), e no centro volta a trava.
+  en.set_joy_map(kMapDefault);
+  b.run(1600);  // o aviso da trava some
+  b.press(5);
+  CHECK_STR(e.chord_name, "Ab");
+  CHECK(e.chord_locked && e.chord_map == kMapBorrow);
+  b.run(50);
+  CHECK(screen_has(b.dev, "trava menor") && !screen_has(b.dev, "EMP", 1, true));
+  b.joy(0, 1);
+  CHECK_STR(e.chord_name, "Am7");
+  b.joy(0, 0);
+  b.run(100);
+  CHECK_STR(e.chord_name, "Ab");
+  b.click_joy();  // centro + clique: destrava
+  CHECK(e.key_lock[5] == kDirCenter && e.key_lock_map[5] == kMapDefault && e.chord_on);
+  b.release(5);
+  b.press(5);
+  CHECK_STR(e.chord_name, "Am");
+  b.release(5);
+  b.run(1600);  // o aviso "solta" some
+  // TENSOES: ↖ 9sus4 travado na tecla 1 vale no EMPRESTIMO também; centro + clique destrava.
+  en.set_joy_map(kMapTension);
+  b.press(0);
+  b.joy(-0.8f, 0.8f);
+  CHECK_STR(e.chord_name, "C9sus4");
+  b.run(50);
+  CHECK(screen_has(b.dev, "TEN", 1, true) && screen_has(b.dev, "9sus4"));
+  b.click_joy();
+  CHECK(e.key_lock[0] == kDirUpLeft && e.key_lock_map[0] == kMapTension);
+  b.joy(0, 0);
+  b.release(0);
+  en.set_joy_map(kMapBorrow);
+  b.press(0);
+  CHECK_STR(e.chord_name, "C9sus4");
+  b.click_joy();
+  CHECK(e.key_lock[0] == kDirCenter);
+  b.release(0);
+  b.press(0);
+  CHECK_STR(e.chord_name, "C");
+  b.release(0);
+  // ACORDE > tecla trava percorre as direções do modo ativo (aqui o EMPRESTIMO).
+  b.menu_item(1, 3);  // tecla
+  b.turn(5 - e.edit_key);
+  b.click_enc();
+  b.turn(3);  // tecla trava
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.edit_key == 5 && e.key_lock[5] == kDirUp && e.key_lock_map[5] == kMapBorrow);
+  Engine::menu_value(e, kMiKeyLock, v, sizeof v);
+  CHECK_STR(v, "paralelo");
+  b.menu_close();
+  // Sobre o acorde em hold, uma direção nova troca o acorde e fica, no modo ativo.
+  b.tap_fn(0);
+  b.press(3);
+  b.release(3);
+  b.joy(0, 1);
+  CHECK_STR(e.chord_name, "Fm");
+  CHECK(e.chord_latched && e.chord_map == kMapBorrow);
+  b.joy(0, 0);
+  CHECK_STR(e.chord_name, "Fm");
+  b.click_joy();  // sem tecla: STOP, em qualquer modo
+  CHECK(!e.chord_on && e.overlay == kOvStop);
+  b.tap_fn(0);
+  // EXPRESSAO: a trava da tecla 6 (do menu, no EMPRESTIMO) continua valendo, e o joystick não muda o
+  // acorde: é bend, vibrato e filtro na camada do acorde (canal 1), sem tocar no canal das notas.
+  en.set_joy_map(kMapExpr);
+  b.run(1600);
+  int mark = b.midi_n;
+  b.press(5);
+  CHECK_STR(e.chord_name, "Ab");
+  b.joy(1, 0);
+  CHECK_STR(e.chord_name, "Ab");
+  CHECK(e.bend > 4000 && b.count(0xE0, -1, mark) >= 1 && b.count(0xE1, -1, mark) == 0);
+  b.run(50);
+  CHECK(screen_has(b.dev, "EXP", 1, true));
+  b.joy(0, 1);
+  CHECK(e.vibrato > 50 && e.bend == 0 && b.count(0xB0, 1, mark) >= 1 && b.count(0xB1, -1, mark) == 0);
+  b.joy(0, -1);
+  b.render_peak(1);
+  CHECK(e.darken > 50 && e.vibrato == 0 && last_cc(b, 0, 74) >= 0 && last_cc(b, 0, 74) < 20);
+  CHECK(b.dev.synth().bright(kLayerChord) < 0.2f);
+  CHECK_STR(e.chord_name, "Ab");
+  b.joy(0, 0);
+  b.render_peak(1);
+  CHECK(e.darken == 0 && e.bend == 0 && last_cc(b, 0, 74) == 64 && last_cc(b, 0, 1) == 0);
+  CHECK(fabsf(b.dev.synth().bright(kLayerChord) - 0.6f) < 0.001f);
+  // Tecla + clique no EXPRESSAO destrava (o modo não escolhe acorde).
+  b.joy(0, 1);
+  b.click_joy();
+  CHECK(e.key_lock[5] == kDirCenter && e.chord_on);
+  b.joy(0, 0);
+  b.release(5);
+  // Do EXPRESSAO para o NOTA com o bend no meio: o acorde volta ao centro na hora, e o bend passa
+  // para as notas (canal 2).
+  b.joy(1, 0);
+  mark = b.midi_n;
+  b.tap_fn(2);
+  b.run(20);
+  int last_bend = -1;
+  for (int i = mark; i < b.midi_n; i += midi_msg_len(b.midi[i]))
+    if (b.midi[i] == 0xE0) last_bend = b.midi[i + 1] | (b.midi[i + 2] << 7);
+  CHECK(e.mode == kModeNote && last_bend == 8192 && b.count(0xE1, -1, mark) >= 1);
+  b.joy(0, 0);
+  for (int i = 0; i < 4; i++) b.tap_fn(2);
+  CHECK(e.mode == kModeChord);
 }
 
 static void test_function_shift() {
@@ -1558,7 +1871,7 @@ static void test_v2_encoder_and_favorites() {
 // Mapa v2: todo atalho tem um item no menu (TOCAR, ACORDE e SOM; MODO e TEMPO têm testes próprios).
 static void test_v2_menu() {
   printf("mapa v2: itens do menu para cada atalho (issue #8)\n");
-  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS", "PRESET", "SISTEMA"};
+  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS", "JOYSTICK", "PRESET", "SISTEMA"};
   for (int p = 0; p < kNumRootPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
   Bench b;
   const EngineState& e = b.dev.engine();
@@ -2777,9 +3090,11 @@ static bool same_setup(const EngineState& a, const EngineState& b) {
             a.arp_div == b.arp_div && a.rep_div == b.rep_div && a.rep_gate == b.rep_gate &&
             a.chord_octave == b.chord_octave && a.note_octave == b.note_octave && a.lead == b.lead &&
             a.bass == b.bass && a.two_key_slash == b.two_key_slash && a.fx_on == b.fx_on &&
-            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb;
+            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb &&
+            a.joy_map == b.joy_map;
   for (int k = 0; k < kMaxKeys; k++)
-    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k];
+    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k] &&
+         a.key_lock_map[k] == b.key_lock_map[k];
   for (int l = 0; l < kNumLayers; l++) {
     ok = ok && a.bright[l] == b.bright[l] && a.sound[l] == b.sound[l] && a.edited[l] == b.edited[l] &&
          strcmp(a.edit[l].name, b.edit[l].name) == 0;
@@ -2794,9 +3109,11 @@ static bool same_preset(const Preset& a, const Preset& b) {
             a.arp_pattern == b.arp_pattern && a.arp_div == b.arp_div && a.rep_div == b.rep_div &&
             a.rep_gate == b.rep_gate && a.chord_octave == b.chord_octave && a.note_octave == b.note_octave &&
             a.lead == b.lead && a.bass == b.bass && a.two_key_slash == b.two_key_slash && a.fx_on == b.fx_on &&
-            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb;
+            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb &&
+            a.joy_map == b.joy_map;
   for (int k = 0; k < kMaxKeys; k++)
-    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k];
+    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k] &&
+         a.key_lock_map[k] == b.key_lock_map[k];
   for (int l = 0; l < kNumLayers; l++) {
     ok = ok && a.bright[l] == b.bright[l] && a.sound_id[l] == b.sound_id[l] &&
          strcmp(a.sound[l].name, b.sound[l].name) == 0;
@@ -3120,6 +3437,154 @@ static void test_preset_store() {
   CHECK(preset_decode(enc, en, back));
   CHECK(back.preset[1].chord_octave == 2 && back.preset[1].key_lock[0] == kDirCenter);
   CHECK(back.preset[1].sound[kLayerNote].v[kSpCutoff] == 12000);
+}
+
+// Fecha um bloco dos presets montado à mão: tamanho e soma no cabeçalho.
+static int seal_presets(uint8_t* out, const uint8_t* end) {
+  int len = (int)(end - out) - 12;
+  out[6] = (uint8_t)(len & 0xFF);
+  out[7] = (uint8_t)(len >> 8);
+  uint32_t h = fnv(out + 12, len);
+  for (int i = 0; i < 4; i++) out[8 + i] = (uint8_t)(h >> (8 * i));
+  return len + 12;
+}
+
+// Um bloco da versão 2 reescrito como o firmware de antes gravava (versão 1): sem o 25º campo (o modo
+// do joystick), a trava só com a direção e o byte de campos zerado. extra > 0: em vez disso, a versão 2
+// com extra bytes de campos a mais (de uma versão mais nova), que quem lê tem de pular.
+static int reshape_presets(const uint8_t* in, uint8_t* out, int extra = 0) {
+  int records = in[12], keys = in[13], params = in[14], fields = in[15];
+  memcpy(out, in, 20);
+  if (!extra) {
+    out[4] = 1;
+    out[5] = 0;
+    out[15] = 0;
+  } else {
+    out[15] = (uint8_t)(fields + extra);
+  }
+  const uint8_t* p = in + 20;
+  uint8_t* q = out + 20;
+  int sounds = kNumLayers * (1 + kSoundName + 2 * params);
+  for (int r = 0; r < records; r++) {
+    int keep = extra ? 1 + fields : 1 + kPresetFieldsV1;
+    memcpy(q, p, keep);
+    q += keep;
+    for (int i = 0; i < extra; i++) *q++ = 0xAB;
+    p += 1 + fields;
+    for (int k = 0; k < keys; k++, p += 3, q += 3) {
+      q[0] = p[0];
+      q[1] = p[1];
+      q[2] = extra ? p[2] : (uint8_t)(p[2] & 0x0F);
+    }
+    memcpy(q, p, sounds);
+    p += sounds;
+    q += sounds;
+  }
+  return seal_presets(out, q);
+}
+
+static void test_joy_map_presets() {
+  printf("modos do joystick nos presets: versão 2 e migração da 1 (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  Engine& en = b.dev.engine_for_test();
+  auto reboot = [&] {
+    b.dev.init(&b.hal, b.cfg);
+    b.run(20);
+    b.render_peak(1);
+  };
+  auto lock = [&](int k) {  // tecla k + ↑ + clique
+    b.press(k);
+    b.joy(0, 1);
+    b.click_joy();
+    b.joy(0, 0);
+    b.release(k);
+  };
+  // P1 com o EMPRESTIMO, a tecla 6 travada no bVI (EMPRESTIMO) e a 5 no G7 (PADRAO).
+  en.set_joy_map(kMapBorrow);
+  lock(5);
+  en.set_joy_map(kMapDefault);
+  lock(4);
+  en.set_joy_map(kMapBorrow);
+  en.save_preset(0);
+  b.run(1);
+  const Preset& p0 = e.preset[0];
+  CHECK(p0.joy_map == kMapBorrow && p0.key_lock[5] == kDirUp && p0.key_lock_map[5] == kMapBorrow);
+  CHECK(p0.key_lock[4] == kDirUp && p0.key_lock_map[4] == kMapDefault);
+  const uint8_t* blk = b.hal.store_data(kStorePresets);
+  CHECK(blk[4] == 2 && blk[15] == kPresetFields);
+  printf("  bloco dos presets na versão 2: %d bytes\n", b.hal.store_len(kStorePresets));
+  CHECK(b.hal.store_len(kStorePresets) == 1140);
+  // Outro modo e sem travas; HOLD + 1 traz tudo de volta.
+  en.set_joy_map(kMapTension);
+  en.clear_locks();
+  b.with_fn(0, [&] { b.press(0); b.release(0); });
+  CHECK(e.overlay == kOvPreset && e.joy_map == kMapBorrow);
+  CHECK(e.key_lock[5] == kDirUp && e.key_lock_map[5] == kMapBorrow && e.key_lock_map[4] == kMapDefault);
+  b.press(5);
+  CHECK_STR(e.chord_name, "Ab");
+  b.release(5);
+  b.press(4);
+  CHECK_STR(e.chord_name, "G7");
+  b.release(4);
+  // Religar: o P1 volta da memória com os modos; ligar não carrega preset nenhum.
+  reboot();
+  CHECK(e.preset[0].used && e.preset[0].joy_map == kMapBorrow && e.preset[0].key_lock_map[5] == kMapBorrow);
+  CHECK(e.joy_map == kMapDefault);
+  // A sessão salva na bateria crítica leva o modo também.
+  en.set_joy_map(kMapExpr);
+  b.hal.set_battery_mv(3300);
+  for (int t = 0; t < 8000 && b.dev.power_state() == kPowerAwake; t++) b.run(1);
+  b.hal.set_battery_mv(3900);
+  reboot();
+  CHECK(e.overlay == kOvResumed && e.joy_map == kMapExpr);
+  // Versão 1 (o firmware de antes, 1135 bytes): modo PADRAO e as travas no PADRAO, com a direção.
+  uint8_t v2[kPresetStoreMax], v1[kPresetStoreMax], wide[kPresetStoreMax];
+  int n2 = b.hal.store_len(kStorePresets);
+  memcpy(v2, b.hal.store_data(kStorePresets), n2);
+  int n1 = reshape_presets(v2, v1);
+  CHECK(n1 == 1135 && v1[4] == 1);
+  PresetBank bank = {};
+  CHECK(preset_decode(v1, n1, bank));
+  const Preset& m0 = bank.preset[0];
+  CHECK(m0.used && m0.joy_map == kMapDefault && m0.key_lock[5] == kDirUp && m0.key_lock_map[5] == kMapDefault);
+  CHECK(m0.key_lock[4] == kDirUp && m0.key_lock_map[4] == kMapDefault);
+  memcpy(b.hal.store_data(kStorePresets), v1, n1);
+  b.hal.set_store_len(n1, kStorePresets);
+  reboot();
+  b.with_fn(0, [&] { b.press(0); b.release(0); });
+  CHECK(e.overlay == kOvPreset && e.joy_map == kMapDefault && e.key_lock_map[5] == kMapDefault);
+  b.press(5);
+  CHECK_STR(e.chord_name, "Am7");  // o ↑ do PADRAO
+  b.release(5);
+  en.save_preset(1);  // gravar de novo escreve a versão 2
+  b.run(1);
+  CHECK(b.hal.store_data(kStorePresets)[4] == 2 && b.hal.store_len(kStorePresets) == 1140);
+  // Campos a mais (de uma versão 2 mais nova): pulados, o resto igual.
+  PresetBank orig = {}, back = {};
+  CHECK(preset_decode(v2, n2, orig));
+  int nw = reshape_presets(v2, wide, 3);
+  CHECK(preset_decode(wide, nw, back));
+  bool same = true;
+  for (int p = 0; p < kNumPresets; p++) same = same && same_preset(back.preset[p], orig.preset[p]);
+  CHECK(same && back.preset[0].joy_map == kMapBorrow);
+  // Fora da faixa: modo inválido vira PADRAO; trava num modo inválido ou no EXPRESSAO, sem trava.
+  bank.preset[1] = orig.preset[0];
+  bank.preset[1].joy_map = 9;
+  bank.preset[1].key_lock[2] = kDirUp;
+  bank.preset[1].key_lock_map[2] = 7;
+  bank.preset[1].key_lock[3] = kDirUp;
+  bank.preset[1].key_lock_map[3] = kMapExpr;
+  uint8_t enc[kPresetStoreMax];
+  int en_n = preset_encode(bank, enc, sizeof enc);
+  CHECK(preset_decode(enc, en_n, back));
+  CHECK(back.preset[1].joy_map == kMapDefault && back.preset[1].key_lock[2] == kDirCenter &&
+        back.preset[1].key_lock[3] == kDirCenter && back.preset[1].key_lock[5] == kDirUp &&
+        back.preset[1].key_lock_map[5] == kMapBorrow);
+  // Menos campos que 24 numa versão 2: recusado.
+  memcpy(enc, v2, n2);
+  enc[15] = kPresetFieldsV1 - 1;
+  CHECK(!preset_decode(enc, n2, back));
 }
 
 // Bench com os tempos do SISTEMA mais curtos: escurecer em 10 s e dormir em 1 min.
@@ -3451,6 +3916,48 @@ static void test_critical_shutdown() {
   CHECK(e.key == 0 && !e.edited[kLayerChord] && e.overlay == kOvNone);
 }
 
+// Anda até logo depois de um quadro da tela, para ela mostrar o estado de agora.
+static void to_frame(Bench& b) {
+  do b.run(1); while (b.dev.now_ms() % 40 != 1);  // um quadro a cada 40 ms (kFrameMs, device.cpp)
+}
+
+static void test_critical_message() {
+  printf("energia: a tela crítica diz para carregar, com a tensão (issue #8)\n");
+  char bat[16];
+  {
+    // Caindo até o crítico com o aparelho ligado.
+    Bench b;
+    const Device& d = b.dev;
+    const EngineState& e = d.engine();
+    b.hal.set_battery_mv(3300);
+    for (int t = 0; t < 8000 && d.power_state() == kPowerAwake; t++) b.run(1);
+    to_frame(b);
+    battery_text(e.battery_mv, e.battery_pct, bat, sizeof bat);
+    printf("  tocando: %s\n", bat);
+    CHECK(d.power_state() == kPowerShutdown && e.battery_mv < 3400);
+    CHECK(screen_has(d, "CARREGUE", 2) && screen_has(d, "A BATERIA", 2) && screen_has(d, bat));
+    CHECK(screen_has(d, "salvo, desligando"));
+  }
+  {
+    // Ligando com 3,45 V: abaixo do limiar de religar (3,5 V), desliga em ~5 s, com a mesma tela.
+    Bench b;
+    const Device& d = b.dev;
+    const EngineState& e = d.engine();
+    b.hal.set_battery_mv(3450);
+    b.dev.init(&b.hal, b.cfg);
+    int t = 0;
+    while (d.power_state() == kPowerAwake && t < 8000) { b.run(1); t++; }
+    to_frame(b);
+    battery_text(e.battery_mv, e.battery_pct, bat, sizeof bat);
+    printf("  ligando com 3,45 V: desliga em %d ms, %s\n", t, bat);
+    CHECK(d.power_state() == kPowerShutdown && t >= (int)kBatCriticalMs && t < (int)kBatCriticalMs + 1000);
+    CHECK(strncmp(bat, "3.4", 3) == 0);
+    CHECK(screen_has(d, "CARREGUE", 2) && screen_has(d, "A BATERIA", 2) && screen_has(d, bat));
+  }
+  battery_text(3405, 1, bat, sizeof bat);
+  CHECK_STR(bat, "3.40V 1%");
+}
+
 static void test_system_menu() {
   printf("menu: páginas PRESET e SISTEMA (issue #8)\n");
   Bench b;
@@ -3593,6 +4100,7 @@ int main(int argc, char** argv) {
   if (argc > 1 && strcmp(argv[1], "--placa") == 0) return dump_board();
   test_theory();
   test_scales_and_positions();
+  test_joy_maps_theory();
   test_input();
   test_chord_mode();
   test_chord_expression();
@@ -3606,6 +4114,7 @@ int main(int argc, char** argv) {
   test_menu_pages();
   test_hold_and_note_mode();
   test_joystick_on_held_chord();
+  test_joy_maps();
   test_function_shift();
   test_v2_order();
   test_v2_taps();
@@ -3630,10 +4139,12 @@ int main(int argc, char** argv) {
   test_store_v1();
   test_presets();
   test_preset_store();
+  test_joy_map_presets();
   test_power_idle();
   test_power_blocks();
   test_battery_levels();
   test_critical_shutdown();
+  test_critical_message();
   test_system_menu();
   test_voice_budget();
   test_render_cost();

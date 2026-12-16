@@ -14,6 +14,14 @@ void time_text(int seconds, char* out, int max) {
   else b.add_int(seconds / 60).add(" min");
 }
 
+void battery_text(int mv, int pct, char* out, int max) {
+  StrBuf b(out, max);
+  int cv = mv % 1000 / 10;
+  b.add_int(mv / 1000).put('.');
+  if (cv < 10) b.put('0');
+  b.add_int(cv).add("V ").add_int(pct).add("%");
+}
+
 static bool before(uint32_t now, uint32_t until) { return (int32_t)(now - until) < 0; }
 
 void Power::init(uint32_t now_ms) {
