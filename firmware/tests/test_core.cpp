@@ -245,19 +245,24 @@ static void test_chord_mode() {
   b.release(0);
   CHECK(!b.dev.engine().chord_on);
   CHECK(b.count(0x80, -1, mark) == 4);
-  // Duas teclas: a última manda; ao soltá-la, volta para a que ficou apertada.
+  // Duas teclas: a de cima dá o acorde e a de baixo o baixo (G/C); ao soltar a de cima, volta
+  // para a que ficou apertada depois de 80 ms.
   b.press(0);
   b.press(4);
-  CHECK_STR(b.dev.engine().chord_name, "G");
+  CHECK_STR(b.dev.engine().chord_name, "G/C");
   b.release(4);
+  b.run(80);
   CHECK_STR(b.dev.engine().chord_name, "C");
   b.release(0);
   CHECK(!b.dev.engine().chord_on);
-  // Tom pelo encoder: com o acorde soando, ele muda junto.
+  // Tom pelo encoder: com o acorde em hold, ele muda junto.
+  b.tap_fn(0);
   b.press(5);
+  b.release(5);
   b.turn(2);  // D maior
   CHECK_STR(b.dev.engine().chord_name, "Bm");
-  b.release(5);
+  b.tap_fn(0);
+  CHECK(!b.dev.engine().chord_on);
   // Escala: apertar e girar o encoder.
   b.hal.set_enc_sw(true);
   b.run(5);
@@ -268,6 +273,146 @@ static void test_chord_mode() {
   b.press(0);
   CHECK_STR(b.dev.engine().chord_name, "Dm");
   b.release(0);
+}
+
+// Expressão do acorde (issue #8): inversão, oitava por tecla, baixo, slash, trava e condução.
+static void test_chord_expression() {
+  printf("expressão do acorde (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  // Tecla apertada + encoder: inversão dela. C com baixo C2 vira E3 G3 C4 (C, com o baixo em C).
+  b.press(0);
+  int mark = b.midi_n;
+  b.turn(1);
+  CHECK(e.key_inv[0] == 1 && e.chord_pos == 1);
+  CHECK(e.chord_n == 4 && e.chord_notes[0] == 36 && e.chord_notes[1] == 52 && e.chord_notes[3] == 60);
+  CHECK(b.count(0x80, 48, mark) == 1 && b.count(0x90, 60, mark) == 1 && b.count(0x90, 36, mark) == 0);
+  CHECK_STR(e.chord_name, "C");
+  b.turn(5);
+  CHECK(e.key_inv[0] == 2);  // tríade: até a 2ª inversão
+  b.release(0);
+  // A inversão fica na tecla: tocar de novo já sai na 2ª.
+  b.press(0);
+  CHECK(e.chord_notes[1] == 55 && e.chord_notes[2] == 60 && e.chord_notes[3] == 64);
+  // Apertado + girar com a tecla: oitava só dela.
+  b.hal.set_enc_sw(true);
+  b.run(5);
+  b.turn(1);
+  b.hal.set_enc_sw(false);
+  b.run(5);
+  CHECK(e.key_oct[0] == 1 && e.scale == 0);
+  CHECK(e.chord_notes[0] == 48 && e.chord_notes[1] == 67);
+  b.release(0);
+  b.press(1);
+  CHECK(e.chord_notes[0] == 38);  // as outras teclas não mudaram
+  b.release(1);
+  // Baixo na inversão: C na 2ª inversão vira C/G.
+  Bench b2;
+  const EngineState& e2 = b2.dev.engine();
+  b2.dev.engine_for_test().set_bass(kBassInversion);
+  b2.press(0);
+  b2.turn(2);
+  CHECK_STR(e2.chord_name, "C/G");
+  CHECK(e2.chord_notes[0] == 43);
+  b2.release(0);
+  // Sem baixo, o nome segue a nota mais grave.
+  b2.dev.engine_for_test().set_bass(kBassOff);
+  b2.press(0);
+  CHECK_STR(e2.chord_name, "C/G");
+  CHECK(e2.chord_n == 3);
+  b2.release(0);
+  // Slash: segurar 6 (A) e tocar 4 (F) dá F/A com o baixo em A2.
+  Bench b3;
+  const EngineState& e3 = b3.dev.engine();
+  b3.press(5);
+  b3.press(3);
+  CHECK_STR(e3.chord_name, "F/A");
+  CHECK(e3.chord_notes[0] == 45 && e3.chord_notes[1] == 53);
+  // Soltar o baixo: o F perde o slash depois de 80 ms, sem redisparar.
+  mark = b3.midi_n;
+  b3.release(5);
+  CHECK_STR(e3.chord_name, "F/A");
+  b3.run(80);
+  CHECK_STR(e3.chord_name, "F");
+  CHECK(b3.count(0x90, 53, mark) == 0 && b3.count(0x90, 41, mark) == 1);
+  b3.release(3);
+  // Com hold, soltar as duas juntas guarda o F/A.
+  b3.tap_fn(0);
+  b3.press(5);
+  b3.press(3);
+  b3.hal.set_key(5, false);
+  b3.hal.set_key(3, false);
+  b3.run(100);
+  CHECK(e3.chord_latched);
+  CHECK_STR(e3.chord_name, "F/A");
+  b3.tap_fn(0);
+  // Duas teclas no modo "troca": a última manda, sem baixo extra.
+  b3.dev.engine_for_test().set_two_key_slash(false);
+  b3.press(5);
+  b3.press(3);
+  CHECK_STR(e3.chord_name, "F");
+  b3.release(3);
+  b3.release(5);
+  // Trava: tecla + joystick + clique fixa o tipo; no centro + clique, destrava.
+  Bench b4;
+  const EngineState& e4 = b4.dev.engine();
+  b4.press(4);
+  b4.joy(0, 1);  // G7
+  b4.hal.set_joy_sw(true);
+  b4.run(10);
+  b4.hal.set_joy_sw(false);
+  b4.run(10);
+  CHECK(e4.key_lock[4] == kDirUp && e4.chord_on);  // o clique não virou STOP
+  b4.joy(0, 0);
+  b4.run(80);
+  CHECK_STR(e4.chord_name, "G7");
+  b4.release(4);
+  b4.press(4);
+  CHECK_STR(e4.chord_name, "G7");
+  CHECK(e4.chord_locked);
+  b4.joy(-1, 0);  // o joystick ainda manda enquanto está fora do centro
+  CHECK_STR(e4.chord_name, "Gm");
+  b4.joy(0, 0);
+  b4.run(80);
+  CHECK_STR(e4.chord_name, "G7");
+  b4.hal.set_joy_sw(true);
+  b4.run(10);
+  b4.hal.set_joy_sw(false);
+  b4.run(10);
+  CHECK(e4.key_lock[4] == kDirCenter);
+  b4.release(4);
+  b4.press(4);
+  CHECK_STR(e4.chord_name, "G");
+  b4.release(4);
+  // Condução de vozes: C, depois F sai C-F-A e G sai D-G-B (mais o baixo).
+  Bench b5;
+  const EngineState& e5 = b5.dev.engine();
+  b5.dev.engine_for_test().set_lead(true);
+  b5.press(0);
+  b5.release(0);
+  b5.press(3);
+  CHECK(e5.chord_notes[1] == 48 && e5.chord_notes[2] == 53 && e5.chord_notes[3] == 57);
+  CHECK_STR(e5.chord_name, "F");
+  b5.release(3);
+  b5.press(0);
+  CHECK(e5.chord_notes[1] == 48 && e5.chord_notes[2] == 52 && e5.chord_notes[3] == 55);
+  b5.release(0);
+  b5.press(4);
+  CHECK(e5.chord_notes[1] == 50 && e5.chord_notes[2] == 55 && e5.chord_notes[3] == 59);
+  b5.release(4);
+  // Escala nova pelo encoder: pentatônica maior (índice 8), tecla 4 = G.
+  Bench b6;
+  for (int i = 0; i < 8; i++) {
+    b6.hal.set_enc_sw(true);
+    b6.run(5);
+    b6.turn(1);
+    b6.hal.set_enc_sw(false);
+    b6.run(5);
+  }
+  CHECK(b6.dev.engine().scale == 8);
+  b6.press(3);
+  CHECK_STR(b6.dev.engine().chord_name, "G");
+  b6.release(3);
 }
 
 static void test_hold_and_note_mode() {
@@ -491,6 +636,7 @@ int main() {
   test_scales_and_positions();
   test_input();
   test_chord_mode();
+  test_chord_expression();
   test_hold_and_note_mode();
   test_joystick_on_held_chord();
   test_function_shift();

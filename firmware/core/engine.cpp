@@ -11,7 +11,10 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   synth_ = synth;
   midi_ = midi;
   s_ = EngineState();
+  s_.bass = cfg.chord_bass ? kBassRoot : kBassOff;
   stack_n_ = 0;
+  pending_ = kPendNone;
+  upper_n_ = 0;
   for (auto& f : fn_down_) f = false;
   enc_down_ = enc_used_ = false;
   bend_sent_ = 0;
@@ -37,6 +40,7 @@ void Engine::show(Overlay o) {
 }
 
 static constexpr uint32_t kCenterGraceMs = 80;
+static constexpr uint32_t kReleaseGraceMs = 80;
 
 void Engine::handle(const Event& ev, uint32_t now_ms) {
   now_ = now_ms;
@@ -77,7 +81,18 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
         revoice();
       }
       break;
-    case kEvJoyClickDown: stop_all(); show(kOvStop); break;
+    case kEvJoyClickDown:
+      if (s_.mode == kModeChord && s_.chord_key >= 0) {
+        // Tecla apertada + direção + clique: trava esse tipo na tecla; no centro, destrava.
+        s_.key_lock[s_.chord_key] = s_.joy;
+        s_.edit_key = s_.chord_key;
+        s_.chord_locked = s_.joy != kDirCenter;
+        show(kOvLock);
+        break;
+      }
+      stop_all();
+      show(kOvStop);
+      break;
     case kEvJack: s_.jack = ev.a != 0; show(kOvJack); break;
     default: break;
   }
@@ -87,6 +102,7 @@ void Engine::key_down(int k) {
   if (k < 0 || k >= cfg_->num_keys) return;
   key_mode_[k] = s_.mode;
   if (s_.mode == kModeChord) {
+    pending_ = kPendNone;
     int w = 0;  // tira k da pilha, se estiver, e põe no topo
     for (int i = 0; i < stack_n_; i++)
       if (stack_[i] != k) stack_[w++] = stack_[i];
@@ -112,14 +128,22 @@ void Engine::key_up(int k) {
     for (int i = 0; i < stack_n_; i++)
       if (stack_[i] != k) stack_[w++] = stack_[i];
     stack_n_ = w;
-    if (s_.chord_key != k) return;
-    if (stack_n_ > 0) {
-      play_chord(stack_[stack_n_ - 1], true);  // volta para a tecla ainda apertada
-    } else if (s_.hold) {
-      s_.chord_key = -1;
-      s_.chord_latched = true;  // o acorde continua até o próximo ou o STOP
-    } else {
-      release_chord();
+    if (stack_n_ == 0) {
+      // Soltou tudo: o acorde que soava (com o slash) fica no hold ou para.
+      pending_ = kPendNone;
+      if (!s_.chord_on || s_.chord_latched) return;
+      if (s_.hold) {
+        s_.chord_key = -1;
+        s_.chord_latched = true;  // o acorde continua até o próximo ou o STOP
+      } else {
+        release_chord();
+      }
+    } else if (s_.chord_key == k) {
+      pending_ = kPendReturn;  // volta para a tecla ainda apertada, se ela não soltar logo
+      pending_at_ = now_ + kReleaseGraceMs;
+    } else if (s_.slash_key == k) {
+      pending_ = kPendUnslash;  // tira o baixo da tecla solta, se a outra não soltar logo
+      pending_at_ = now_ + kReleaseGraceMs;
     }
   } else if (s_.note_down[k]) {
     s_.note_down[k] = false;
@@ -128,28 +152,80 @@ void Engine::key_up(int k) {
   }
 }
 
+// Tecla que dá o baixo quando k é a de cima de duas apertadas (-1 se não houver).
+int Engine::slash_below(int k) const {
+  if (!s_.two_key_slash || stack_n_ < 2 || stack_[stack_n_ - 1] != k) return -1;
+  return stack_[stack_n_ - 2];
+}
+
+// Posição das vozes da tecla k: a inversão dela, ou a condução, ou a fundamental.
+int Engine::choose_pos(int k) {
+  if (s_.key_inv[k] > 0) return s_.key_inv[k] < s_.chord.n ? s_.key_inv[k] : s_.chord.n - 1;
+  if (s_.lead) {
+    const KeyDef& kd = cfg_->keys[k];
+    int root = cfg_->chord_base_note + 12 * (kd.octave + s_.key_oct[k] + s_.chord_octave) +
+               wrap12(s_.key) + s_.chord.root_off;
+    return lead_position(s_.chord, root, upper_, upper_n_);
+  }
+  return 0;
+}
+
 void Engine::play_chord(int k, bool retrigger) {
-  const KeyDef& kd = cfg_->keys[k];
   s_.chord_key = (int8_t)k;
-  s_.chord_dir = s_.joy;
-  s_.chord_key_octave = kd.octave;
-  s_.chord = build_chord(s_.key, s_.scale, kd.degree, s_.joy);
-  uint8_t notes[kMaxChordNotes];
-  int base = cfg_->chord_base_note + 12 * (kd.octave + s_.chord_octave);
-  int n = voice_chord(s_.chord, s_.key, s_.scale, base, cfg_->chord_bass, notes, kMaxChordNotes);
-  set_chord_notes(notes, n, retrigger);
+  s_.chord_src = (int8_t)k;
+  // Joystick fora do centro manda; no centro vale a trava da tecla.
+  s_.chord_dir = s_.joy != kDirCenter ? s_.joy : s_.key_lock[k];
+  s_.chord_locked = s_.joy == kDirCenter && s_.key_lock[k] != kDirCenter;
+  s_.slash_key = (int8_t)slash_below(k);
+  s_.chord = build_chord(s_.key, s_.scale, cfg_->keys[k].degree, s_.chord_dir);
+  s_.chord_pos = (int8_t)choose_pos(k);
+  voice_current(retrigger);
   s_.chord_on = true;
   s_.chord_latched = false;
 }
 
-// Refaz o acorde que está soando depois de mudar tom, escala ou oitava, sem redisparar.
+// Monta as notas do acorde que soa (tecla, tipo, posição, baixo) e manda só o que mudou.
+void Engine::voice_current(bool retrigger) {
+  int k = s_.chord_src;
+  if (k < 0) return;
+  const KeyDef& kd = cfg_->keys[k];
+  s_.chord = build_chord(s_.key, s_.scale, kd.degree, s_.chord_dir);
+  int root = cfg_->chord_base_note + 12 * (kd.octave + s_.key_oct[k] + s_.chord_octave) +
+             wrap12(s_.key) + s_.chord.root_off;
+  int pos = clampi(s_.chord_pos, -s_.chord.n, s_.chord.n);
+  uint8_t up[kMaxChordTones];
+  int un = voice_position(s_.chord, root, pos, up, kMaxChordTones);
+  // Baixo: a tecla de baixo do slash; senão, conforme o modo do baixo.
+  int bass_pc = -1;
+  if (s_.slash_key >= 0)
+    bass_pc = build_chord(s_.key, s_.scale, cfg_->keys[s_.slash_key].degree, kDirCenter).root_pc;
+  else if (s_.bass == kBassRoot) bass_pc = s_.chord.root_pc;
+  else if (s_.bass == kBassInversion && un > 0) bass_pc = up[0] % 12;
+  uint8_t notes[kMaxChordNotes];
+  int n = 0;
+  if (bass_pc >= 0) {
+    int bass = root - 12 + wrap12(bass_pc - s_.chord.root_pc);  // até uma oitava abaixo da fundamental
+    while (un > 0 && bass >= up[0]) bass -= 12;
+    if (bass >= 0) notes[n++] = (uint8_t)bass;
+  }
+  for (int i = 0; i < un && n < kMaxChordNotes; i++) notes[n++] = up[i];
+  for (int i = 0; i < un; i++) upper_[i] = up[i];
+  upper_n_ = un;
+  set_chord_notes(notes, n, retrigger);
+  // Nome: com a nota mais grave fora da fundamental, vira barra (C/E, F/A).
+  int low_pc = bass_pc >= 0 ? bass_pc : (un > 0 ? up[0] % 12 : s_.chord.root_pc);
+  StrBuf b(s_.chord_name, sizeof s_.chord_name);
+  char base_name[16];
+  chord_name(s_.chord, flats(), base_name, sizeof base_name);
+  b.add(base_name);
+  if (low_pc != s_.chord.root_pc) b.add("/").add(pc_name(low_pc, flats()));
+  roman_name(s_.chord, s_.chord_roman, sizeof(s_.chord_roman));
+}
+
+// Refaz o acorde que está soando depois de mudar tom, escala, oitava ou baixo, sem redisparar.
 void Engine::revoice() {
   if (!s_.chord_on) return;
-  s_.chord = build_chord(s_.key, s_.scale, s_.chord.degree, s_.chord_dir);
-  uint8_t notes[kMaxChordNotes];
-  int base = cfg_->chord_base_note + 12 * (s_.chord_key_octave + s_.chord_octave);
-  int n = voice_chord(s_.chord, s_.key, s_.scale, base, cfg_->chord_bass, notes, kMaxChordNotes);
-  set_chord_notes(notes, n, false);
+  voice_current(false);
 }
 
 static bool contains(const uint8_t* a, int n, uint8_t v) {
@@ -175,8 +251,11 @@ void Engine::set_chord_notes(const uint8_t* notes, int n, bool retrigger) {
   }
   for (int i = 0; i < n; i++) s_.chord_notes[i] = notes[i];
   s_.chord_n = (uint8_t)n;
-  chord_name(s_.chord, flats(), s_.chord_name, sizeof(s_.chord_name));
-  roman_name(s_.chord, s_.chord_roman, sizeof(s_.chord_roman));
+}
+
+void Engine::clear_locks() {
+  for (auto& l : s_.key_lock) l = kDirCenter;
+  show(kOvLocksCleared);
 }
 
 void Engine::release_chord() {
@@ -189,6 +268,9 @@ void Engine::release_chord() {
   s_.chord_on = false;
   s_.chord_latched = false;
   s_.chord_key = -1;
+  s_.chord_src = -1;
+  s_.slash_key = -1;
+  pending_ = kPendNone;
 }
 
 void Engine::stop_all() {
@@ -249,6 +331,22 @@ void Engine::enc_turn(int d) {
     }
     return;
   }
+  if (s_.mode == kModeChord && s_.chord_key >= 0) {
+    // Tecla de acorde apertada: o encoder ajusta só ela.
+    int k = s_.chord_key;
+    s_.edit_key = (int8_t)k;
+    if (enc_down_) {
+      enc_used_ = true;
+      s_.key_oct[k] = (int8_t)clampi(s_.key_oct[k] + d, -2, 2);
+      show(kOvKeyOctave);
+    } else {
+      s_.key_inv[k] = (int8_t)clampi(s_.key_inv[k] + d, 0, s_.chord.n - 1);
+      s_.chord_pos = (int8_t)choose_pos(k);
+      show(kOvInversion);
+    }
+    voice_current(false);
+    return;
+  }
   if (enc_down_) {
     enc_used_ = true;
     s_.scale = (int8_t)(((s_.scale + d) % kNumScales + kNumScales) % kNumScales);
@@ -267,6 +365,20 @@ void Engine::enc_turn(int d) {
 }
 
 void Engine::tick(const InputState& in, uint32_t now_ms) {
+  if (pending_ != kPendNone && (int32_t)(now_ms - pending_at_) >= 0) {
+    Pending p = pending_;
+    pending_ = kPendNone;
+    now_ = now_ms;
+    if (s_.mode == kModeChord && stack_n_ > 0) {
+      int top = stack_[stack_n_ - 1];
+      if (p == kPendReturn) {
+        play_chord(top, true);  // volta para a tecla que ficou apertada
+      } else if (s_.chord_key == top) {
+        s_.slash_key = (int8_t)slash_below(top);
+        voice_current(false);
+      }
+    }
+  }
   if (center_pending_ && (int32_t)(now_ms - center_at_) >= 0) {
     center_pending_ = false;
     if (s_.mode == kModeChord && s_.chord_key >= 0 && s_.joy == kDirCenter) play_chord(s_.chord_key, false);
