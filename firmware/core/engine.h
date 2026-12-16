@@ -100,6 +100,10 @@ class Engine {
   Mode key_mode_[kMaxKeys] = {};  // modo em que cada tecla foi apertada
   bool fn_down_[kNumFn] = {}, fn_used_[kNumFn] = {};
   bool enc_down_ = false, enc_used_ = false;
+  // Volta do joystick ao centro com a tecla apertada: espera um pouco, porque soltar a tecla e o
+  // joystick juntos não pode desfazer o acorde escolhido.
+  bool center_pending_ = false;
+  uint32_t center_at_ = 0;
   uint32_t now_ = 0;
   int16_t bend_sent_ = 0;
   uint8_t vib_sent_ = 0;

@@ -36,6 +36,8 @@ void Engine::show(Overlay o) {
   s_.overlay_until = now_ + kOverlayMs;
 }
 
+static constexpr uint32_t kCenterGraceMs = 80;
+
 void Engine::handle(const Event& ev, uint32_t now_ms) {
   now_ = now_ms;
   switch (ev.type) {
@@ -59,9 +61,14 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
     case kEvJoyDir:
       s_.joy = (JoyDir)ev.a;
       if (s_.mode != kModeChord) break;
-      if (s_.chord_key >= 0) {
-        // Com a tecla do acorde apertada, o joystick troca o tipo na hora (sem redisparar),
-        // inclusive de volta à tríade quando volta ao centro.
+      center_pending_ = false;
+      if (s_.chord_key >= 0 && s_.joy == kDirCenter && s_.chord_dir != kDirCenter) {
+        // Volta ao centro com a tecla apertada: a tríade volta daqui a kCenterGraceMs, se a tecla
+        // continuar apertada. Soltar tecla e joystick juntos mantém o tipo escolhido.
+        center_pending_ = true;
+        center_at_ = now_ms + kCenterGraceMs;
+      } else if (s_.chord_key >= 0) {
+        // Com a tecla do acorde apertada, o joystick troca o tipo na hora (sem redisparar).
         play_chord(s_.chord_key, false);
       } else if (s_.chord_latched && s_.joy != kDirCenter && s_.joy != s_.chord_dir) {
         // Acorde em hold: uma direção nova troca o tipo e fica. A volta da mola ao centro não
@@ -260,6 +267,10 @@ void Engine::enc_turn(int d) {
 }
 
 void Engine::tick(const InputState& in, uint32_t now_ms) {
+  if (center_pending_ && (int32_t)(now_ms - center_at_) >= 0) {
+    center_pending_ = false;
+    if (s_.mode == kModeChord && s_.chord_key >= 0 && s_.joy == kDirCenter) play_chord(s_.chord_key, false);
+  }
   now_ = now_ms;
   if (s_.overlay != kOvNone && (int32_t)(now_ms - s_.overlay_until) >= 0) s_.overlay = kOvNone;
   // Modo nota: o joystick vira bend (eixo X, ±2 semitons) e vibrato (para cima).

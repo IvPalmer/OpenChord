@@ -41,8 +41,13 @@
     starting = (async () => {
       ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
       if (ctx.sampleRate !== 48000) $('#msg').textContent = `Aviso: o navegador abriu o áudio a ${ctx.sampleRate} Hz; o núcleo supõe 48 kHz.`;
-      const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
-      await ctx.audioWorklet.addModule(url);
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}  // iOS: toca com a chave de silêncio
+      try {
+        const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+        await ctx.audioWorklet.addModule(url);
+      } catch (e) {
+        await ctx.audioWorklet.addModule('worklet.js');  // quando o CSP da página bloqueia blob:
+      }
       node = new AudioWorkletNode(ctx, 'grau', {
         numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
         processorOptions: { wasm: b64(WASM_B64), keys: variant },
@@ -50,20 +55,27 @@
       node.port.onmessage = (e) => fromWorklet(e.data);
       node.connect(ctx.destination);
       for (const m of outbox.splice(0)) node.port.postMessage(m);
-      await ctx.resume();
+      ctx.resume().catch(() => {});  // no toque, o navegador só libera o áudio ao levantar o dedo
       $('#power').textContent = 'Som ligado';
       $('#power').classList.add('on');
-      $('#msg').innerHTML = 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas com a tecla apertada mudam o acorde; com o HOLD (<kbd>Z</kbd>), o joystick muda o acorde retido. <kbd>C</kbd> troca para o modo nota.';
+      $('#msg').innerHTML = touch
+        ? 'Vários dedos valem. Segure uma tecla e arraste o joystick para mudar o acorde; com o HOLD, o joystick muda o acorde retido. MODO troca para notas.'
+        : 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas com a tecla apertada mudam o acorde; com o HOLD (<kbd>Z</kbd>), o joystick muda o acorde retido. <kbd>C</kbd> troca para o modo nota.';
       send({ t: 'bat', mv: +$('#bat').value });
       send({ t: 'jack', v: $('#jack').checked ? 1 : 0 });
     })();
     return starting;
   }
+  let paused = false;
   $('#power').addEventListener('click', () => {
     if (!node) powerOn();
-    else if (ctx.state === 'running') { ctx.suspend(); $('#power').textContent = 'Som pausado'; $('#power').classList.remove('on'); }
-    else { ctx.resume(); $('#power').textContent = 'Som ligado'; $('#power').classList.add('on'); }
+    else if (ctx.state === 'running') { paused = true; ctx.suspend(); $('#power').textContent = 'Som pausado'; $('#power').classList.remove('on'); }
+    else { paused = false; ctx.resume(); $('#power').textContent = 'Som ligado'; $('#power').classList.add('on'); }
   });
+  // Toque não conta como gesto no pointerdown (só no pointerup/touchend): é aí que o áudio destrava.
+  const unlock = () => { if (ctx && !paused && ctx.state !== 'running') ctx.resume().catch(() => {}); };
+  window.addEventListener('pointerup', unlock, true);
+  window.addEventListener('touchend', unlock, true);
 
   function fromWorklet(m) {
     if (m.t === 'ready') { info = m; buildKeys(); buildTables(); }
@@ -98,7 +110,7 @@
     box.innerHTML = '';
     keyEls.length = 0;
     const n = info ? info.keymap.length : variant;
-    $('#device').className = 'device keys' + n;
+    $('#device').className = 'device keys' + n + (phone ? ' phone' : '');
     for (let k = 0; k < n; k++) {
       const deg = info ? info.keymap[k].deg % 7 : k % 7;
       const up = k >= 7;
@@ -106,7 +118,13 @@
       el.className = 'key';
       el.innerHTML = `<b>${deg + 1}</b><kbd>${up ? 'QWERTYU'[deg] : deg + 1}</kbd><em>${info ? 'C' + info.keymap[k].ch : ''}</em>`;
       let x, y, w, h;
-      if (n === 7) {
+      if (phone && n === 7) {
+        w = 86;
+        if (deg % 2 === 0) { x = (deg / 2) * 96.6; y = 96; h = 150; }    // 1, 3, 5, 7 na frente, altas
+        else { x = ((deg - 1) / 2) * 96.6 + 48.3; y = 0; h = 86; }      // 2, 4, 6 atrás
+      } else if (phone) {
+        w = 48; h = 112; x = deg * 54.6; y = up ? 0 : 128;
+      } else if (n === 7) {
         w = 96;
         if (deg % 2 === 0) { x = (deg / 2) * 116; y = 136; h = 118; }  // 1, 3, 5, 7 na frente, altas
         else { x = ((deg - 1) / 2) * 116 + 58; y = 30; h = 78; }        // 2, 4, 6 atrás, baixas
@@ -148,8 +166,48 @@
     wheelAcc += e.deltaY;
     while (Math.abs(wheelAcc) >= 40) { turn(wheelAcc < 0 ? 1 : -1); wheelAcc -= Math.sign(wheelAcc) * 40; }
   }, { passive: false });
-  hold(enc, (d) => { knob.classList.toggle('down', d); send({ t: 'encsw', d: d ? 1 : 0 }); });
-  document.querySelectorAll('.enc-arrow').forEach((b) => b.addEventListener('click', () => turn(+b.dataset.enc)));
+  const push = (d) => { knob.classList.toggle('down', d); send({ t: 'encsw', d: d ? 1 : 0 }); };
+  let encPtr = null;
+  const angle = (e) => Math.atan2(e.clientY - encPtr.cy, e.clientX - encPtr.cx);
+  enc.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    enc.setPointerCapture(e.pointerId);
+    powerOn();
+    const r = enc.getBoundingClientRect();
+    encPtr = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, x0: e.clientX, y0: e.clientY,
+      mouse: e.pointerType === 'mouse', moved: false, pushed: false, acc: 0 };
+    encPtr.a = angle(e);
+    if (encPtr.mouse) { encPtr.pushed = true; push(true); return; }  // mouse: clique aperta, a roda gira
+    encPtr.timer = setTimeout(() => { if (encPtr && !encPtr.moved) { encPtr.pushed = true; push(true); } }, 300);
+  });
+  enc.addEventListener('pointermove', (e) => {
+    if (!encPtr || encPtr.mouse || e.pointerId !== encPtr.id) return;
+    if (!encPtr.moved && Math.hypot(e.clientX - encPtr.x0, e.clientY - encPtr.y0) > 8) encPtr.moved = true;
+    if (!encPtr.moved) return;
+    const a = angle(e);
+    let d = a - encPtr.a;
+    if (d > Math.PI) d -= 2 * Math.PI;
+    if (d < -Math.PI) d += 2 * Math.PI;
+    encPtr.a = a;
+    encPtr.acc += d;
+    while (Math.abs(encPtr.acc) >= 0.4) {  // um clique a cada ~23°, horário = +
+      turn(encPtr.acc > 0 ? 1 : -1);
+      encPtr.acc -= Math.sign(encPtr.acc) * 0.4;
+    }
+  });
+  const encUp = (e) => {
+    if (!encPtr || e.pointerId !== encPtr.id) return;
+    clearTimeout(encPtr.timer);
+    if (encPtr.pushed) push(false);
+    else if (!encPtr.moved) { push(true); push(false); }  // toque rápido = clique
+    encPtr = null;
+  };
+  enc.addEventListener('pointerup', encUp);
+  enc.addEventListener('pointercancel', encUp);
+  document.querySelectorAll('.enc-arrow').forEach((b) => b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();  // pointerdown, não click: funciona com outro dedo segurando um botão
+    turn(+b.dataset.enc);
+  }));
 
   // ------------------------------------------------------------------ joystick
   const joy = $('#joystick'), cap = $('#joycap');
@@ -157,7 +215,8 @@
   function setJoy(x, y) {
     const m = Math.hypot(x, y);
     if (m > 1) { x /= m; y /= m; }
-    cap.style.transform = `translate(${x * 30}px, ${-y * 30}px)`;
+    const travel = joy.offsetWidth * 0.28;
+    cap.style.transform = `translate(${x * travel}px, ${-y * travel}px)`;
     send({ t: 'joy', x, y });
   }
   function clickJoy() {
@@ -170,15 +229,16 @@
     powerOn();
     joy.setPointerCapture(e.pointerId);
     const r = joy.getBoundingClientRect();
-    joyPtr = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 };
+    joyPtr = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: r.width / 3,
+      x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 };
   });
   joy.addEventListener('pointermove', (e) => {
-    if (!joyPtr) return;
+    if (!joyPtr || e.pointerId !== joyPtr.id) return;
     joyPtr.moved = Math.max(joyPtr.moved, Math.hypot(e.clientX - joyPtr.x0, e.clientY - joyPtr.y0));
-    if (joyPtr.moved > 4) setJoy((e.clientX - joyPtr.cx) / 36, -(e.clientY - joyPtr.cy) / 36);
+    if (joyPtr.moved > 4) setJoy((e.clientX - joyPtr.cx) / joyPtr.R, -(e.clientY - joyPtr.cy) / joyPtr.R);
   });
-  const joyUp = () => {
-    if (!joyPtr) return;
+  const joyUp = (e) => {
+    if (!joyPtr || e.pointerId !== joyPtr.id) return;
     if (joyPtr.moved <= 4 && performance.now() - joyPtr.t0 < 350) clickJoy();
     joyPtr = null;
     setJoy(0, 0);
@@ -427,5 +487,32 @@
     }
   });
 
+  // ------------------------------------------------------------------ tamanho na tela
+  // Celular em pé: desenho próprio (400 × 760). Nos outros casos, o de 640 × 480. Em telas de
+  // toque o aparelho pode crescer até caber; com mouse, no máximo o tamanho original.
+  const phoneMQ = matchMedia('(max-width: 700px) and (orientation: portrait)');
+  const touch = matchMedia('(pointer: coarse)').matches;
+  document.body.classList.toggle('touch', touch);
+  if (touch) document.querySelectorAll('.cap[data-touch]').forEach((c) => { c.textContent = c.dataset.touch; });
+  if (touch && innerWidth <= 700) $('.help').open = false;
+  $('#device').addEventListener('contextmenu', (e) => e.preventDefault());
+  let phone = phoneMQ.matches;
+  function fit() {
+    const was = phone;
+    phone = phoneMQ.matches;
+    if (phone !== was) buildKeys();
+    const bw = phone ? 400 : 640, bh = phone ? 760 : 480;
+    const box = $('#device-fit');
+    const availW = box.parentElement.clientWidth;
+    const availH = innerHeight - $('.top').offsetHeight - 16;
+    const s = Math.max(0.3, Math.min(availW / bw, availH / bh, touch ? 1.6 : 1));
+    $('#device').style.transform = `scale(${s})`;
+    box.style.width = bw * s + 'px';
+    box.style.height = bh * s + 'px';
+  }
+  addEventListener('resize', fit);
+  phoneMQ.addEventListener('change', fit);
+
   buildKeys();
+  fit();
 })();

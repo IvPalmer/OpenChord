@@ -195,6 +195,8 @@ static void test_chord_mode() {
   CHECK(b.count(0x90, -1, mark) == 1 && b.count(0x90, 59, mark) == 1);
   CHECK(b.count(0x80, -1, mark) == 0);
   b.joy(0, 0);
+  CHECK_STR(b.dev.engine().chord_name, "Cmaj7");  // a volta ao centro espera 80 ms
+  b.run(80);
   CHECK_STR(b.dev.engine().chord_name, "C");
   // Soltar sem hold: o acorde para.
   mark = b.midi_n;
@@ -315,10 +317,20 @@ static void test_joystick_on_held_chord() {
   CHECK_STR(b.dev.engine().chord_name, "Cadd9");
   b.joy(0, 0);
   CHECK_STR(b.dev.engine().chord_name, "Cadd9");
+  // Tecla e joystick soltos juntos (o joystick chega ao centro primeiro): o tipo escolhido fica.
+  b.joy(-0.8f, 0.8f);
+  b.press(4);
+  CHECK_STR(b.dev.engine().chord_name, "Gsus2");
+  b.hal.set_joystick(0, 0);
+  b.run(10);
+  b.release(4);
+  b.run(100);
+  CHECK_STR(b.dev.engine().chord_name, "Gsus2");
+  CHECK(b.dev.engine().chord_latched);
   // No modo nota o joystick é bend e não mexe no acorde retido.
   b.tap_fn(2);
   b.joy(0, -1);
-  CHECK_STR(b.dev.engine().chord_name, "Cadd9");
+  CHECK_STR(b.dev.engine().chord_name, "Gsus2");
   b.joy(0, 0);
 }
 

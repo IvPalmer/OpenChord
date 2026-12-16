@@ -48,6 +48,7 @@ $(B)/sim/core.wasm: $(CORE_SRC) $(CORE_HDR) $(SIM_SRC) $(FW)/web/bindings.cpp $(
 
 $(B)/sim/index.html: $(B)/sim/core.wasm $(wildcard $(FW)/web/*.html $(FW)/web/*.js $(FW)/web/*.css) $(FW)/web/build_page.py
 	python3 $(FW)/web/build_page.py $(FW)/web $(B)/sim/core.wasm $@
+	cp $(FW)/web/worklet.js $(B)/sim/worklet.js
 	@echo "simulador: $@ (abra direto no navegador ou rode make serve)"
 
 serve: sim

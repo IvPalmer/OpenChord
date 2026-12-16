@@ -10,6 +10,7 @@
   --key-down: #c9c2b2;
   --oled: #a9ecff;
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); }
@@ -34,8 +35,11 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 
 /* ---------------------------------------------------------------- aparelho */
 .device-wrap { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.device-fit { position: relative; flex: none; }
 .device {
-  position: relative; width: 640px; height: 480px; border-radius: 34px;
+  position: absolute; left: 0; top: 0; transform-origin: 0 0;
+  -webkit-touch-callout: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  width: 640px; height: 480px; border-radius: 34px;
   background: linear-gradient(160deg, #343941, var(--body) 45%, #22262c);
   box-shadow: 0 20px 50px #0008, inset 0 1px 0 #ffffff14, inset 0 -2px 0 #0006;
   user-select: none; touch-action: none;
@@ -96,7 +100,7 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .key.lit::after { content: ""; position: absolute; left: 50%; top: 8px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
 .msg { color: var(--dim); font-size: 13px; }
-.help { width: 640px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; font-size: 13px; }
+.help { width: min(640px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; font-size: 13px; }
 .help summary { cursor: pointer; color: var(--accent); }
 .help td { padding: 4px 8px 4px 0; vertical-align: top; }
 .help td:first-child { white-space: nowrap; }
@@ -135,3 +139,34 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .midi-log { list-style: none; margin: 8px 0 0; padding: 0; height: 180px; overflow: auto; font: 11px ui-monospace, Menlo, monospace; background: #15171b; border-radius: 6px; border: 1px solid var(--line); }
 .midi-log li { padding: 1px 6px; border-bottom: 1px solid #1f2328; }
 .midi-log li span { color: var(--dim); }
+
+/* ---------------------------------------------------------------- celular em pé
+   O aparelho troca de desenho (400 × 760) e a página o escala para a largura da tela. */
+.device.phone { width: 400px; height: 760px; border-radius: 30px; }
+.device.phone .speaker { display: none; }
+.device.phone .oled-bezel { left: 12px; right: auto; top: 14px; }
+.device.phone #oled { width: 352px; height: 176px; }
+.device.phone .fn-row { left: 12px; top: 226px; }
+.device.phone .fn { width: 112px; height: 58px; }
+.device.phone .fn span { top: 64px; font-size: 11px; }
+.device.phone .joystick { left: 26px; top: 322px; width: 146px; height: 146px; }
+.device.phone .joy-gate { inset: 22px; }
+.device.phone .joy-cap { width: 70px; height: 70px; margin: -35px 0 0 -35px; }
+.device.phone .joystick .cap { top: 152px; }
+.device.phone .encoder-area { left: 204px; top: 330px; width: 184px; height: 140px; }
+.device.phone .encoder { left: 42px; top: 0; width: 100px; height: 100px; }
+.device.phone .enc-mark { height: 20px; top: 6px; }
+.device.phone .enc-arrow { top: 30px; width: 40px; height: 40px; font-size: 13px; }
+.device.phone .encoder-area .cap { top: 110px; }
+.device.phone .keys { left: 12px; top: 500px; width: 376px; height: 246px; }
+.device.phone .key b { font-size: 30px; }
+.touch-only { display: none; }
+.touch .touch-only { display: table-row; }
+.touch .device kbd { display: none; }
+@media (max-width: 700px) {
+  .top { padding: 8px 12px; flex-wrap: wrap; gap: 8px; }
+  .top p { display: none; }
+  .top h1 { font-size: 17px; }
+  main { padding: 8px; gap: 12px; }
+  .debug td, .debug th { white-space: normal; }
+}
