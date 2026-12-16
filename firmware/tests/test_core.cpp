@@ -1980,7 +1980,7 @@ static void test_sound_editor() {
   b.turn(3);
   CHECK(e.edit[kLayerChord].v[kSpWave1] == kWaveSine && e.edited[kLayerChord] && !e.edited[kLayerNote]);
   char val[16];
-  Engine::menu_value(e, kMiParam1 + kSpWave1, val, sizeof val);
+  Engine::menu_value(e, kMiParam1 + (int)kSpWave1, val, sizeof val);
   CHECK_STR(val, "seno");
   b.click_enc();
   b.turn(4);
@@ -2003,7 +2003,7 @@ static void test_sound_editor() {
   b.click_enc();
   b.turn(1);
   CHECK(e.edit[kLayerChord].v[kSpAttack] == 500);  // 400 → 500 ms
-  Engine::menu_value(e, kMiParam1 + kSpAttack, val, sizeof val);
+  Engine::menu_value(e, kMiParam1 + (int)kSpAttack, val, sizeof val);
   CHECK_STR(val, "500 ms");
   b.menu_close();
   // A raiz do menu continua com 5 páginas: girar no nível 1 não entra nas subpáginas.

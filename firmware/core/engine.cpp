@@ -15,7 +15,7 @@ static constexpr uint32_t kCoincideMs = 30;      // tecla e botão juntos: vale 
 // O estado de quando liga (memória estática: o EngineState inteiro não cabe bem na pilha da placa).
 static const EngineState kDefaults;
 
-#define P(sp) (kMiParam1 + (sp))
+#define P(sp) (kMiParam1 + (int)(sp))
 const MenuPage kMenuPages[kNumMenuPages] = {
     {"TOCAR", 7, {kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct}, kNoParent},
     {"ACORDE", 8, {kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock, kMiClearLocks}, kNoParent},

@@ -1,5 +1,6 @@
 // HAL da placa: GPIO, CD74HC4067 pelo ADC1 e eixos do joystick, com a calibração de fábrica do
-// ADC. Implementa openchord::Hal; o núcleo não sabe que está num ESP32-P4.
+// ADC, e os dados do usuário na NVS. Implementa openchord::Hal; o núcleo não sabe que está num
+// ESP32-P4.
 #pragma once
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_oneshot.h"
@@ -13,6 +14,8 @@ class EspHal final : public openchord::Hal {
   uint16_t raw_to_mv(uint16_t raw) override;
   uint16_t joy_read_raw(uint8_t axis) override;
   bool gpio_level(openchord::Pin pin) override;
+  int storage_read(uint8_t* buf, int max) override;
+  bool storage_write(const uint8_t* buf, int len) override;
 
  private:
   adc_oneshot_unit_handle_t adc_ = nullptr;

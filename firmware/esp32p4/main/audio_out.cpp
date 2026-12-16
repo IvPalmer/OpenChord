@@ -122,14 +122,18 @@ void audio_speaker(bool on) { gpio_set_level((gpio_num_t)PIN_PA_CTRL, on && s_de
 
 static inline float clip1(float x) { return x > 1.f ? 1.f : (x < -1.f ? -1.f : x); }
 
+// Fone: PCM5102 → TDA1308 (amplificador estéreo) → jack PJ-324 estéreo, L e R separados. O
+// alto-falante do DEV-KIT (ES8311 → NS4150B) é um só: recebe a soma (L + R) / 2, que não passa de
+// ±1 se L e R não passam. Sem fone, a síntese já manda L == R.
 void audio_write(const float* L, const float* R, int n) {
   if (n > kMaxFrames) n = kMaxFrames;
   for (int i = 0; i < n; i++) {
     float l = clip1(L[i]), r = clip1(R[i]);
     s_pcm_buf[2 * i] = (int32_t)lrintf(l * 2147483520.f);
     s_pcm_buf[2 * i + 1] = (int32_t)lrintf(r * 2147483520.f);
-    s_codec_buf[2 * i] = (int16_t)lrintf(l * 32767.f);
-    s_codec_buf[2 * i + 1] = (int16_t)lrintf(r * 32767.f);
+    int16_t m = (int16_t)lrintf(0.5f * (l + r) * 32767.f);
+    s_codec_buf[2 * i] = m;
+    s_codec_buf[2 * i + 1] = m;
   }
   size_t done = 0;
   i2s_channel_write(s_pcm, s_pcm_buf, n * 2 * sizeof(int32_t), &done, portMAX_DELAY);
