@@ -1,13 +1,14 @@
-"""Energia: MH-CD42, LiPo 124065, diodo 1N5822 e capacitor de 2200 µF.
+"""Energia: MH-CD42 e LiPo 124065.
+
+Cadeia (sem OR): USB-C HW-189 → VIN do MH-CD42; LiPo → BAT; OUT → gangorra → 5 V da DEV-KIT
+pelo pino de 5 V do header.
 
 Convenções:
 - LiPo: origem no canto, Z=0 na face de baixo, fios saindo pela face X=L.
 - Placas: canto inferior esquerdo, Z=0 na face de baixo da PCB.
-- Diodo 1N5822: só as cotas; ele vai em pé na placa perfurada (`placa_or.py`).
 """
 
-from . import cabos
-from .common import Part, Spec, box, cyl, fbox
+from .common import Part, Spec, box, fbox
 
 SCD = Spec(
     "mhcd42",
@@ -61,44 +62,4 @@ def lipo() -> Part:
     p.add("pcm", box(LP_L_PCM - LP_L, LP_W - 6.0, 3.0, LP_L, 3.0, LP_T / 2 - 1.5), "plastic_black")
     p.anchor("fios", (LP_L_PCM, LP_W / 2, LP_T / 2))  # cabo JST flexível: não modelado
     p.keepout("inchaco", box(LP_L_PCM, LP_W + 2 * LP_SWELL, LP_T + LP_SWELL, 0, -LP_SWELL, 0))
-    return p
-
-
-# ---------------------------------------------------------------- diodo 1N5822 e capacitor 2200 µF
-
-SDI = Spec(
-    "d1n5822",
-    "Diodo Schottky 1N5822, DO-201AD (OR de alimentação)",
-    {"onsemi": "https://www.onsemi.com/pdf/datasheet/1n5820-d.pdf (caso 267-05, p. 7)"},
-)
-DI_D = SDI.d("CORPO_D", 5.3, "onsemi", "Ø 4,80–5,30 (máx.)")
-DI_L = SDI.d("CORPO_L", 9.5, "onsemi", "7,30–9,50 (máx.)")
-DI_FIO = SDI.d("TERMINAL_D", 1.3, "onsemi", "1,20–1,30")
-
-
-SCE = Spec(
-    "cap2200",
-    "Capacitor eletrolítico 2200 µF / 35 V radial (hold-up), caso pior: Panasonic FC EEUFC1V222",
-    {
-        "panasonic": "https://industrial.panasonic.com/cdbs/www-data/pdf/RDF0000/ABA0000C1209.pdf (série FC-A, 01-Sep-25: EEUFC1V222 = 35 V 2200 µF, Ø16 × 31,5, d 0,80, F 7,5)",
-        "projeto": "parâmetro de projeto",
-    },
-    note="Modelado no tamanho nominal do maior 2200 µF/35 V comum (Ø16 × 31,5). O datasheet dá ØD ±0,5 e L ±2,0 (L ≥ 20): "
-    "no limite o corpo tem 16,5 × 33,5. Conferir o capacitor entregue antes de imprimir.",
-)
-CE_D = SCE.d("D", 16.0, "panasonic", "Ø16,0 (EEUFC1V222); tolerância ±0,5")
-CE_L = SCE.d("L", 31.5, "panasonic", "31,5 (EEUFC1V222); tolerância ±2,0")
-CE_FIO = SCE.d("TERMINAL_D", 0.8, "panasonic", "d 0,80 em Ø16")
-CE_P = SCE.d("PASSO", 7.5, "panasonic", "F 7,5 em Ø16 e Ø18")
-CE_PERNA = SCE.d("PERNA", 3.0, "projeto", "terminais retos saindo do topo antes de receber o fio")
-
-
-def capacitor() -> Part:
-    """Deitado ao longo de X: terminais em X=0..PERNA, corpo depois; origem no chão."""
-    p = Part("cap2200", SCE)
-    r = CE_D / 2
-    p.add("corpo", cyl(CE_D, CE_L, 0, 0, 0).rotate((0, 0, 0), (0, 1, 0), 90).translate((CE_PERNA, r, r)), "cap_blue")
-    for dy in (-CE_P / 2, CE_P / 2):
-        p.add("terminal", cyl(CE_FIO, CE_PERNA, 0, 0, 0).rotate((0, 0, 0), (0, 1, 0), 90).translate((0, r + dy, r)), "metal")
-    p.keepout("fios", box(cabos.SOLDA_FOLGA, CE_D, CE_D, -cabos.SOLDA_FOLGA, 0, 0))
     return p

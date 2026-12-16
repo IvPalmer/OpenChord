@@ -40,7 +40,34 @@ P_W = SPERF.d("W", 80.0, "smartkits", "idem")
 P_PITCH = SPERF.d("PASSO", 2.54, "smartkits", "passo 2,54")
 P_T = SPERF.d("T", 1.6, "projeto", "espessura não publicada; 1,6 é o FR-4 comum", ok=False)
 P_COLS = SPERF.d("FUROS_X", 42, "abra", "42 furos ao longo dos 120 (campo de 41 × 2,54 = 104,1, centrado); a listagem SmartKits não diz", ok=False, unit="—")
-P_FURO = SPERF.d("FURO_D", 1.0, "projeto", "furo não publicado; ≈1,0 é o comum. O terminal do 1N5822 (Ø1,2–1,3) não passa: furar a 1,5", ok=False)
+P_FURO = SPERF.d("FURO_D", 1.0, "projeto", "furo não publicado; ≈1,0 é o comum", ok=False)
+
+# ---------------------------------------------------------------- resistores axiais (deitados sob a faixa das teclas Hall)
+
+SRES = Spec(
+    "resistor",
+    "Resistor de filme de carbono 1/4 W axial (10 Ω do MIDI, 5,1 kΩ do CC da USB-C, 10 kΩ, 2× 100 kΩ do divisor da bateria)",
+    {
+        "yageo": "https://cdn.sparkfun.com/assets/a/9/3/0/e/yageo-cfr_datasheet.pdf (Yageo CFR, especificação de 27/09/2023 V.2, p. 3, linha CFR-25)",
+    },
+    note="O resistor da lista é genérico; o corpo de 1/4 W de filme de carbono segue o mesmo tamanho. Modelado no máximo da tolerância.",
+)
+RES_L = SRES.d("CORPO_L", 6.8, "yageo", "L 6,3 ± 0,5 (máximo)")
+RES_D = SRES.d("CORPO_D", 2.6, "yageo", "ØD 2,4 ± 0,2 (máximo)")
+RES_FIO = SRES.d("TERMINAL_D", 0.6, "yageo", "Ød 0,55 ± 0,05 (máximo)")
+
+SR3 = Spec(
+    "resistor_3w",
+    "Resistor 33 Ω 3 W 5 % de filme de carbono, axial (SmartKits SK6060): 33 Ω do MIDI",
+    {
+        "sk6060": "https://www.smartkits.com.br/resistor-33r-3w-5 (REF SK6060, R$ 0,82: filme de carbono, 3 W, 5 %, axial; sem medidas)",
+        "yageo": "https://cdn.sparkfun.com/assets/a/9/3/0/e/yageo-cfr_datasheet.pdf (Yageo CFR, 27/09/2023 V.2, p. 3: CFR-3WS, L 15,5 ± 1,0, ØD 5,0 ± 0,5, Ød 0,8 ± 0,05)",
+    },
+    note="A listagem não dá medidas. Modelado no máximo do Yageo CFR-3WS (3 W miniatura); um 3 W de tamanho normal pode ser maior: medir o entregue.",
+)
+R3_L = SR3.d("CORPO_L", 16.5, "yageo", "CFR-3WS no máximo (15,5 + 1,0); o SK6060 (OEM) não publica medidas", ok=False)
+R3_D = SR3.d("CORPO_D", 5.5, "yageo", "CFR-3WS no máximo (5,0 + 0,5); idem", ok=False)
+R3_FIO = SR3.d("TERMINAL_D", 0.85, "yageo", "CFR-3WS no máximo (0,8 + 0,05); idem", ok=False)
 
 
 def rocker() -> Part:

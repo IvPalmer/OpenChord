@@ -33,7 +33,7 @@ def build() -> Part:
     p.add("corpo", body, "plastic_black")
     # membrana (cosmético): elipse levemente rebaixada
     p.add("membrana", cyl(ABERTURA[1], 0.3, 0, 0, H - 0.3), "metal_dark")  # cosmético
-    p.add("cabo", box(10.0, 1.6, 0.8, L / 2, 2.0, 2.0), "wire_red")
+    p.add("cabo", box(8.0, 1.6, 0.8, L / 2, 2.0, 2.0), "wire_red")  # saída do par trançado antes da curva
     p.anchor("frente", (0, 0, H))
     p.anchor("cabo", (L / 2, 2.8, 2.4))
     return p

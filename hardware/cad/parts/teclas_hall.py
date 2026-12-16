@@ -6,8 +6,9 @@ leva um ímã N35 Ø8×2 num bolso perto da frente (altura regulada por um calç
 um SS49E deitado sob uma faixa de placa perfurada, logo abaixo do ímã. Uma mola de
 compressão Ø7×12,5 devolve a tecla; o fim de curso é um pedaço de mangueira de silicone 4×2
 deitado num poste rígido (o aftertouch é o esmagamento dela), e um limitador rígido ao lado
-do poste impede passar disso. Um CD74HC4067 na mesma faixa leva os 7 sensores a um pino de
-ADC.
+do poste impede passar disso. Um CD74HC4067 na mesma faixa leva os 7 sensores (e o divisor da
+bateria, no canal C9) a um pino de ADC. Os resistores do resto do circuito (MIDI, CC da USB-C,
+divisor e o de 10 kΩ) vão deitados sob a mesma faixa.
 
 Curso, aftertouch e folgas ímã–sensor são estimativas da revisão de projeto do Codex, sem
 bancada: todas levam `ok=False`. `folgas()` calcula a folga real do modelo (repouso, fundo
@@ -30,7 +31,7 @@ from dataclasses import dataclass
 import cadquery as cq
 
 from .common import Part, Spec, box, cyl
-from .painel import P_COLS, P_L, P_PITCH, P_T, SPERF
+from .painel import P_COLS, P_L, P_PITCH, P_T, R3_D, R3_FIO, R3_L, RES_D, RES_FIO, RES_L, SPERF
 
 S = Spec(
     "tecla_hall",
@@ -388,7 +389,8 @@ DIR_TERMINAIS = (1, 1, 1, 1, -1, 1, -1)  # sentido dos terminais de cada SS49E: 
 def placa(zt: float, lid: float) -> Part:
     """Faixa de placa perfurada com os 7 SS49E deitados por baixo (face marcada contra a
     placa, elemento sob o ímã), os 8 capacitores de 100 nF e o CD74HC4067 pendurados por
-    baixo. Os furos não são modelados; os terminais se abrem do passo 1,3 para 2,54."""
+    baixo, e os resistores deitados por baixo entre o multiplexador e o header da DEV-KIT.
+    Os furos não são modelados; os terminais se abrem do passo 1,3 para 2,54."""
     g = geo(zt, lid)
     p = Part("placa_hall", SPERF)
     zb, zt_ = g.z_placa, g.z_placa + P_T
@@ -426,4 +428,19 @@ def placa(zt: float, lid: float) -> Part:
     # 8º capacitor: desacoplamento do multiplexador, ao lado da fileira de controle
     p.add("cap100n", box(C_W, C_T, C_H, mx0 + MX_L + 1.0, MUX_Y + MX_FIL / 2 - C_T / 2, zb - 0.5 - C_H), "chip_ceramic")
     p.anchor("mux_sig", (MUX_X, MUX_Y + MX_FIL / 2, zb))
+
+    # resistores deitados sob a faixa, terminais dobrados para cima até os furos (colunas ka, kb).
+    # Ficam entre o multiplexador e o header da DEV-KIT (x < 97,2 no módulo) e fora das molas.
+    def deitado(rotulo, ka, kb, y, d, l, fio, cor):
+        xa, xb_ = colunas[ka], colunas[kb]
+        zc = zb - d / 2
+        p.add(rotulo, cyl(d, l, (xa + xb_) / 2 - l / 2, y, zc, axis=(1, 0, 0)), cor)
+        p.add("terminal", cyl(fio, xb_ - xa, xa, y, zc, axis=(1, 0, 0)), "metal")
+        for x in (xa, xb_):
+            p.add("terminal", cyl(fio, zt_ + 1.5 - zc, x, y, zc), "metal")
+
+    deitado("r33_3w", 22, 30, IMA_Y + 5.5, R3_D, R3_L, R3_FIO, "plastic_blue")  # 33 Ω 3 W do MIDI
+    for rotulo, ka, y in (("r100k", 18, IMA_Y + 10.5), ("r100k", 23, IMA_Y + 10.5), ("r10k", 28, IMA_Y + 10.5),
+                          ("r10", 24, IMA_Y + 21.0), ("r5k1", 29, IMA_Y + 21.0)):
+        deitado(rotulo, ka, ka + 4, y, RES_D, RES_L, RES_FIO, "plastic_beige")
     return p

@@ -40,8 +40,8 @@ Depois do build completo, apague os `exports/*/debug_topo.png` antes de versiona
 | `parts/common.py` | registro de cotas, cores, primitivas, classe `Part` (sólidos, exclusões, âncoras) |
 | `parts/cabos.py` | envelopes de plugues e fios; modo de fiação (`FIACAO`) |
 | `parts/tecla_impressa.py` | tecla nossa das 3 funções (encaixe no êmbolo da chave 12×12); STL em `exports/base/tecla.stl` |
-| `parts/teclas_hall.py` | os 7 acordes: tecla Hall impressa (ímã N35, calço, mola, mangueira de batente), eixo, chassi (viga, postes, limitadores, trilhos, pente) e a faixa de placa com 7 SS49E, CD74HC4067 e 100 nF; exclusão `curso` varrida até o aftertouch e `folgas()` ímã–sensor. STLs em `exports/base/tecla_hall.stl` (deitada de lado, sem ímã) e `eixo_hall.stl` |
-| `parts/placa_or.py` | faixa de placa perfurada com o OR (2× 1N5822) e os resistores, em pé, sobre trilhos impressos |
+| `parts/teclas_hall.py` | os 7 acordes: tecla Hall impressa (ímã N35, calço, mola, mangueira de batente), eixo, chassi (viga, postes, limitadores, trilhos, pente) e a faixa de placa com 7 SS49E, CD74HC4067, 100 nF e os resistores deitados (33 Ω 3 W, 10 Ω, 5,1 kΩ, 10 kΩ, 2× 100 kΩ); exclusão `curso` varrida até o aftertouch e `folgas()` ímã–sensor. STLs em `exports/base/tecla_hall.stl` (deitada de lado, sem ímã) e `eixo_hall.stl` |
+| `parts/tda1308.py` | módulo amplificador de fone TDA1308 (envelope não verificado: o anúncio não abriu), com exclusões de fio nos pads |
 | `montagem.py` | configuração `base` (posição de cada peça) |
 | `gabinete.py` | casco, tampa, torres, recortes de parede e de tampa |
 | `verificar.py` | interferência sólido a sólido entre peças, exclusões, casco e tampa |

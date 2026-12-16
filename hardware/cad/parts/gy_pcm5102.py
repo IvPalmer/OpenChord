@@ -32,6 +32,7 @@ JACK_W = S.d("JACK_W", 6.0, "foto", "largura do corpo: 4,7 (footprint) × 6,4 (f
 JACK_OUT = S.d("JACK_OUT", 1.5, "kicad", "boca sai 1,5 além da aresta Y=0")
 JACK_LEN = S.d("JACK_LEN", 14.0, "kicad", "de Y −1,5 a 12,5")
 JACK_H = S.d("JACK_H", 5.0, "foto", "altura do corpo do jack acima da PCB", ok=False)
+SAIDA_L = S.d("SAIDA_FIOS", 4.0, "projeto", "saída L/G/R para o TDA1308: fios soldados nos terminais de trás do jack (pads de saída do módulo não conferidos)", ok=False)
 PLUG_D = S.d("PLUG_D", 10.0, "projeto", "plugue P2 com capa: diâmetro reservado fora da parede")
 PLUG_L = S.d("PLUG_L", 35.0, "projeto", "comprimento reservado do plugue + curva")
 
@@ -51,6 +52,8 @@ def build() -> Part:
         p.keepout("hdr_dupont", dupont_keepout(1, 6, HA_X, HA_Y0, T + 2.5))
     else:
         p.keepout("fios", box(2.54, 6 * 2.54, cabos.SOLDA_FOLGA, HA_X - 1.27, HA_Y0 - 1.27, T))
+    # saída L/G/R para o TDA1308: fios soldados atrás do jack (o jack fica por dentro, sem plugue)
+    p.keepout("fios_saida", box(JACK_W, SAIDA_L, JACK_H, JACK_X0, JACK_LEN - JACK_OUT, T))
     p.anchor("jack", (xc, -JACK_OUT, zc))
     p.keepout("jack_plugue", p2_keepout((xc, -JACK_OUT, zc), (0, -1, 0), PLUG_D, PLUG_L))
     return p
