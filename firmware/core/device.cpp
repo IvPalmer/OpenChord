@@ -15,7 +15,7 @@ void Device::init(Hal* hal, const Config& cfg) {
   input_.init(cfg_, *hal_);
   engine_.init(cfg_, &synth_, &midi_);
   engine_.set_jack(input_.state().jack_inserted);
-  draw_ui(display_, engine_.state(), input_.state(), synth_, engine_.flats());
+  draw_ui(display_, engine_.state(), input_.state(), engine_.flats());
 }
 
 void Device::control_tick() {
@@ -24,7 +24,7 @@ void Device::control_tick() {
   for (int i = 0; i < events_.n; i++) engine_.handle(events_.ev[i], ms_);
   engine_.tick(input_.state(), ms_);
   if (ms_ % kFrameMs == 0) {
-    draw_ui(display_, engine_.state(), input_.state(), synth_, engine_.flats());
+    draw_ui(display_, engine_.state(), input_.state(), engine_.flats());
     uint32_t h = 2166136261u;  // FNV-1a: só avisa a plataforma quando a tela mudou
     const uint8_t* fb = display_.buffer();
     for (int i = 0; i < Display::kBytes; i++) h = (h ^ fb[i]) * 16777619u;

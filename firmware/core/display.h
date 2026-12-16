@@ -46,8 +46,9 @@ class Display {
 
 struct EngineState;
 struct InputState;
-class Synth;
-// Desenha a tela principal a partir do estado da lógica, da entrada e da síntese.
-void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth& s, bool flats);
+// Marca de andamento (semínima = bpm) alinhada à direita na linha y. Devolve o x onde começa.
+int tempo_mark(Display& d, int y, int bpm);
+// Desenha a tela principal a partir do estado da lógica e da entrada.
+void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats);
 
 }  // namespace openchord

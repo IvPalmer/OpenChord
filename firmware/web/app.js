@@ -14,8 +14,9 @@
     key: 40, scale: 41, noteOct: 42, chordOct: 43, volume: 44, sndChord: 45, sndNote: 46,
     chordOn: 47, latched: 48, chordN: 49, chordNotes: 50, lastNote: 56, bend: 57, vib: 58,
     speaker: 59, ms: 60, midiSent: 61, keys: 62, brightChord: 63, brightNote: 64, flats: 65,
-    chordDir: 66,
+    chordDir: 66, bpm: 67, clockOut: 68, style: 69,
   };
+  const MODES = ['ACORDE', 'NOTA', 'STRUM', 'ARP', 'REPEAT'];
   const PIN = { SIG: 0, S0: 1, S1: 2, S2: 3, S3: 4, JOY_X: 5, JOY_Y: 6, ENC_A: 7, ENC_B: 8, ENC_SW: 9,
     FN_GRAY: 10, FN_YELLOW: 11, FN_RED: 12, JACK: 13, PCM_BCK: 14, PCM_WS: 15, PCM_DOUT: 16,
     MIDI_TX: 17, SDA: 18, SCL: 19, PA: 20, USB_DM: 21, USB_DP: 22 };
@@ -122,8 +123,8 @@
       ctx.resume().catch(() => {});  // no toque, o navegador só libera o áudio ao levantar o dedo
       audioStatus();
       $('#msg').innerHTML = touch
-        ? 'Vários dedos valem. Segure uma tecla e arraste o joystick para mudar o acorde; com o HOLD, o joystick muda o acorde retido. MODO troca para notas.'
-        : 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas com a tecla apertada mudam o acorde; com o HOLD (<kbd>Z</kbd>), o joystick muda o acorde retido. <kbd>C</kbd> troca para o modo nota.';
+        ? 'Vários dedos valem. Segure uma tecla e arraste o joystick para mudar o acorde; com o HOLD, o joystick muda o acorde retido. MODO passa por ACORDE, NOTA, STRUM, ARP e REPEAT.'
+        : 'Toque <kbd>1</kbd>…<kbd>7</kbd>. Setas com a tecla apertada mudam o acorde; com o HOLD (<kbd>Z</kbd>), o joystick muda o acorde retido. <kbd>C</kbd> passa por ACORDE, NOTA, STRUM, ARP e REPEAT.';
       send({ t: 'bat', mv: +$('#bat').value });
       send({ t: 'jack', v: $('#jack').checked ? 1 : 0 });
     })().catch((e) => {
@@ -523,11 +524,12 @@
     const notes = [];
     for (let i = 0; i < d[DBG.chordN]; i++) notes.push(noteName(d[DBG.chordNotes + i], flats));
     $('#st').innerHTML = kv([
-      ['modo', d[DBG.mode] ? 'NOTA' : 'ACORDE'],
+      ['modo', MODES[d[DBG.mode]] + (d[DBG.mode] === 1 ? ` <span class="off">(acorde em ${MODES[d[DBG.style]]})</span>` : '')],
+      ['tempo', `${d[DBG.bpm]} BPM · clock out ${d[DBG.clockOut] ? '<span class="on">ligado</span>' : 'desligado'}`],
       ['hold', d[DBG.hold] ? '<span class="on">ligado</span>' : 'desligado'],
       ['tom', `${(flats ? NOTE_B : NOTE)[d[DBG.key]]} ${scale}`],
       ['acorde', d[DBG.chordOn] ? `${chord} <span class="off">(${notes.join(' ')})${d[DBG.latched] ? ' em hold' : ''}</span>` : '–'],
-      ['joystick', d[DBG.mode] ? `${DIRS[d[DBG.joyDir]]} · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%`
+      ['joystick', d[DBG.mode] === 1 ? `${DIRS[d[DBG.joyDir]]} · bend ${d[DBG.bend]} · vibrato ${d[DBG.vib]}%`
         : `${DIRS[d[DBG.joyDir]]} <span class="off">(tipo do acorde: ${DIRS[d[DBG.chordDir]]})</span>`],
       ['última nota', d[DBG.lastNote] >= 0 ? noteName(d[DBG.lastNote], flats) : '–'],
       ['sons', `acorde ${info.presets[d[DBG.sndChord]]} · notas ${info.presets[d[DBG.sndNote]]}`],
@@ -566,17 +568,28 @@
     if (t === 0x80 || t === 0x90) return `ch${ch} Note Off ${noteName(a)}`;
     if (t === 0xb0) return `ch${ch} CC ${a} = ${b}`;
     if (t === 0xe0) return `ch${ch} Pitch Bend ${((b << 7) | a) - 8192}`;
+    if (s === 0xfa) return 'Start (clock 24 PPQN)';
+    if (s === 0xfc) return 'Stop';
     return `${s.toString(16)} ${a} ${b}`;
   }
+  // Tamanho pelo status, como midi_msg_len no núcleo: tempo real tem 1 byte. O worklet só manda
+  // mensagens inteiras.
+  const msgLen = (s) => (s >= 0xf8 ? 1 : (s & 0xf0) === 0xc0 || (s & 0xf0) === 0xd0 ? 2 : 3);
+  let clocks = 0;
   function onMidi(bytes) {
-    if (midiOut) { try { midiOut.send(bytes); } catch (e) { $('#midi-status').textContent = String(e); } }
     const t0 = performance.now() / 1000;
-    for (let i = 0; i + 2 < bytes.length; i += 3) {
+    for (let i = 0; i < bytes.length; ) {
+      const n = msgLen(bytes[i]);
+      const m = bytes.subarray(i, i + n);
+      i += n;
+      if (midiOut) { try { midiOut.send(m); } catch (e) { $('#midi-status').textContent = String(e); } }
+      if (m[0] === 0xf8) { clocks++; continue; }  // os pulsos só contam, senão enchem o log
       const li = document.createElement('li');
-      const hex = [bytes[i], bytes[i + 1], bytes[i + 2]].map((x) => x.toString(16).padStart(2, '0')).join(' ');
-      li.innerHTML = `<span>${t0.toFixed(2)}s ${hex}</span> ${describe(bytes[i], bytes[i + 1], bytes[i + 2])}`;
+      const hex = [...m].map((x) => x.toString(16).padStart(2, '0')).join(' ');
+      li.innerHTML = `<span>${t0.toFixed(2)}s ${hex}</span> ${describe(m[0], m[1], m[2])}`;
       log.prepend(li);
     }
+    $('#midi-clock').textContent = clocks ? `clock: ${clocks} pulsos` : '';
     while (log.children.length > 200) log.lastChild.remove();
   }
   $('#midi-on').addEventListener('click', async () => {

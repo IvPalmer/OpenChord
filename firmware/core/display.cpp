@@ -49,16 +49,40 @@ static void battery(Display& d, int x, int y, int pct) {
   d.fill(x + 2, y + 2, 10 * clampi(pct, 0, 100) / 100, 3);
 }
 
+// Marca de andamento no canto direito, como na partitura: semínima = 120. Devolve o x onde começa.
+int tempo_mark(Display& d, int y, int bpm) {
+  char num[8];
+  StrBuf b(num, sizeof num);
+  b.add("=").add_int(bpm);
+  int x = 128 - Display::text_width(num);
+  d.text(x, y, num);
+  d.fill(x - 3, y, 1, 6);      // haste
+  d.fill(x - 5, y + 5, 3, 2);  // cabeça
+  return x - 5;
+}
+
 static void key_text(char* out, int max, const EngineState& e, bool flats) {
   StrBuf b(out, max);
   b.add(pc_name(e.key, flats)).add(" ").add(kScales[e.scale].name);
+}
+
+// Parâmetro do modo, na última linha da tela: oitava, velocidade do strum, divisão e padrão.
+static void mode_param_text(char* out, int max, const EngineState& e) {
+  StrBuf b(out, max);
+  switch (e.mode) {
+    case kModeNote: b.add("oit ").add_signed(e.note_octave); break;
+    case kModeStrum: b.add_int(e.strum_ms).add("ms ").add(e.strum_down ? "desce" : "sobe"); break;
+    case kModeArp: b.add(kDivisions[e.arp_div].name).add(" ").add(arp_pattern_name(e.arp_pattern)); break;
+    case kModeRepeat: b.add(kDivisions[e.rep_div].name).add(" ").add_int(e.rep_gate).add("%"); break;
+    default: b.add("oit ").add_signed(e.chord_octave); break;
+  }
 }
 
 static void draw_overlay(Display& d, const EngineState& e, bool flats) {
   char title[24], value[24];
   StrBuf t(title, sizeof title), v(value, sizeof value);
   int pct = -1;
-  int layer = e.mode == kModeChord ? kLayerChord : kLayerNote;
+  int layer = e.mode == kModeNote ? kLayerNote : kLayerChord;
   switch (e.overlay) {
     case kOvVolume: t.add("VOLUME"); v.add_int(e.volume).add("%"); pct = e.volume; break;
     case kOvBright:
@@ -74,7 +98,18 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
     case kOvKey: t.add("TOM"); key_text(value, sizeof value, e, flats); break;
     case kOvOctave: t.add("OITAVA DAS NOTAS"); v.add_signed(e.note_octave); break;
     case kOvChordOctave: t.add("OITAVA DO ACORDE"); v.add_signed(e.chord_octave); break;
-    case kOvMode: t.add("MODO"); v.add(e.mode == kModeChord ? "ACORDE" : "NOTA"); break;
+    case kOvMode: t.add("MODO"); v.add(mode_name(e.mode)); break;
+    case kOvBpm: t.add("TEMPO"); v.add_int(e.bpm).add(" BPM"); break;
+    case kOvTap: t.add("TAP: TOQUE DE NOVO"); v.add_int(e.bpm).add(" BPM"); break;
+    case kOvModeParam:
+      if (e.mode == kModeStrum) {
+        t.add("STRUM: VELOCIDADE");
+        v.add_int(e.strum_ms).add(" ms");
+      } else {
+        t.add(e.mode == kModeArp ? "ARP: DIVISAO" : "REPEAT: DIVISAO");
+        v.add(kDivisions[e.mode == kModeArp ? e.arp_div : e.rep_div].name);
+      }
+      break;
     case kOvHold: t.add("HOLD"); v.add(e.hold ? "LIGADO" : "DESLIGADO"); break;
     case kOvStop: t.add("STOP"); v.add("silencio"); break;
     case kOvJack: t.add("FONE"); v.add(e.jack ? "CONECTADO" : "DESCONECTADO"); break;
@@ -136,7 +171,7 @@ static void draw_menu(Display& d, const EngineState& e) {
   }
 }
 
-void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth& s, bool flats) {
+void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats) {
   d.clear();
   if (e.menu_level) {
     draw_menu(d, e);
@@ -145,18 +180,19 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth
   }
   char buf[32];
   // Cabeçalho: modo, hold, fone, bateria.
-  int x = d.label(0, 0, e.mode == kModeChord ? "ACORDE" : "NOTA") + 3;
+  int x = d.label(0, 0, mode_name(e.mode)) + 3;
   if (e.hold) x += d.label(x, 0, "HOLD") + 3;
-  if (in.jack_inserted) d.text(x, 1, "FONE");
+  if (in.jack_inserted) x += d.text(x, 1, "FONE") + 2;
   battery(d, 110, 1, in.battery_pct);
   {
     StrBuf b(buf, sizeof buf);
     b.add_int(in.battery_pct);
-    d.text(108 - Display::text_width(buf), 1, buf);
+    int bx = 108 - Display::text_width(buf);
+    if (bx >= x) d.text(bx, 1, buf);  // sem espaço (HOLD e FONE com um modo longo), só o ícone
   }
 
-  int layer = e.mode == kModeChord ? kLayerChord : kLayerNote;
-  if (e.mode == kModeChord) {
+  int layer = e.mode == kModeNote ? kLayerNote : kLayerChord;
+  if (e.mode != kModeNote) {
     if (e.chord_on) {
       int sc = Display::text_width(e.chord_name, 3) <= 124 ? 3 : 2;
       centered(d, sc == 3 ? 13 : 17, e.chord_name, sc);
@@ -193,13 +229,10 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, const Synth
   const char* sound = kPresets[e.sound[layer]].name;
   d.text(127 - Display::text_width(sound), 47, sound);
   {
-    StrBuf b(buf, sizeof buf);
-    if (e.mode == kModeChord) b.add("oit ").add_signed(e.chord_octave);
-    else b.add("oit ").add_signed(e.note_octave);
+    // Última linha: o parâmetro do modo (o que vermelho + encoder muda) e o tempo.
+    mode_param_text(buf, sizeof buf, e);
     d.text(0, 56, buf);
-    StrBuf v(buf, sizeof buf);
-    v.add("vozes ").add_int(s.active_voices(kLayerChord)).add("+").add_int(s.active_voices(kLayerNote));
-    d.text(127 - Display::text_width(buf), 56, buf);
+    tempo_mark(d, 56, e.bpm);
   }
   if (e.overlay != kOvNone) draw_overlay(d, e, flats);
 }

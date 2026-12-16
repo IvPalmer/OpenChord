@@ -9,6 +9,7 @@
 #include "device.h"
 #include "sim_hal.h"
 #include "theory.h"
+#include "util.h"
 
 using namespace openchord;
 
@@ -128,12 +129,14 @@ static void test_scales_and_positions() {
   CHECK(lead_position(f, 53, prev, 0) == 0);   // sem acorde anterior: fundamental
 }
 
-// Bancada: aparelho + circuito simulado.
+// Bancada: aparelho + circuito simulado. Guarda a saída MIDI com o ms em que cada byte saiu.
 struct Bench {
+  static constexpr int kMidiMax = 16384;
   Config cfg;
   SimHal hal;
   Device dev;
-  uint8_t midi[2048];
+  uint8_t midi[kMidiMax];
+  uint32_t midi_t[kMidiMax];
   int midi_n = 0;
   explicit Bench(int keys = 7) {
     if (keys == 14) config_14_keys(cfg); else config_7_keys(cfg);
@@ -146,7 +149,9 @@ struct Bench {
     for (int i = 0; i < ms; i++) {
       hal.tick();
       dev.control_tick();
-      midi_n += dev.midi_pop(midi + midi_n, (int)sizeof(midi) - midi_n);
+      int n = dev.midi_pop(midi + midi_n, kMidiMax - midi_n);
+      for (int j = 0; j < n; j++) midi_t[midi_n + j] = dev.now_ms() - 1;  // o tique que gerou
+      midi_n += n;
     }
   }
   void press(int k) { hal.set_key(k, true); run(6); }
@@ -158,13 +163,37 @@ struct Bench {
     for (int i = 0; i < (clicks < 0 ? -clicks : clicks); i++) hal.encoder_step(clicks > 0 ? 1 : -1);
     run(4 * (clicks < 0 ? -clicks : clicks) + 4);
   }
-  // Conta mensagens MIDI (status, nota) desde o índice from.
+  // Conta mensagens MIDI (status, nota) desde o índice from. Anda pelo tamanho de cada mensagem:
+  // as de tempo real (clock, start, stop) têm 1 byte.
   int count(uint8_t status, int note = -1, int from = 0) const {
     int n = 0;
-    for (int i = from; i + 2 < midi_n + 1; i += 3)
-      if (midi[i] == status && (note < 0 || midi[i + 1] == note)) n++;
+    for (int i = from; i < midi_n; i += midi_msg_len(midi[i]))
+      if (midi[i] == status && (note < 0 || (i + 1 < midi_n && midi[i + 1] == note))) n++;
     return n;
   }
+  // Mensagens (status, nota) com hora em [t0, t1).
+  int count_between(uint8_t status, uint32_t t0, uint32_t t1, int note = -1) const {
+    int n = 0;
+    for (int i = 0; i < midi_n; i += midi_msg_len(midi[i]))
+      if (midi[i] == status && midi_t[i] >= t0 && midi_t[i] < t1 && (note < 0 || midi[i + 1] == note)) n++;
+    return n;
+  }
+  // Índice da primeira mensagem de status (e nota) desde from, ou -1.
+  int find(uint8_t status, int note = -1, int from = 0) const {
+    for (int i = from; i < midi_n; i += midi_msg_len(midi[i]))
+      if (midi[i] == status && (note < 0 || (i + 1 < midi_n && midi[i + 1] == note))) return i;
+    return -1;
+  }
+  // Notas ligadas (note on, canal 1) desde from, na ordem, com a hora de cada uma.
+  int note_ons(int from, uint8_t* notes, uint32_t* at, int max) const {
+    int n = 0;
+    for (int i = from; i < midi_n && n < max; i += midi_msg_len(midi[i]))
+      if (midi[i] == 0x90) { notes[n] = midi[i + 1]; at[n] = midi_t[i]; n++; }
+    return n;
+  }
+  // Vermelho apertado durante f().
+  template <class F> void with_red(F f) { hal.set_fn(2, true); run(6); f(); hal.set_fn(2, false); run(6); }
+  void click_joy() { hal.set_joy_sw(true); run(6); hal.set_joy_sw(false); run(6); }
   float render_peak(int ms) {
     float L[48], R[48], pk = 0;
     for (int b = 0; b < ms; b++) {
@@ -423,6 +452,8 @@ static void test_menu() {
   const EngineState& e = b.dev.engine();
   b.click_enc();
   CHECK(e.menu_level == 1 && e.menu_page == 0);
+  b.turn(1);  // TEMPO, ACORDE, MODO
+  CHECK(e.menu_page == 1);
   b.click_enc();  // ACORDE
   CHECK(e.menu_level == 2 && e.menu_item == 0);
   b.click_enc();  // condução: mudar
@@ -469,6 +500,543 @@ static void test_menu() {
   // Fechado, girar volta a mudar o tom.
   b.turn(1);
   CHECK(e.key == 1);
+}
+
+// Fila MIDI: mensagens de 3 bytes e de tempo real (1 byte) nunca saem cortadas.
+static void test_midi_queue() {
+  printf("fila MIDI com tempo real (issue #8)\n");
+  MidiOut m;
+  uint8_t out[600];
+  m.note_on(0, 60, 100);
+  m.realtime(kMidiClock);
+  m.note_off(0, 60);
+  CHECK(m.pop(out, 2) == 0);  // a primeira mensagem tem 3 bytes: não cabe, não sai pela metade
+  CHECK(m.pop(out, 5) == 4 && out[0] == 0x90 && out[3] == kMidiClock);
+  CHECK(m.pop(out, 600) == 3 && out[0] == 0x80);
+  CHECK(midi_msg_len(0x90) == 3 && midi_msg_len(kMidiStart) == 1 && midi_msg_len(0xC0) == 2);
+  // Cheia: descarta mensagens inteiras (511 bytes de espaço = 170 de 3 bytes e sobra 1).
+  for (int i = 0; i < 200; i++) m.note_on(0, 60, 100);
+  m.realtime(kMidiClock);
+  int n = m.pop(out, 600);
+  CHECK(n == 511 && out[510] == kMidiClock);
+  for (int i = 0; i < 510; i += 3) CHECK(out[i] == 0x90);
+}
+
+// Tempo (issue #8): BPM no menu, tap tempo pelo menu e pelo vermelho + clique, MIDI clock.
+static void test_tempo() {
+  printf("tempo: bpm, tap e midi clock (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  CHECK(e.bpm == 120 && !e.clock_out);
+  // Menu TEMPO (a primeira página): bpm de 1 em 1.
+  b.click_enc();
+  CHECK(e.menu_level == 1 && e.menu_page == 0);
+  b.click_enc();
+  b.click_enc();
+  CHECK(e.menu_level == 3 && e.menu_item == 0);
+  b.turn(5);
+  CHECK(e.bpm == 125);
+  b.turn(-3);
+  CHECK(e.bpm == 122);
+  b.click_enc();
+  b.dev.engine_for_test().set_bpm(10);
+  CHECK(e.bpm == 40);
+  b.dev.engine_for_test().set_bpm(999);
+  CHECK(e.bpm == 300);
+  // Item TAP: cada clique do encoder é um toque. O primeiro não muda nada; a partir do segundo,
+  // vale a média. Cliques a cada 500 ms: 120 BPM. O menu fica no item.
+  b.turn(1);
+  CHECK(e.menu_item == 1);
+  b.click_enc();
+  CHECK(e.bpm == 300 && e.overlay == kOvTap);
+  b.run(488);  // click_enc leva 12 ms
+  b.click_enc();
+  CHECK(e.bpm == 120 && e.overlay == kOvBpm);
+  b.run(488);
+  b.click_enc();
+  CHECK(e.bpm == 120 && e.menu_level == 2 && e.menu_item == 1);
+  b.click_enc(520);
+  b.click_enc(520);
+  CHECK(e.menu_level == 0);
+  // Vermelho + clique do joystick: tap. Com um acorde em hold, o clique não vira STOP, e soltar o
+  // vermelho não troca o modo.
+  b.tap_fn(0);
+  b.press(0);
+  b.release(0);
+  CHECK(e.chord_latched);
+  b.run(2100);  // sem isso, o intervalo desde o último toque no menu (menos de 2 s) entraria na média
+  b.hal.set_fn(2, true);
+  b.run(6);
+  for (int i = 0; i < 3; i++) {
+    b.click_joy();  // 12 ms
+    b.run(388);
+  }
+  b.click_joy();
+  CHECK(e.bpm == 150);  // 400 ms
+  // Pausa de mais de 2 s: recomeça. Intervalos de 500 e 300 ms: média 400, 150 BPM.
+  b.dev.engine_for_test().set_bpm(100);
+  b.run(2100);
+  b.click_joy();
+  CHECK(e.bpm == 100 && e.overlay == kOvTap);
+  b.run(488);
+  b.click_joy();
+  CHECK(e.bpm == 120);
+  b.run(288);
+  b.click_joy();
+  CHECK(e.bpm == 150);
+  // Dois toques a 100 ms dariam 600: fica no máximo.
+  b.run(2100);
+  b.click_joy();
+  b.run(88);
+  b.click_joy();
+  CHECK(e.bpm == 300);
+  b.hal.set_fn(2, false);
+  b.run(6);
+  CHECK(e.mode == kModeChord && e.chord_on && e.chord_latched);
+
+  // MIDI clock pelo menu (TEMPO > clock out): start, e 24 pulsos por semínima a partir dele.
+  Bench c;
+  const EngineState& ce = c.dev.engine();
+  c.click_enc();
+  c.click_enc();
+  c.turn(2);
+  CHECK(ce.menu_item == 2);
+  c.click_enc();
+  CHECK(c.find(kMidiStart) < 0 && c.count(kMidiClock) == 0);  // desligado: nada
+  c.turn(1);
+  CHECK(ce.clock_out);
+  int st = c.find(kMidiStart);
+  CHECK(st >= 0 && st + 1 < c.midi_n && c.midi[st + 1] == kMidiClock);  // o primeiro pulso vem junto
+  uint32_t t0 = c.midi_t[st];
+  c.run(1100);
+  CHECK(c.count_between(kMidiClock, t0, t0 + 1000) == 48);  // 1 s a 120 BPM
+  // As notas continuam legíveis no meio dos pulsos de 1 byte.
+  int mark = c.midi_n;
+  c.press(0);
+  CHECK(c.count(0x90, -1, mark) == 4 && c.count(0x90, 36, mark) == 1);
+  c.release(0);
+  // Sem escorregar: 137 BPM por 10 s são exatamente 548 pulsos.
+  c.dev.engine_for_test().set_bpm(137);
+  c.run(50);
+  uint32_t t1 = c.dev.now_ms();
+  c.run(10050);
+  CHECK(c.count_between(kMidiClock, t1, t1 + 10000) == 548);
+  // Desligar: stop, e nenhum pulso depois.
+  c.click_enc();
+  c.click_enc();
+  c.turn(2);
+  c.click_enc();
+  c.turn(1);
+  CHECK(!ce.clock_out && c.count(kMidiStop) == 1 && c.count(kMidiStart) == 1);
+  uint32_t t2 = c.midi_t[c.find(kMidiStop)];
+  c.run(500);
+  CHECK(c.count_between(kMidiClock, t2, t2 + 1000) == 0);
+}
+
+// Modo pelo vermelho: toque percorre, vermelho + tecla escolhe, vermelho + encoder ajusta.
+static void test_mode_select() {
+  printf("modos pelo vermelho (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  const Mode order[] = {kModeNote, kModeStrum, kModeArp, kModeRepeat, kModeChord};
+  for (Mode m : order) {
+    b.tap_fn(2);
+    CHECK(e.mode == m && e.overlay == kOvMode);
+  }
+  // Vermelho + tecla 1–5: modo direto. A tecla não toca, nem ao soltar, e o soltar do vermelho
+  // não avança o modo. 6 e 7 ficam para SEQ e LOOP.
+  b.with_red([&] { b.press(3); b.release(3); });
+  CHECK(e.mode == kModeArp && e.style == kModeArp && !e.chord_on);
+  b.with_red([&] { b.press(1); b.release(1); });
+  CHECK(e.mode == kModeNote && e.style == kModeArp);  // no NOTA, o estilo do acorde fica
+  b.with_red([&] { b.press(4); b.release(4); });
+  CHECK(e.mode == kModeRepeat);
+  b.with_red([&] { b.press(5); b.release(5); b.press(6); b.release(6); });
+  CHECK(e.mode == kModeRepeat);
+  b.with_red([&] { b.press(0); b.release(0); });
+  CHECK(e.mode == kModeChord);
+  // Soltar o vermelho antes da tecla: o soltar da tecla também não toca.
+  b.hal.set_fn(2, true);
+  b.run(6);
+  b.press(2);
+  b.hal.set_fn(2, false);
+  b.run(6);
+  b.release(2);
+  CHECK(e.mode == kModeStrum);
+  CHECK(b.count(0x90) == 0 && b.count(0x80) == 0 && b.count(0x91) == 0);
+  // Vermelho + encoder: o parâmetro de cada modo.
+  b.with_red([&] { b.turn(2); });
+  CHECK(e.strum_ms == 50 && e.overlay == kOvModeParam && e.key == 0);
+  b.with_red([&] { b.press(3); b.release(3); b.turn(1); });
+  CHECK(e.mode == kModeArp && e.arp_div == 4);  // 1/16 → 1/16t
+  b.with_red([&] { b.press(4); b.release(4); b.turn(-1); });
+  CHECK(e.mode == kModeRepeat && e.rep_div == 0);  // 1/8 → 1/4
+  b.with_red([&] { b.press(1); b.release(1); b.turn(1); });
+  CHECK(e.mode == kModeNote && e.note_octave == 1 && e.overlay == kOvOctave);
+  b.with_red([&] { b.press(0); b.release(0); b.turn(-1); });
+  CHECK(e.mode == kModeChord && e.chord_octave == -1 && e.overlay == kOvChordOctave);
+  // O acorde em hold troca de estilo sem ser cortado: ACORDE → ARP → ACORDE.
+  b.dev.engine_for_test().set_arp(kArpUp, 3);
+  b.tap_fn(0);
+  b.press(0);
+  b.release(0);
+  int mark = b.midi_n;
+  b.with_red([&] { b.press(3); b.release(3); });
+  CHECK(e.chord_on && e.chord_latched);
+  CHECK(b.count(0x80, -1, mark) >= 4);  // o acorde sustentado sai e o arpejo começa
+  b.run(500);
+  CHECK(b.count(0x90, -1, mark) >= 4);
+  mark = b.midi_n;
+  b.with_red([&] { b.press(0); b.release(0); });
+  b.run(300);
+  CHECK(b.count(0x90, -1, mark) == 4 && e.chord_n == 4);  // de volta ao acorde inteiro, sem arpejo
+}
+
+// STRUM: as notas saem uma depois da outra, o baixo primeiro.
+static void test_strum() {
+  printf("strum (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  uint8_t n[32];
+  uint32_t t[32];
+  b.with_red([&] { b.press(2); b.release(2); });
+  CHECK(e.mode == kModeStrum && e.strum_ms == 40 && !e.strum_down);
+  // C: baixo C2, depois C3 E3 G3, a cada 40 ms.
+  int mark = b.midi_n;
+  b.press(0);
+  b.run(200);
+  int k = b.note_ons(mark, n, t, 32);
+  CHECK(k == 4 && n[0] == 36 && n[1] == 48 && n[2] == 52 && n[3] == 55);
+  CHECK(k == 4 && t[1] - t[0] == 40 && t[2] - t[1] == 40 && t[3] - t[2] == 40);
+  CHECK(e.chord_on && b.count(0x80, -1, mark) == 0);
+  // Soltar solta todas.
+  mark = b.midi_n;
+  b.release(0);
+  CHECK(!e.chord_on && b.count(0x80, -1, mark) == 4);
+  // Descendo, a 20 ms: o baixo, depois G3 E3 C3.
+  b.dev.engine_for_test().set_strum(20, true);
+  mark = b.midi_n;
+  b.press(0);
+  b.run(100);
+  k = b.note_ons(mark, n, t, 32);
+  CHECK(k == 4 && n[0] == 36 && n[1] == 55 && n[2] == 52 && n[3] == 48);
+  CHECK(k == 4 && t[3] - t[0] == 60);
+  b.release(0);
+  // Soltar no meio: o que falta não sai.
+  b.dev.engine_for_test().set_strum(40, false);
+  mark = b.midi_n;
+  b.hal.set_key(0, true);
+  b.run(50);  // duas notas (0 e 40 ms)
+  b.hal.set_key(0, false);
+  b.run(200);
+  CHECK(b.count(0x90, -1, mark) == 2 && b.count(0x80, -1, mark) == 2);
+  // Slash: segurar 6 e tocar 4 dedilha F/A, com o A2 primeiro.
+  b.press(5);
+  b.run(200);
+  mark = b.midi_n;
+  b.press(3);
+  b.run(200);
+  k = b.note_ons(mark, n, t, 32);
+  CHECK(k == 4 && n[0] == 45 && n[1] == 53 && n[2] == 57 && n[3] == 60);
+  CHECK_STR(e.chord_name, "F/A");
+  b.release(3);
+  b.release(5);
+  // Hold: o acorde termina de soar e fica; o joystick muda o tipo sem redisparar.
+  b.tap_fn(0);
+  b.press(4);
+  b.release(4);
+  b.run(200);
+  CHECK(e.chord_latched && e.chord_n == 4);
+  mark = b.midi_n;
+  b.joy(0, 1);  // G7
+  CHECK_STR(e.chord_name, "G7");
+  CHECK(b.count(0x90, -1, mark) == 1 && b.count(0x90, 65, mark) == 1 && b.count(0x80, -1, mark) == 0);
+  b.joy(0, 0);
+  // STOP solta tudo.
+  b.click_joy();
+  CHECK(!e.chord_on && b.count(0x90) == b.count(0x80));
+}
+
+// ARP: o padrão anda pelo acorde no tempo. A 120 BPM, 1/16 = 125 ms, nota de 62,5 ms.
+static void test_arp() {
+  printf("arpejo (issue #8)\n");
+  uint8_t n[64];
+  uint32_t t[64];
+  // C com baixo: 36 48 52 55.
+  const uint8_t expect[3][8] = {
+      {36, 48, 52, 55, 36, 48, 52, 55},  // sobe
+      {55, 52, 48, 36, 55, 52, 48, 36},  // desce
+      {36, 48, 52, 55, 52, 48, 36, 48},  // vaivem, sem repetir as pontas
+  };
+  for (int p = 0; p < 3; p++) {
+    Bench b;
+    const EngineState& e = b.dev.engine();
+    b.with_red([&] { b.press(3); b.release(3); });
+    CHECK(e.mode == kModeArp);
+    b.dev.engine_for_test().set_arp(p, 3);
+    int mark = b.midi_n;
+    b.press(0);
+    b.run(1000);
+    int k = b.note_ons(mark, n, t, 64);
+    CHECK(k >= 8);
+    bool order = k >= 8, timing = k >= 8;
+    for (int i = 0; i < 8 && i < k; i++) {
+      order = order && n[i] == expect[p][i];
+      if (i) timing = timing && t[i] - t[i - 1] == 125;
+    }
+    CHECK(order);
+    CHECK(timing);
+    // Cada nota dura metade do passo: sai 63 ms depois (62,5 arredondado para cima).
+    int off = b.find(0x80, n[0], mark);
+    CHECK(off >= 0 && b.midi_t[off] - t[0] == 63);
+    CHECK(b.count_between(0x90, t[0], t[0] + 1000) == 8);
+    b.release(0);
+    CHECK(!e.chord_on && b.count(0x90) == b.count(0x80));
+  }
+  // Aleatório: só notas do acorde, nunca a mesma duas vezes seguidas, todas aparecem.
+  {
+    Bench b;
+    b.with_red([&] { b.press(3); b.release(3); });
+    b.dev.engine_for_test().set_arp(kArpRandom, 3);
+    int mark = b.midi_n;
+    b.press(0);
+    b.run(4000);
+    int k = b.note_ons(mark, n, t, 64);
+    CHECK(k >= 32);
+    bool in_chord = true, no_repeat = true, timing = true;
+    int seen[4] = {};
+    const uint8_t chord[4] = {36, 48, 52, 55};
+    for (int i = 0; i < k; i++) {
+      bool found = false;
+      for (int j = 0; j < 4; j++)
+        if (n[i] == chord[j]) { found = true; seen[j]++; }
+      in_chord = in_chord && found;
+      if (i) no_repeat = no_repeat && n[i] != n[i - 1];
+      if (i) timing = timing && t[i] - t[i - 1] == 125;
+    }
+    CHECK(in_chord && no_repeat && timing);
+    CHECK(seen[0] && seen[1] && seen[2] && seen[3]);
+    b.release(0);
+  }
+  // "+acorde": o acorde fica soando e o arpejo sobe pelas vozes de cima uma oitava acima.
+  {
+    Bench b;
+    b.with_red([&] { b.press(3); b.release(3); });
+    b.dev.engine_for_test().set_arp(kArpChord, 3);
+    int mark = b.midi_n;
+    b.press(0);
+    b.run(800);
+    int k = b.note_ons(mark, n, t, 64);
+    CHECK(k >= 10);
+    CHECK(n[0] == 36 && n[1] == 48 && n[2] == 52 && n[3] == 55);
+    CHECK(n[4] == 60 && n[5] == 64 && n[6] == 67 && n[7] == 60 && t[4] == t[0] && t[5] - t[4] == 125);
+    CHECK(b.count(0x80, 36, mark) == 0 && b.count(0x80, 55, mark) == 0);  // o acorde não pulsa
+    CHECK(b.count(0x80, 60, mark) >= 2);
+    b.release(0);
+    CHECK(b.count(0x90) == b.count(0x80));
+  }
+  // Tercina: 1/8t a 90 BPM = 222,2 ms; nove passos dão 2 s certos, sem escorregar.
+  {
+    Bench b;
+    b.with_red([&] { b.press(3); b.release(3); });
+    b.dev.engine_for_test().set_bpm(90);
+    b.dev.engine_for_test().set_arp(kArpUp, 2);
+    int mark = b.midi_n;
+    b.press(0);
+    b.run(2100);
+    int k = b.note_ons(mark, n, t, 64);
+    CHECK(k >= 10 && t[9] - t[0] == 2000);
+    bool steps = k >= 10;
+    for (int i = 1; i < 10 && i < k; i++) steps = steps && (t[i] - t[i - 1] == 222 || t[i] - t[i - 1] == 223);
+    CHECK(steps);
+    b.release(0);
+  }
+  // Hold: o arpejo segue com a tecla solta, também no modo NOTA (as notas tocam por cima, no
+  // canal 2). O joystick troca o tipo sem reiniciar. STOP para tudo.
+  {
+    Bench b;
+    const EngineState& e = b.dev.engine();
+    b.with_red([&] { b.press(3); b.release(3); });
+    b.tap_fn(0);
+    b.press(0);
+    b.release(0);
+    b.run(300);
+    CHECK(e.chord_latched);
+    b.joy(0, 1);  // Cmaj7: o B3 (59) entra no arpejo
+    b.joy(0, 0);
+    int mark = b.midi_n;
+    b.run(700);
+    CHECK(b.count(0x90, 59, mark) >= 1);
+    b.with_red([&] { b.press(1); b.release(1); });  // NOTA
+    CHECK(e.mode == kModeNote && e.style == kModeArp);
+    mark = b.midi_n;
+    b.press(2);
+    b.run(500);
+    b.release(2);
+    CHECK(b.count(0x91, 64, mark) == 1 && b.count(0x90, -1, mark) >= 3);
+    b.click_joy();
+    CHECK(!e.chord_on);
+    int after = b.midi_n;
+    b.run(1000);
+    CHECK(b.count(0x90, -1, after) == 0);
+    CHECK(b.count(0x90) == b.count(0x80));
+  }
+}
+
+// REPEAT: o acorde inteiro de novo a cada divisão, com o pulso do menu.
+static void test_repeat() {
+  printf("repeat (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  b.with_red([&] { b.press(4); b.release(4); });
+  CHECK(e.mode == kModeRepeat && e.rep_div == 1 && e.rep_gate == 50);
+  // 120 BPM, 1/8 = 250 ms: em 1 s, 4 batidas; cada uma dura 125 ms.
+  int mark = b.midi_n;
+  b.press(0);
+  b.run(1100);
+  int first = b.find(0x90, 48, mark);
+  CHECK(first >= 0);
+  uint32_t t0 = b.midi_t[first];
+  CHECK(b.count_between(0x90, t0, t0 + 1000, 48) == 4);
+  CHECK(b.count_between(0x90, t0, t0 + 1000) == 16);  // as 4 notas do acorde a cada batida
+  int off = b.find(0x80, 48, first);
+  CHECK(off >= 0 && b.midi_t[off] - t0 == 125);
+  b.release(0);
+  CHECK(!e.chord_on && b.count(0x90) == b.count(0x80));
+  int after = b.midi_n;
+  b.run(500);
+  CHECK(b.midi_n == after);
+  // Pulso de 20%: 50 ms de 250.
+  b.dev.engine_for_test().set_repeat(1, 20);
+  mark = b.midi_n;
+  b.press(0);
+  b.run(300);
+  first = b.find(0x90, 48, mark);
+  off = b.find(0x80, 48, first);
+  CHECK(first >= 0 && off >= 0 && b.midi_t[off] - b.midi_t[first] == 50);
+  b.release(0);
+  // Com hold, segue; STOP para.
+  b.tap_fn(0);
+  b.press(5);
+  b.release(5);
+  mark = b.midi_n;
+  b.run(1000);
+  CHECK(b.count(0x90, 57, mark) == 4);
+  b.click_joy();
+  after = b.midi_n;
+  b.run(600);
+  CHECK(!e.chord_on && b.count(0x90, -1, after) == 0 && b.count(0x90) == b.count(0x80));
+}
+
+// Menu: páginas TEMPO e MODO, e tudo cabe nas linhas do OLED.
+static void test_menu_pages() {
+  printf("menu: páginas TEMPO e MODO (issue #8)\n");
+  // Nomes em ASCII minúsculo; nome + valor cabem em 21 colunas (126 px).
+  EngineState probe;
+  bool ascii = true, fits = true;
+  for (int p = 0; p < kNumMenuPages; p++)
+    for (int i = 0; i < kMenuPages[p].n; i++) {
+      int id = kMenuPages[p].items[i];
+      const char* name = menu_item_name(id);
+      for (const char* c = name; *c; c++) ascii = ascii && *c >= 32 && *c < 127 && !(*c >= 'A' && *c <= 'Z');
+      // Os valores mais largos de cada item.
+      for (int v = 0; v < 8; v++) {
+        probe.bpm = 300;
+        probe.strum_ms = kStrumMsMax;
+        probe.strum_down = true;
+        probe.arp_pattern = (uint8_t)(v % kNumArpPatterns);
+        probe.arp_div = probe.rep_div = (uint8_t)(v % kNumDivisions);
+        probe.rep_gate = 90;
+        probe.clock_out = v & 1;
+        char val[16];
+        Engine::menu_value(probe, id, val, sizeof val);
+        for (const char* c = val; *c; c++) ascii = ascii && *c >= 32 && *c < 127 && !(*c >= 'A' && *c <= 'Z');
+        fits = fits && 2 + Display::text_width(name) + 6 + Display::text_width(val) <= 126;
+      }
+    }
+  CHECK(ascii);
+  CHECK(fits);
+  // Última linha da tela: o parâmetro do modo mais largo deixa um espaço (6 px) antes do tempo.
+  Display scratch;
+  int tempo_x = tempo_mark(scratch, 56, 300);
+  CHECK(tempo_x == 100 && scratch.get(tempo_x, 62) && scratch.get(tempo_x + 2, 56));  // cabeça e haste
+  bool row = Display::text_width("250ms desce") + 6 <= tempo_x && Display::text_width("1/16t 90%") + 6 <= tempo_x;
+  for (int d = 0; d < kNumDivisions; d++)
+    for (int a = 0; a < kNumArpPatterns; a++) {
+      char buf[32];
+      StrBuf sb(buf, sizeof buf);
+      sb.add(kDivisions[d].name).add(" ").add(arp_pattern_name(a));
+      row = row && Display::text_width(buf) + 6 <= tempo_x;
+    }
+  CHECK(row);
+
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  char v[16];
+  b.click_enc();
+  b.turn(2);
+  CHECK(e.menu_page == 2);
+  CHECK_STR(kMenuPages[e.menu_page].name, "MODO");
+  b.click_enc();
+  // strum veloc: 40 → 50 ms.
+  b.click_enc();
+  b.turn(2);
+  CHECK(e.strum_ms == 50);
+  Engine::menu_value(e, kMiStrumMs, v, sizeof v); CHECK_STR(v, "50 ms");
+  b.click_enc();
+  // strum direcao.
+  b.turn(1);
+  b.click_enc();
+  b.turn(1);
+  CHECK(e.strum_down);
+  Engine::menu_value(e, kMiStrumDir, v, sizeof v); CHECK_STR(v, "desce");
+  b.click_enc();
+  // arp padrao: dá a volta.
+  b.turn(1);
+  b.click_enc();
+  b.turn(2);
+  CHECK(e.arp_pattern == kArpUpDown);
+  b.turn(-3);
+  CHECK(e.arp_pattern == kArpChord);
+  Engine::menu_value(e, kMiArpPattern, v, sizeof v); CHECK_STR(v, "+acorde");
+  b.click_enc();
+  // arp divisao: para no fim.
+  b.turn(1);
+  b.click_enc();
+  b.turn(-1);
+  CHECK(e.arp_div == 2);
+  Engine::menu_value(e, kMiArpDiv, v, sizeof v); CHECK_STR(v, "1/8t");
+  b.turn(-9);
+  CHECK(e.arp_div == 0);
+  b.click_enc();
+  // repeat divisao.
+  b.turn(1);
+  b.click_enc();
+  b.turn(9);
+  CHECK(e.rep_div == kNumDivisions - 1);
+  Engine::menu_value(e, kMiRepDiv, v, sizeof v); CHECK_STR(v, "1/32");
+  b.click_enc();
+  // repeat pulso: de 10 em 10, entre 10 e 90%.
+  b.turn(1);
+  CHECK(e.menu_item == 5);
+  b.click_enc();
+  b.turn(-3);
+  CHECK(e.rep_gate == 20);
+  b.turn(-9);
+  CHECK(e.rep_gate == 10);
+  Engine::menu_value(e, kMiRepGate, v, sizeof v); CHECK_STR(v, "10%");
+  b.click_enc();
+  // A página TEMPO mostra o bpm e o clock.
+  Engine::menu_value(e, kMiBpm, v, sizeof v); CHECK_STR(v, "120");
+  Engine::menu_value(e, kMiClockOut, v, sizeof v); CHECK_STR(v, "deslig");
+  // Teclas tocam com o menu aberto, já com o padrão novo.
+  b.with_red([&] { b.press(3); b.release(3); });
+  CHECK(e.menu_level == 2 && e.mode == kModeArp);
+  int mark = b.midi_n;
+  b.press(0);
+  b.run(300);
+  CHECK(b.count(0x90, 36, mark) == 1 && b.count(0x90, 60, mark) >= 1);  // acorde + arpejo
+  b.release(0);
 }
 
 static void test_hold_and_note_mode() {
@@ -524,7 +1092,8 @@ static void test_hold_and_note_mode() {
   CHECK(!b.dev.engine().chord_on);
   CHECK(b.count(0x80, -1, mark) == 4);
   // Desligar o hold solta o acorde retido.
-  b.tap_fn(2);  // volta ao modo acorde
+  for (int i = 0; i < 4; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → ACORDE
+  CHECK(b.dev.engine().mode == kModeChord);
   b.press(1);
   b.release(1);
   CHECK(b.dev.engine().chord_latched);
@@ -596,7 +1165,7 @@ static void test_function_shift() {
   b.tap_fn(1);
   CHECK(b.dev.engine().sound[kLayerNote] == 4);
   // Vermelho + girar: oitava do acorde.
-  b.tap_fn(2);
+  for (int i = 0; i < 4; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → ACORDE
   b.hal.set_fn(2, true);
   b.run(6);
   b.turn(1);
@@ -705,6 +1274,13 @@ int main(int argc, char** argv) {
   test_chord_mode();
   test_chord_expression();
   test_menu();
+  test_midi_queue();
+  test_tempo();
+  test_mode_select();
+  test_strum();
+  test_arp();
+  test_repeat();
+  test_menu_pages();
   test_hold_and_note_mode();
   test_joystick_on_held_chord();
   test_function_shift();

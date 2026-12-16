@@ -1,18 +1,23 @@
-// Lógica do instrumento: modos acorde e nota, hold, tom, escala, sons e o que vai para a síntese
-// e para o MIDI. Recebe eventos da entrada; não sabe nada de pinos nem de áudio.
+// Lógica do instrumento: modos, hold, tom, escala, tempo, sons e o que vai para a síntese e para o
+// MIDI. Recebe eventos da entrada; não sabe nada de pinos nem de áudio.
 //
-// Controles (issue #5):
-//   7 teclas            graus 1–7 (acorde ou nota, conforme o modo); duas teclas no modo acorde:
-//                       a de baixo dá o baixo, a de cima o acorde (slash)
-//   joystick            modo acorde: tipo do acorde; modo nota: bend (←→) e vibrato (↑)
-//   clique do joystick  STOP: solta o acorde em hold e as notas. Com uma tecla de acorde
-//                       apertada: trava nela o tipo do joystick (no centro, destrava)
-//   encoder             modo acorde: tom; modo nota: oitava das notas. Com uma tecla de acorde
+// Controles (issues #5 e #8):
+//   7 teclas            graus 1–7 (acorde ou nota, conforme o modo); duas teclas nos modos de
+//                       acorde: a de baixo dá o baixo, a de cima o acorde (slash)
+//   joystick            modos de acorde: tipo do acorde; modo nota: bend (←→) e vibrato (↑)
+//   clique do joystick  STOP: solta o acorde em hold, as notas, o arpejo e o repeat. Com uma
+//                       tecla de acorde apertada: trava nela o tipo do joystick (no centro,
+//                       destrava). Com o vermelho apertado: tap tempo
+//   encoder             modos de acorde: tom; modo nota: oitava das notas. Com uma tecla de acorde
 //                       apertada: inversão dela (apertado + girar: oitava dela)
 //   apertar + girar     escala
 //   cinza               toque: liga/desliga o HOLD; segurar + girar: volume
 //   amarelo             toque: próximo som da camada do modo; segurar + girar: brilho
-//   vermelho            toque: alterna ACORDE/NOTA; segurar + girar: oitava do acorde
+//   vermelho            toque: próximo modo (ACORDE, NOTA, STRUM, ARP, REPEAT); segurar + tecla
+//                       1–5: modo direto; segurar + girar: parâmetro do modo
+//
+// Os modos STRUM, ARP e REPEAT tocam o acorde como o ACORDE (slash, inversão, trava, condução);
+// só muda como as notas dele saem.
 #pragma once
 #include <stdint.h>
 
@@ -24,24 +29,45 @@
 
 namespace openchord {
 
-enum Mode : uint8_t { kModeChord, kModeNote };
+// Na ordem do vermelho e de vermelho + tecla 1–5.
+enum Mode : uint8_t { kModeChord, kModeNote, kModeStrum, kModeArp, kModeRepeat, kNumModes };
+const char* mode_name(int m);  // "ACORDE", "NOTA", "STRUM", "ARP", "REPEAT"
 
 enum Overlay : uint8_t {
   kOvNone, kOvVolume, kOvBright, kOvSound, kOvScale, kOvKey, kOvOctave, kOvChordOctave,
   kOvMode, kOvHold, kOvStop, kOvJack, kOvInversion, kOvKeyOctave, kOvLock, kOvLocksCleared,
+  kOvBpm, kOvTap, kOvModeParam,
 };
+
+// Tempo (issue #8).
+constexpr int kBpmMin = 40, kBpmMax = 300;
+constexpr int kPpq = 96;  // pulsos por semínima do relógio interno; o MIDI clock sai a 24
+enum ArpPattern : uint8_t { kArpUp, kArpDown, kArpUpDown, kArpRandom, kArpChord, kNumArpPatterns };
+const char* arp_pattern_name(int p);  // "sobe", "desce", "vaivem", "aleatorio", "+acorde"
+// Divisões do arpejo e do repeat, da mais lenta à mais rápida.
+struct Division {
+  const char* name;  // "1/4", "1/8t"...
+  uint8_t pulses;    // em kPpq por semínima
+};
+constexpr int kNumDivisions = 6;
+extern const Division kDivisions[kNumDivisions];
+constexpr int kStrumMsMin = 5, kStrumMsMax = 250;
 
 // Baixo do acorde: nenhum, a fundamental, ou a nota de baixo da inversão (C/E).
 enum BassMode : uint8_t { kBassOff, kBassRoot, kBassInversion, kBassCount };
 
 // Menu do encoder: clique abre e entra; girar navega ou muda; segurar 0,5 s volta um nível.
-enum MenuItemId : uint8_t { kMiLead, kMiBass, kMiTwoKeys, kMiClearLocks };
+enum MenuItemId : uint8_t {
+  kMiLead, kMiBass, kMiTwoKeys, kMiClearLocks,                          // ACORDE
+  kMiBpm, kMiTap, kMiClockOut,                                          // TEMPO
+  kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate,  // MODO
+};
 struct MenuPage {
   const char* name;
   uint8_t n;
   uint8_t items[8];
 };
-constexpr int kNumMenuPages = 1;
+constexpr int kNumMenuPages = 3;
 extern const MenuPage kMenuPages[kNumMenuPages];
 const char* menu_item_name(int id);
 bool menu_item_is_action(int id);
@@ -50,6 +76,8 @@ constexpr int kMaxChordNotes = kMaxChordTones + 1;  // + baixo
 
 struct EngineState {
   Mode mode = kModeChord;
+  Mode style = kModeChord;  // como o acorde sai: o último modo de acorde (no NOTA, o acorde em
+                            // hold continua no estilo de antes, e as notas tocam por cima)
   bool hold = false;
   int8_t key = 0;           // 0..11, 0 = dó
   int8_t scale = 0;         // índice em kScales
@@ -84,6 +112,16 @@ struct EngineState {
   JoyDir key_lock[kMaxKeys] = {}; // tipo travado por tecla (centro = sem trava)
   int8_t edit_key = -1;           // tecla do último ajuste de inversão, oitava ou trava (tela)
 
+  // Tempo e modos (issue #8).
+  uint16_t bpm = 120;
+  bool clock_out = false;            // MIDI clock, 24 por semínima, com start e stop
+  uint8_t strum_ms = 40;             // intervalo entre as notas do strum
+  bool strum_down = false;           // baixo primeiro, depois de cima para baixo
+  uint8_t arp_pattern = kArpUp;      // ArpPattern
+  uint8_t arp_div = 3;               // índice em kDivisions: 1/16
+  uint8_t rep_div = 1;               // 1/8
+  uint8_t rep_gate = 50;             // duração do pulso do repeat, % da divisão
+
   // Notas.
   bool note_down[kMaxKeys] = {};
   uint8_t note_of_key[kMaxKeys] = {};
@@ -113,10 +151,17 @@ class Engine {
   void set_bass(int mode) { s_.bass = (uint8_t)(mode < 0 || mode >= kBassCount ? kBassRoot : mode); revoice(); }
   void set_two_key_slash(bool on) { s_.two_key_slash = on; }
   void clear_locks();
+  // Tempo e modos (menus TEMPO e MODO).
+  void set_mode(int m);
+  void set_bpm(int bpm);
+  void set_clock_out(bool on);
+  void set_strum(int ms, bool down);
+  void set_arp(int pattern, int div);
+  void set_repeat(int div, int gate);
   static void menu_value(const EngineState& e, int id, char* out, int max);  // "" nas ações
   const EngineState& state() const { return s_; }
   bool flats() const { return key_uses_flats(s_.key, s_.scale); }
-  int active_layer() const { return s_.mode == kModeChord ? kLayerChord : kLayerNote; }
+  int active_layer() const { return s_.mode == kModeNote ? kLayerNote : kLayerChord; }
 
  private:
   void key_down(int k);
@@ -132,6 +177,22 @@ class Engine {
   int slash_below(int k) const;
   void revoice();
   void set_chord_notes(const uint8_t* notes, int n, bool retrigger);
+  void start_output(bool retrigger);
+  void update_output();
+  void held_set(const uint8_t* notes, int n, bool retrigger);
+  void held_on(uint8_t note);
+  void arp_on(uint8_t note);
+  void arp_off();
+  int strum_index(int i) const;
+  void strum_run();
+  void seq_start();
+  void seq_step();
+  void seq_gate_off();
+  uint32_t seq_len() const;
+  uint32_t seq_gate() const;
+  void run_tempo(uint32_t now_ms);
+  void tap();
+  void mode_param(int d);
   void release_chord();
   void stop_all();
   void show(Overlay o);
@@ -159,6 +220,29 @@ class Engine {
   uint32_t pending_at_ = 0;
   uint8_t upper_[kMaxChordTones] = {};  // vozes de cima do último acorde, para a condução
   int upper_n_ = 0;
+  bool chord_bass_ = false;  // chord_notes[0] é o baixo, fora das vozes de cima
+  bool key_shift_[kMaxKeys] = {};  // tecla apertada com o vermelho (escolheu o modo): o soltar não toca
+  // O que soa na camada do acorde: as notas sustentadas (acorde, strum, pulso do repeat, acorde
+  // do "+acorde") e a nota do arpejo, que é uma só.
+  uint8_t held_[kMaxChordNotes] = {};
+  int held_n_ = 0;
+  int16_t arp_note_ = -1;
+  // Strum: quantas notas já saíram e quando sai a próxima.
+  int strum_i_ = 0;
+  uint32_t strum_at_ = 0;
+  // Passos do arpejo e do repeat: quanto do passo já passou, em pulsos (kPpq) × 60 000, inteiro.
+  uint32_t seq_ms_ = 0, seq_pos_ = 0;
+  uint32_t seq_idx_ = 0;
+  bool seq_gate_on_ = false;
+  int seq_last_ = -1;    // última nota do aleatório (índice), para não repetir
+  uint32_t rng_ = 0x2545F491u;
+  // MIDI clock: acumulador inteiro (bpm × 24 contra 60 000 ms), sem escorregar.
+  uint32_t clk_ms_ = 0, clk_acc_ = 0;
+  // Tap tempo: hora do último toque e os últimos intervalos.
+  static constexpr int kTapIntervals = 4;
+  uint32_t tap_last_ = 0;
+  uint16_t tap_iv_[kTapIntervals] = {};
+  int tap_n_ = 0;
   uint32_t now_ = 0;
   int16_t bend_sent_ = 0;
   uint8_t vib_sent_ = 0;

@@ -7,10 +7,27 @@ namespace openchord {
 static constexpr uint32_t kOverlayMs = 1500;
 static constexpr uint32_t kMenuIdleMs = 8000;
 static constexpr uint32_t kEncLongMs = 500;
+static constexpr uint32_t kTapResetMs = 2000;
 
 const MenuPage kMenuPages[kNumMenuPages] = {
+    {"TEMPO", 3, {kMiBpm, kMiTap, kMiClockOut}},
     {"ACORDE", 4, {kMiLead, kMiBass, kMiTwoKeys, kMiClearLocks}},
+    {"MODO", 6, {kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate}},
 };
+
+const Division kDivisions[kNumDivisions] = {
+    {"1/4", 96}, {"1/8", 48}, {"1/8t", 32}, {"1/16", 24}, {"1/16t", 16}, {"1/32", 12},
+};
+
+const char* mode_name(int m) {
+  static const char* const kNames[kNumModes] = {"ACORDE", "NOTA", "STRUM", "ARP", "REPEAT"};
+  return m >= 0 && m < kNumModes ? kNames[m] : "";
+}
+
+const char* arp_pattern_name(int p) {
+  static const char* const kNames[kNumArpPatterns] = {"sobe", "desce", "vaivem", "aleatorio", "+acorde"};
+  return p >= 0 && p < kNumArpPatterns ? kNames[p] : "";
+}
 
 const char* menu_item_name(int id) {
   switch (id) {
@@ -18,11 +35,20 @@ const char* menu_item_name(int id) {
     case kMiBass: return "baixo";
     case kMiTwoKeys: return "2 teclas";
     case kMiClearLocks: return "limpar travas";
+    case kMiBpm: return "bpm";
+    case kMiTap: return "tap";
+    case kMiClockOut: return "clock out";
+    case kMiStrumMs: return "strum veloc";
+    case kMiStrumDir: return "strum direcao";
+    case kMiArpPattern: return "arp padrao";
+    case kMiArpDiv: return "arp divisao";
+    case kMiRepDiv: return "repeat divisao";
+    case kMiRepGate: return "repeat pulso";
     default: return "";
   }
 }
 
-bool menu_item_is_action(int id) { return id == kMiClearLocks; }
+bool menu_item_is_action(int id) { return id == kMiClearLocks || id == kMiTap; }
 
 void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
   StrBuf b(out, max);
@@ -30,6 +56,14 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiLead: b.add(e.lead ? "ligada" : "deslig"); break;
     case kMiBass: b.add(e.bass == kBassOff ? "nenhum" : e.bass == kBassRoot ? "fundamental" : "inversao"); break;
     case kMiTwoKeys: b.add(e.two_key_slash ? "slash" : "troca"); break;
+    case kMiBpm: b.add_int(e.bpm); break;
+    case kMiClockOut: b.add(e.clock_out ? "ligado" : "deslig"); break;
+    case kMiStrumMs: b.add_int(e.strum_ms).add(" ms"); break;
+    case kMiStrumDir: b.add(e.strum_down ? "desce" : "sobe"); break;
+    case kMiArpPattern: b.add(arp_pattern_name(e.arp_pattern)); break;
+    case kMiArpDiv: b.add(kDivisions[e.arp_div].name); break;
+    case kMiRepDiv: b.add(kDivisions[e.rep_div].name); break;
+    case kMiRepGate: b.add_int(e.rep_gate).add("%"); break;
     default: break;
   }
 }
@@ -44,7 +78,17 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   pending_ = kPendNone;
   upper_n_ = 0;
   for (auto& f : fn_down_) f = false;
+  for (auto& k : key_shift_) k = false;
   enc_down_ = enc_used_ = false;
+  chord_bass_ = false;
+  held_n_ = 0;
+  arp_note_ = -1;
+  strum_i_ = 0;
+  seq_ms_ = seq_pos_ = seq_idx_ = 0;
+  seq_gate_on_ = false;
+  seq_last_ = -1;
+  clk_ms_ = clk_acc_ = 0;
+  tap_n_ = 0;
   bend_sent_ = 0;
   vib_sent_ = 0;
   send(kCmdVolume, 0, 0, s_.volume);
@@ -96,7 +140,7 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       break;
     case kEvJoyDir:
       s_.joy = (JoyDir)ev.a;
-      if (s_.mode != kModeChord) break;
+      if (s_.mode == kModeNote) break;
       center_pending_ = false;
       if (s_.chord_key >= 0 && s_.joy == kDirCenter && s_.chord_dir != kDirCenter) {
         // Volta ao centro com a tecla apertada: a tríade volta daqui a kCenterGraceMs, se a tecla
@@ -114,7 +158,13 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       }
       break;
     case kEvJoyClickDown:
-      if (s_.mode == kModeChord && s_.chord_key >= 0) {
+      if (fn_down_[2]) {
+        // Vermelho apertado: o clique é um toque do tap tempo (e o vermelho não troca o modo).
+        fn_used_[2] = true;
+        tap();
+        break;
+      }
+      if (s_.mode != kModeNote && s_.chord_key >= 0) {
         // Tecla apertada + direção + clique: trava esse tipo na tecla; no centro, destrava.
         s_.key_lock[s_.chord_key] = s_.joy;
         s_.edit_key = s_.chord_key;
@@ -132,8 +182,15 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
 
 void Engine::key_down(int k) {
   if (k < 0 || k >= cfg_->num_keys) return;
+  if (fn_down_[2]) {
+    // Vermelho + tecla 1–5: modo direto (6 e 7 ficam para SEQ e LOOP). A tecla não toca.
+    fn_used_[2] = true;
+    key_shift_[k] = true;
+    set_mode(cfg_->keys[k].degree);
+    return;
+  }
   key_mode_[k] = s_.mode;
-  if (s_.mode == kModeChord) {
+  if (s_.mode != kModeNote) {
     pending_ = kPendNone;
     int w = 0;  // tira k da pilha, se estiver, e põe no topo
     for (int i = 0; i < stack_n_; i++)
@@ -155,7 +212,11 @@ void Engine::key_down(int k) {
 
 void Engine::key_up(int k) {
   if (k < 0 || k >= cfg_->num_keys) return;
-  if (key_mode_[k] == kModeChord) {
+  if (key_shift_[k]) {
+    key_shift_[k] = false;
+    return;
+  }
+  if (key_mode_[k] != kModeNote) {
     int w = 0;
     for (int i = 0; i < stack_n_; i++)
       if (stack_[i] != k) stack_[w++] = stack_[i];
@@ -235,10 +296,14 @@ void Engine::voice_current(bool retrigger) {
   else if (s_.bass == kBassInversion && un > 0) bass_pc = up[0] % 12;
   uint8_t notes[kMaxChordNotes] = {};
   int n = 0;
+  chord_bass_ = false;
   if (bass_pc >= 0) {
     int bass = root - 12 + wrap12(bass_pc - s_.chord.root_pc);  // até uma oitava abaixo da fundamental
     while (un > 0 && bass >= up[0]) bass -= 12;
-    if (bass >= 0) notes[n++] = (uint8_t)bass;
+    if (bass >= 0) {
+      notes[n++] = (uint8_t)bass;
+      chord_bass_ = true;
+    }
   }
   for (int i = 0; i < un && n < kMaxChordNotes; i++) notes[n++] = up[i];
   for (int i = 0; i < un; i++) upper_[i] = up[i];
@@ -266,23 +331,322 @@ static bool contains(const uint8_t* a, int n, uint8_t v) {
   return false;
 }
 
+// Guarda as notas do acorde e decide o que soa, conforme o estilo (o modo de acorde em uso).
 void Engine::set_chord_notes(const uint8_t* notes, int n, bool retrigger) {
+  bool was_on = s_.chord_on && s_.chord_n > 0;
+  if (strum_i_ >= s_.chord_n) strum_i_ = n;  // strum acabado: o acorde novo soa inteiro
+  for (int i = 0; i < n; i++) s_.chord_notes[i] = notes[i];
+  s_.chord_n = (uint8_t)n;
+  if (retrigger || !was_on) start_output(true);
+  else update_output();
+}
+
+// Começa a tocar o acorde no estilo atual. retrigger: tecla nova, redispara tudo. Sem retrigger
+// (troca de modo com o acorde soando), as notas sustentadas que continuam não são redisparadas.
+void Engine::start_output(bool retrigger) {
+  arp_off();
+  seq_gate_on_ = false;
+  switch (s_.style) {
+    case kModeStrum:
+      if (retrigger) {
+        held_set(nullptr, 0, false);
+        strum_i_ = 0;
+        strum_at_ = now_;
+        strum_run();
+      } else {
+        strum_i_ = s_.chord_n;
+        held_set(s_.chord_notes, s_.chord_n, false);
+      }
+      break;
+    case kModeArp:
+      held_set(s_.chord_notes, s_.arp_pattern == kArpChord ? s_.chord_n : 0, retrigger);
+      seq_start();
+      break;
+    case kModeRepeat:
+      held_set(nullptr, 0, false);
+      seq_start();
+      break;
+    default:
+      held_set(s_.chord_notes, s_.chord_n, retrigger);
+      break;
+  }
+}
+
+// O acorde mudou sem redisparar (joystick, tom, inversão, baixo): o que soa acompanha.
+void Engine::update_output() {
+  switch (s_.style) {
+    case kModeStrum: {
+      // As notas que o strum já tocou viram as do acorde novo, nas mesmas posições.
+      uint8_t notes[kMaxChordNotes] = {};
+      int n = strum_i_ < s_.chord_n ? strum_i_ : s_.chord_n;
+      for (int i = 0; i < n; i++) notes[i] = s_.chord_notes[strum_index(i)];
+      held_set(notes, n, false);
+      break;
+    }
+    case kModeArp:  // a nota do arpejo acaba no fim do passo; o próximo já usa o acorde novo
+      if (s_.arp_pattern == kArpChord) held_set(s_.chord_notes, s_.chord_n, false);
+      break;
+    case kModeRepeat:
+      if (seq_gate_on_) held_set(s_.chord_notes, s_.chord_n, false);
+      break;
+    default:
+      held_set(s_.chord_notes, s_.chord_n, false);
+      break;
+  }
+}
+
+// Notas sustentadas da camada do acorde: desliga as que saem e liga as que entram. retrigger:
+// desliga e liga tudo de novo.
+void Engine::held_set(const uint8_t* notes, int n, bool retrigger) {
   uint8_t ch = midi_ch(kLayerChord);
-  for (int i = 0; i < s_.chord_n; i++) {
-    uint8_t old = s_.chord_notes[i];
+  int w = 0;
+  for (int i = 0; i < held_n_; i++) {
+    uint8_t old = held_[i];
     if (retrigger || !contains(notes, n, old)) {
       send(kCmdNoteOff, kLayerChord, old, 0);
       midi_->note_off(ch, old);
+    } else {
+      held_[w++] = old;
     }
   }
-  for (int i = 0; i < n; i++) {
-    if (retrigger || !contains(s_.chord_notes, s_.chord_n, notes[i])) {
-      send(kCmdNoteOn, kLayerChord, notes[i], cfg_->midi_velocity);
-      midi_->note_on(ch, notes[i], cfg_->midi_velocity);
+  held_n_ = w;
+  for (int i = 0; i < n; i++) held_on(notes[i]);
+}
+
+void Engine::held_on(uint8_t note) {
+  if (contains(held_, held_n_, note) || held_n_ >= kMaxChordNotes) return;
+  held_[held_n_++] = note;
+  if (arp_note_ == note) {  // já soa como nota do arpejo: fica, agora sustentada
+    arp_note_ = -1;
+    return;
+  }
+  send(kCmdNoteOn, kLayerChord, note, cfg_->midi_velocity);
+  midi_->note_on(midi_ch(kLayerChord), note, cfg_->midi_velocity);
+}
+
+void Engine::arp_on(uint8_t note) {
+  if (contains(held_, held_n_, note)) return;  // já soa no acorde por baixo
+  arp_note_ = note;
+  send(kCmdNoteOn, kLayerChord, note, cfg_->midi_velocity);
+  midi_->note_on(midi_ch(kLayerChord), note, cfg_->midi_velocity);
+}
+
+void Engine::arp_off() {
+  if (arp_note_ < 0) return;
+  send(kCmdNoteOff, kLayerChord, (uint8_t)arp_note_, 0);
+  midi_->note_off(midi_ch(kLayerChord), (uint8_t)arp_note_);
+  arp_note_ = -1;
+}
+
+// Ordem do strum: o baixo primeiro, depois as vozes de cima subindo ou descendo.
+int Engine::strum_index(int i) const {
+  if (!s_.strum_down) return i;
+  int first = chord_bass_ ? 1 : 0;
+  return i < first ? i : s_.chord_n - 1 - (i - first);
+}
+
+void Engine::strum_run() {
+  while (strum_i_ < s_.chord_n && (int32_t)(now_ - strum_at_) >= 0) {
+    held_on(s_.chord_notes[strum_index(strum_i_)]);
+    strum_i_++;
+    strum_at_ += s_.strum_ms;
+  }
+}
+
+// Arpejo e repeat: o primeiro passo sai na hora; os outros, a cada divisão do BPM.
+void Engine::seq_start() {
+  seq_ms_ = now_;
+  seq_pos_ = 0;
+  seq_idx_ = 0;
+  seq_last_ = -1;
+  seq_step();
+}
+
+// Duração do passo, em pulsos × 60 000 (a unidade do acumulador: bpm × kPpq por ms).
+uint32_t Engine::seq_len() const {
+  return kDivisions[s_.style == kModeRepeat ? s_.rep_div : s_.arp_div].pulses * 60000u;
+}
+
+// Duração da nota: metade do passo no arpejo, o pulso do menu (10 a 90%) no repeat.
+uint32_t Engine::seq_gate() const {
+  uint32_t len = seq_len();
+  return s_.style == kModeRepeat ? len / 100 * s_.rep_gate : len / 2;
+}
+
+// Um passo: no repeat, o acorde inteiro de novo; no arpejo, a próxima nota do padrão.
+void Engine::seq_step() {
+  seq_gate_on_ = true;
+  if (s_.style == kModeRepeat) {
+    held_set(s_.chord_notes, s_.chord_n, true);
+    return;
+  }
+  arp_off();
+  // O arpejo anda pelo acorde inteiro, de baixo para cima. No "+acorde", pelas vozes de cima uma
+  // oitava acima, por cima do acorde que fica soando.
+  bool over = s_.arp_pattern == kArpChord;
+  int first = over && chord_bass_ ? 1 : 0;
+  int m = s_.chord_n - first;
+  if (m <= 0) return;
+  uint32_t k = seq_idx_;
+  int i;
+  switch (s_.arp_pattern) {
+    case kArpDown: i = m - 1 - (int)(k % (uint32_t)m); break;
+    case kArpUpDown: {  // sem repetir as pontas: 0 1 2 3 2 1 0 1...
+      int p = m > 1 ? 2 * m - 2 : 1;
+      int j = (int)(k % (uint32_t)p);
+      i = j < m ? j : p - j;
+      break;
+    }
+    case kArpRandom:  // xorshift; nunca a mesma nota duas vezes seguidas
+      rng_ ^= rng_ << 13;
+      rng_ ^= rng_ >> 17;
+      rng_ ^= rng_ << 5;
+      i = (int)(rng_ % (uint32_t)m);
+      if (m > 1 && i == seq_last_) i = (i + 1 + (int)((rng_ >> 8) % (uint32_t)(m - 1))) % m;
+      break;
+    default: i = (int)(k % (uint32_t)m); break;
+  }
+  seq_last_ = i;
+  int note = s_.chord_notes[first + i] + (over ? 12 : 0);
+  if (note > 127) note -= 12;
+  arp_on((uint8_t)note);
+}
+
+void Engine::seq_gate_off() {
+  seq_gate_on_ = false;
+  if (s_.style == kModeRepeat) held_set(nullptr, 0, false);
+  else arp_off();
+}
+
+// Relógio: MIDI clock, strum e passos do arpejo e do repeat, a cada 1 ms. Os acumuladores são
+// inteiros (bpm × pulsos por minuto contra 60 000 ms), então o tempo não escorrega; cada evento
+// sai no primeiro ms depois da hora exata.
+void Engine::run_tempo(uint32_t now_ms) {
+  uint32_t dt = now_ms - clk_ms_;
+  clk_ms_ = now_ms;
+  if (s_.clock_out) {
+    clk_acc_ += (uint32_t)s_.bpm * 24 * dt;
+    while (clk_acc_ >= 60000) {
+      clk_acc_ -= 60000;
+      midi_->realtime(kMidiClock);
     }
   }
-  for (int i = 0; i < n; i++) s_.chord_notes[i] = notes[i];
-  s_.chord_n = (uint8_t)n;
+  uint32_t sdt = now_ms - seq_ms_;
+  seq_ms_ = now_ms;
+  if (!s_.chord_on) return;
+  if (s_.style == kModeStrum) {
+    strum_run();
+    return;
+  }
+  if (s_.style != kModeArp && s_.style != kModeRepeat) return;
+  seq_pos_ += (uint32_t)s_.bpm * kPpq * sdt;
+  for (;;) {
+    if (seq_gate_on_ && seq_pos_ >= seq_gate()) seq_gate_off();
+    uint32_t len = seq_len();
+    if (seq_pos_ < len) break;
+    seq_pos_ = (seq_pos_ - len) % len;  // depois de trocar para uma divisão menor, um passo só
+    seq_idx_++;
+    seq_step();
+  }
+}
+
+// Tap tempo: dois toques já valem, e o BPM é a média dos últimos intervalos. Uma pausa de mais de
+// 2 s começa a contagem de novo.
+void Engine::tap() {
+  uint32_t dt = now_ - tap_last_;
+  if (tap_n_ > 0 && dt > kTapResetMs) tap_n_ = 0;
+  if (tap_n_ > 0) {
+    for (int i = kTapIntervals - 1; i > 0; i--) tap_iv_[i] = tap_iv_[i - 1];
+    tap_iv_[0] = (uint16_t)dt;
+  }
+  tap_last_ = now_;
+  if (tap_n_ < 100) tap_n_++;
+  int m = tap_n_ - 1 < kTapIntervals ? tap_n_ - 1 : kTapIntervals;
+  uint32_t sum = 0;
+  for (int i = 0; i < m; i++) sum += tap_iv_[i];
+  if (m == 0 || sum == 0) {
+    show(kOvTap);
+    return;
+  }
+  set_bpm((int)((60000u * (uint32_t)m + sum / 2) / sum));
+  show(kOvBpm);
+}
+
+void Engine::set_mode(int m) {
+  if (m < 0 || m >= kNumModes) return;
+  s_.mode = (Mode)m;
+  if (s_.mode != kModeNote) {
+    s_.bend = 0;
+    s_.vibrato = 0;
+    if (s_.style != s_.mode) {
+      // O acorde que soa (em hold) passa a sair no estilo novo, sem ser cortado.
+      s_.style = s_.mode;
+      if (s_.chord_on) start_output(false);
+    }
+  }
+  show(kOvMode);
+}
+
+void Engine::set_bpm(int bpm) { s_.bpm = (uint16_t)clampi(bpm, kBpmMin, kBpmMax); }
+
+void Engine::set_clock_out(bool on) {
+  if (on == s_.clock_out) return;
+  s_.clock_out = on;
+  if (on) {
+    midi_->realtime(kMidiStart);
+    midi_->realtime(kMidiClock);  // o primeiro pulso sai junto com o start: é o tempo 1
+    clk_ms_ = now_;
+    clk_acc_ = 0;
+  } else {
+    midi_->realtime(kMidiStop);
+  }
+}
+
+void Engine::set_strum(int ms, bool down) {
+  s_.strum_ms = (uint8_t)clampi(ms, kStrumMsMin, kStrumMsMax);
+  s_.strum_down = down;
+}
+
+void Engine::set_arp(int pattern, int div) {
+  bool was_over = s_.arp_pattern == kArpChord;
+  s_.arp_pattern = (uint8_t)(pattern < 0 || pattern >= kNumArpPatterns ? kArpUp : pattern);
+  s_.arp_div = (uint8_t)clampi(div, 0, kNumDivisions - 1);
+  bool over = s_.arp_pattern == kArpChord;
+  // Entrar ou sair do "+acorde" com o arpejo tocando liga ou desliga o acorde por baixo.
+  if (s_.chord_on && s_.style == kModeArp && over != was_over)
+    held_set(s_.chord_notes, over ? s_.chord_n : 0, false);
+}
+
+void Engine::set_repeat(int div, int gate) {
+  s_.rep_div = (uint8_t)clampi(div, 0, kNumDivisions - 1);
+  s_.rep_gate = (uint8_t)clampi(gate, 10, 90);
+}
+
+// Vermelho + encoder: o parâmetro do modo.
+void Engine::mode_param(int d) {
+  switch (s_.mode) {
+    case kModeNote:
+      s_.note_octave = (int8_t)clampi(s_.note_octave + d, -2, 2);
+      show(kOvOctave);
+      break;
+    case kModeStrum:
+      set_strum(s_.strum_ms + 5 * d, s_.strum_down);
+      show(kOvModeParam);
+      break;
+    case kModeArp:
+      set_arp(s_.arp_pattern, s_.arp_div + d);
+      show(kOvModeParam);
+      break;
+    case kModeRepeat:
+      set_repeat(s_.rep_div + d, s_.rep_gate);
+      show(kOvModeParam);
+      break;
+    default:
+      s_.chord_octave = (int8_t)clampi(s_.chord_octave + d, -2, 2);
+      revoice();
+      show(kOvChordOctave);
+      break;
+  }
 }
 
 void Engine::clear_locks() {
@@ -291,11 +655,10 @@ void Engine::clear_locks() {
 }
 
 void Engine::release_chord() {
-  uint8_t ch = midi_ch(kLayerChord);
-  for (int i = 0; i < s_.chord_n; i++) {
-    send(kCmdNoteOff, kLayerChord, s_.chord_notes[i], 0);
-    midi_->note_off(ch, s_.chord_notes[i]);
-  }
+  arp_off();
+  held_set(nullptr, 0, false);
+  seq_gate_on_ = false;
+  strum_i_ = 0;
   s_.chord_n = 0;
   s_.chord_on = false;
   s_.chord_latched = false;
@@ -331,13 +694,8 @@ void Engine::fn_tap(int f) {
       show(kOvSound);
       break;
     }
-    case 2:  // vermelho: ACORDE <-> NOTA. O acorde em hold continua.
-      s_.mode = s_.mode == kModeChord ? kModeNote : kModeChord;
-      if (s_.mode == kModeChord && (s_.bend || s_.vibrato)) {
-        s_.bend = 0;
-        s_.vibrato = 0;
-      }
-      show(kOvMode);
+    case 2:  // vermelho: próximo modo. O acorde em hold continua.
+      set_mode((s_.mode + 1) % kNumModes);
       break;
     default: break;
   }
@@ -357,13 +715,11 @@ void Engine::enc_turn(int d) {
       send(kCmdBright, (uint8_t)l, 0, s_.bright[l]);
       show(kOvBright);
     } else {
-      s_.chord_octave = (int8_t)clampi(s_.chord_octave + d, -2, 2);
-      revoice();
-      show(kOvChordOctave);
+      mode_param(d);
     }
     return;
   }
-  if (s_.mode == kModeChord && s_.chord_key >= 0) {
+  if (s_.mode != kModeNote && s_.chord_key >= 0) {
     // Tecla de acorde apertada: o encoder ajusta só ela (mesmo com o menu aberto).
     int k = s_.chord_key;
     s_.edit_key = (int8_t)k;
@@ -391,7 +747,7 @@ void Engine::enc_turn(int d) {
     show(kOvScale);
     return;
   }
-  if (s_.mode == kModeChord) {
+  if (s_.mode != kModeNote) {
     s_.key = (int8_t)wrap12(s_.key + d);
     revoice();
     show(kOvKey);
@@ -412,6 +768,7 @@ void Engine::enc_click() {
       int id = kMenuPages[s_.menu_page].items[s_.menu_item];
       if (menu_item_is_action(id)) {
         if (id == kMiClearLocks) clear_locks();
+        else if (id == kMiTap) tap();
       } else {
         s_.menu_level = 3;
       }
@@ -433,6 +790,16 @@ void Engine::menu_turn(int d) {
       case kMiLead: s_.lead = !s_.lead; break;
       case kMiBass: set_bass(((s_.bass + d) % kBassCount + kBassCount) % kBassCount); break;
       case kMiTwoKeys: s_.two_key_slash = !s_.two_key_slash; break;
+      case kMiBpm: set_bpm(s_.bpm + d); break;
+      case kMiClockOut: set_clock_out(!s_.clock_out); break;
+      case kMiStrumMs: set_strum(s_.strum_ms + 5 * d, s_.strum_down); break;
+      case kMiStrumDir: set_strum(s_.strum_ms, !s_.strum_down); break;
+      case kMiArpPattern:
+        set_arp(((s_.arp_pattern + d) % kNumArpPatterns + kNumArpPatterns) % kNumArpPatterns, s_.arp_div);
+        break;
+      case kMiArpDiv: set_arp(s_.arp_pattern, s_.arp_div + d); break;
+      case kMiRepDiv: set_repeat(s_.rep_div + d, s_.rep_gate); break;
+      case kMiRepGate: set_repeat(s_.rep_div, s_.rep_gate + 10 * d); break;
       default: break;
     }
   }
@@ -455,7 +822,7 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
     Pending p = pending_;
     pending_ = kPendNone;
     now_ = now_ms;
-    if (s_.mode == kModeChord && stack_n_ > 0) {
+    if (s_.mode != kModeNote && stack_n_ > 0) {
       int top = stack_[stack_n_ - 1];
       if (p == kPendReturn) {
         play_chord(top, true);  // volta para a tecla que ficou apertada
@@ -467,7 +834,7 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
   }
   if (center_pending_ && (int32_t)(now_ms - center_at_) >= 0) {
     center_pending_ = false;
-    if (s_.mode == kModeChord && s_.chord_key >= 0 && s_.joy == kDirCenter) play_chord(s_.chord_key, false);
+    if (s_.mode != kModeNote && s_.chord_key >= 0 && s_.joy == kDirCenter) play_chord(s_.chord_key, false);
   }
   now_ = now_ms;
   if (s_.overlay != kOvNone && (int32_t)(now_ms - s_.overlay_until) >= 0) s_.overlay = kOvNone;
@@ -492,6 +859,7 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
     bend_sent_ = bend;
     vib_sent_ = vib;
   }
+  run_tempo(now_ms);
 }
 
 }  // namespace openchord

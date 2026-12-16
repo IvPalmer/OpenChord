@@ -11,7 +11,7 @@ static Config g_cfg;
 static SimHal g_hal;
 static Device g_dev;
 static float g_l[128], g_r[128];
-static uint8_t g_midi[255];  // múltiplo de 3: só sai mensagem inteira
+static uint8_t g_midi[255];  // midi_pop só devolve mensagens inteiras (3 bytes, ou 1 no tempo real)
 static int32_t g_debug[96];
 static int g_until_tick = 0;
 
@@ -135,6 +135,9 @@ int32_t* sim_debug() {
   d[i++] = e.bright[kLayerNote];
   d[i++] = key_uses_flats(e.key, e.scale);
   d[i++] = e.chord_dir;
+  d[i++] = e.bpm;
+  d[i++] = e.clock_out;
+  d[i++] = e.style;
   return d;
 }
 
