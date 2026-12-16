@@ -33,6 +33,18 @@ Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabin
 - Capas com 0,6 entre vizinhas num poço só da tampa; placa das chaves de 1,5 em PETG preto; placa perfurada de 95,66 × 68,36, cortada de uma 8 × 12 (deitada), com recorte sobre a RJ45 e as USB-A a 2,0.
 - 9 pull-ups de 10 kΩ deitados entre as carcaças das fileiras (4 furos à frente e 6 atrás de cada haste da frente: 7 teclas e o contato do jack nº 1; o 9º, do clique do joystick, 4 furos atrás da haste da 1); 2× 100 kΩ, 10 Ω e 5,1 kΩ na borda da frente; o 33 Ω 3 W por baixo, sobre o multiplexador.
 
+## Furos dos controles na tampa (centro, nas coordenadas da cavidade)
+
+Pelo recorte de cada controle: x da parede da esquerda, y da parede da frente, em mm (as mesmas da lista de peças). O teste `firmware/tests/alinhamento.py` compara o desenho do simulador com estes centros.
+
+- furo ky023: centro x 15.00 y 31.00; furo Ø 14.39 (joystick)
+- furo ky040: centro x 15.00 y 58.05; furo Ø 7.50 (encoder)
+- furo alto_falante: centro x 15.00 y 84.55; grade 13.60 × 22.60 (alto-falante (grade))
+- furo funcao_1: centro x 40.91 y 91.91; janela 13.50 × 13.50 (botão cinza)
+- furo funcao_2: centro x 57.91 y 91.91; janela 13.50 × 13.50 (botão amarelo)
+- furo funcao_3: centro x 74.91 y 91.91; janela 13.50 × 13.50 (botão vermelho)
+- furo oled: centro x 102.11 y 91.91; janela 33.02 × 18.30 (janela do OLED)
+
 ## Chave: Redragon Tiger A118L-PC
 
 - Compra ainda não confirmada pelo operador.
@@ -159,7 +171,7 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 | HW-189 | D−, D+ | GPIO26, GPIO27 | 31, 38 | USB OTG Full-Speed (issue #7); os GPIO24/25 são do USB Serial/JTAG |
 | MH-CD42 (pela gangorra) | OUT | 5V | 2, 4 | conferir com multímetro antes de ligar |
 | todos | GND | GND | 6, 9, 14, 20, 25, 30, 34, 39 |  |
-| KY-023, KY-040, funções, OLED, multiplexador, placa perfurada | VCC | 3V3 | 1, 17 | 3V3, não 5 V: os pull-ups ficam no VCC de cada módulo e os GPIOs do P4 não toleram 5 V (OLED: conferir que o módulo funciona em 3,3 V) |
+| KY-023, KY-040, funções, OLED, multiplexador, placa perfurada | VCC | 3V3 | 1, 17 | 3V3, não 5 V: os pull-ups ficam no VCC de cada módulo e os GPIOs do P4 não toleram 5 V (OLED: o SH1106 aceita VDD1 de 1,65 a 3,5 V e VDD2 de 3,0 a 4,2 V; conferir na bancada) |
 
 ## Ordem de montagem
 

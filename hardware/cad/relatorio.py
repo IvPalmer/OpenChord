@@ -126,6 +126,38 @@ def _caixa(cfg):
     ]
 
 
+# Controles com furo na tampa, na ordem do relatório; o nome é o do recorte (`build.recortes`).
+FUROS_TAMPA = (("ky023", "joystick"), ("ky040", "encoder"), ("alto_falante", "alto-falante (grade)"),
+               ("funcao_1", "botão cinza"), ("funcao_2", "botão amarelo"), ("funcao_3", "botão vermelho"),
+               ("oled", "janela do OLED"))
+
+
+def furos_tampa(cfg, pecas) -> list[tuple[str, str, float, float, float, float, str]]:
+    """(nome, rótulo, x, y, largura, fundo, forma) do furo de cada controle na tampa, pela caixa do próprio
+    recorte: o centro de um furo, de uma janela ou da grade simétrica do alto-falante."""
+    import build  # build importa este módulo
+
+    rs = {r.nome: r for r in build.recortes(cfg, pecas)[0] if r.alvo == "tampa"}
+    out = []
+    for nome, rotulo in FUROS_TAMPA:
+        b = rs[nome].solido.BoundingBox()
+        sol = rs[nome].solido
+        forma = "grade" if len(sol.Solids()) > 1 else "furo" if len(sol.Faces()) == 3 else "janela"  # cilindro: 3 faces
+        out.append((nome, rotulo, round(b.center.x, 2), round(b.center.y, 2), round(b.xlen, 2), round(b.ylen, 2), forma))
+    return out
+
+
+def _furos_tampa(cfg, pecas):
+    linhas = ["## Furos dos controles na tampa (centro, nas coordenadas da cavidade)", "",
+              "Pelo recorte de cada controle: x da parede da esquerda, y da parede da frente, em mm (as mesmas da "
+              "lista de peças). O teste `firmware/tests/alinhamento.py` compara o desenho do simulador com estes "
+              "centros.", ""]
+    for nome, rotulo, x, y, lx, ly, forma in furos_tampa(cfg, pecas):
+        tam = f"Ø {lx:.2f}" if forma == "furo" else f"{lx:.2f} × {ly:.2f}"
+        linhas.append(f"- furo {nome}: centro x {x:.2f} y {y:.2f}; {forma} {tam} ({rotulo})")
+    return linhas + [""]
+
+
 def _teclas(cfg, pecas):
     lay, zt = cfg.bloco_lay, cfg.bloco_zt
     x0, y0 = cfg.bloco_xy
@@ -383,5 +415,5 @@ def _nao_verificado(cfg):
 
 
 def secoes(cfg, pecas, medidas):
-    return (_caixa(cfg) + _teclas(cfg, pecas) + _chave(cfg, pecas) + _portas(cfg, pecas) + _fixacao(cfg, pecas)
+    return (_caixa(cfg) + _teclas(cfg, pecas) + _furos_tampa(cfg, pecas) + _chave(cfg, pecas) + _portas(cfg, pecas) + _fixacao(cfg, pecas)
             + _folgas(cfg, medidas) + _fios(cfg) + _pinagem() + _montagem(cfg) + _nao_verificado(cfg))

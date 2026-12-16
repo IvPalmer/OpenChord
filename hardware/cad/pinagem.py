@@ -32,8 +32,8 @@ LIGACAO = [
     ("MH-CD42 (pela gangorra)", "OUT", ("5V",), (2, 4), "conferir com multímetro antes de ligar"),
     ("todos", "GND", ("GND",), (6, 9, 14, 20, 25, 30, 34, 39), ""),
     ("KY-023, KY-040, funções, OLED, multiplexador, placa perfurada", "VCC", ("3V3",), (1, 17),
-     "3V3, não 5 V: os pull-ups ficam no VCC de cada módulo e os GPIOs do P4 não toleram 5 V (OLED: conferir que o "
-     "módulo funciona em 3,3 V)"),
+     "3V3, não 5 V: os pull-ups ficam no VCC de cada módulo e os GPIOs do P4 não toleram 5 V (OLED: o SH1106 aceita "
+     "VDD1 de 1,65 a 3,5 V e VDD2 de 3,0 a 4,2 V; conferir na bancada)"),
 ]
 
 
