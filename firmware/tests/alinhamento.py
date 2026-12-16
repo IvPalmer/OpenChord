@@ -5,7 +5,8 @@ acompanharem:
 - `firmware/esp32p4/main/board_pins.h` contra `hardware/cad/pinagem.py` (LIGACAO e HEADER);
 - os canais do multiplexador do `Config` (lidos do binário dos testes) contra a nota do SIG na LIGACAO;
 - a ordem dos pinos do simulador (`bindings.cpp` e o `PIN` do `app.js`) e o tooltip da USB-C;
-- a tabela `TAMPA[7]` do `app.js` contra "Peças" de `hardware/cad/exports/base/relatorio.md`.
+- a tabela `TAMPA[7]` do `app.js` contra "Peças" e "Furos dos controles na tampa" de
+  `hardware/cad/exports/base/relatorio.md`.
 
 Uso: python3 alinhamento.py <binário test_core>
 """
@@ -122,6 +123,9 @@ check(usb is not None and (int(usb[1]), int(usb[2])) == (defs["USB_DM"], defs["U
 rel = ler("hardware/cad/exports/base/relatorio.md")
 pecas = {n: tuple(map(float, v)) for n, *v in
          re.findall(r"^- (\w+): x\[(-?[\d.]+), (-?[\d.]+)\] y\[(-?[\d.]+), (-?[\d.]+)\]", rel, re.M)}
+furos = {n: (float(x), float(y)) for n, x, y in
+         re.findall(r"^- furo (\w+): centro x (-?[\d.]+) y (-?[\d.]+);", rel, re.M)}
+check(len(furos) == 7, f"relatório com {len(furos)} furos de controle na tampa, esperava 7")
 ext = re.search(r"Externo \*\*([\d,]+) × ([\d,]+) ×", rel)
 cav = re.search(r"cavidade ([\d,]+) × ([\d,]+) ×", rel)
 num = lambda s: float(s.replace(",", "."))  # noqa: E731
@@ -137,11 +141,6 @@ def centro(peca: str, eixo: int) -> float:
     return round((lo + hi) / 2, 2)
 
 
-def dentro(peca: str, x: float | None, y: float | None) -> bool:
-    x0, x1, y0, y1 = pecas[peca]
-    return (x is None or x0 <= x <= x1) and (y is None or y0 <= y <= y1)
-
-
 def perto(a: float, b: float, tol: float = 0.051) -> bool:
     return abs(a - b) <= tol
 
@@ -153,20 +152,22 @@ teclas = re.findall(r"\[([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\]", re.search(r"t
 check(len(teclas) == 7, f"TAMPA tem {len(teclas)} teclas")
 for i, t in enumerate(teclas):
     check(tuple(map(float, t)) == pecas[f"tecla_{i + 1}"], f"tecla {i + 1}: TAMPA {t}, 3D {pecas[f'tecla_{i + 1}']}")
+# Funções, OLED, falante, encoder e joystick: o ponto exato do furo de cada um na tampa.
 for i, x in enumerate(campo("fn")):
-    check(perto(x, centro(f"funcao_{i + 1}", 0)), f"função {i + 1}: x {x}, 3D {centro(f'funcao_{i + 1}', 0)}")
-    check(dentro(f"funcao_{i + 1}", None, campo("linha")[0]), f"linha das funções {campo('linha')[0]} fora da funcao_{i + 1}")
-check(perto(campo("oled")[0], centro("oled", 0)), f"OLED x {campo('oled')[0]}, 3D {centro('oled', 0)}")
+    fx, fy = furos.get(f"funcao_{i + 1}", (None, None))
+    check(fx is not None and perto(x, fx), f"função {i + 1}: x {x}, furo na tampa {fx}")
+    check(fy is not None and perto(campo("linha")[0], fy), f"linha das funções {campo('linha')[0]}, furo da funcao_{i + 1} em y {fy}")
+ox = furos.get("oled", (None,))[0]
+check(ox is not None and perto(campo("oled")[0], ox), f"OLED x {campo('oled')[0]}, centro da janela na tampa {ox}")
 jacks = campo("jacks")
 check(perto(jacks[0], centro("jack_audio", 0)), f"jack do fone x {jacks[0]}, 3D {centro('jack_audio', 0)}")
 check(perto(jacks[1], centro("jack_midi", 0)), f"jack do MIDI x {jacks[1]}, 3D {centro('jack_midi', 0)}")
 check(perto(campo("usbc")[0], centro("usbc_painel", 1)), f"USB-C y {campo('usbc')[0]}, 3D {centro('usbc_painel', 1)}")
 check(perto(campo("chave")[0], centro("chave", 1)), f"chave y {campo('chave')[0]}, 3D {centro('chave', 1)}")
-# O relatório dá a caixa de cada módulo, não o eixo do stick, do encoder e do falante: esses só
-# precisam cair dentro do módulo.
 for nome, peca in (("falante", "alto_falante"), ("encoder", "ky040"), ("joystick", "ky023")):
     x, y = campo(nome)
-    check(dentro(peca, x, y), f"{nome} ({x}, {y}) fora de {peca} {pecas[peca]}")
+    fx, fy = furos.get(peca, (None, None))
+    check(fx is not None and perto(x, fx) and perto(y, fy), f"{nome} ({x}, {y}), furo na tampa ({fx}, {fy})")
 
 print(f"alinhamento simulador × circuito: {verificacoes} verificações, {len(falhas)} falhas")
 sys.exit(1 if falhas else 0)

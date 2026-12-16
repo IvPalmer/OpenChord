@@ -28,6 +28,7 @@ Sem esses arquivos o HTML carrega o three.js do jsDelivr.
 | `../../build/venv/bin/python build.py --dupont` | refaz a checagem supondo jumpers Dupont (`relatorio_dupont.md`) |
 | `../../build/venv/bin/python build.py --doc` | regenera as tabelas de cotas no documento do plano |
 | `../../build/venv/bin/python visualizar.py` | só o visualizador |
+| `../../build/venv/bin/python gabarito.py` | `exports/base/gabarito_tampa_a4.pdf`: a tampa em escala 1:1 para imprimir em A4 e testar o alcance dos botões |
 | `../../build/venv/bin/python tools/medir_step.py listar ARQ.stp` | mede um STEP de fabricante |
 
 Depois do build completo, apague os `exports/*/debug_topo.png` antes de versionar.
