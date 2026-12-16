@@ -19,8 +19,10 @@
 //                       modo (ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP)
 //   botão + girar       HOLD volume, SOM brilho, MODO parâmetro do modo
 //   toque sozinho       HOLD liga/desliga o HOLD, SOM próximo som, MODO próximo modo
-// O editor de som fica na página SOM do menu: cada parâmetro de sound.h, ouvido na hora, e gravar
-// num dos 8 slots do usuário (por cima de um ocupado, pede confirmação).
+// O editor de som fica na página SOM do menu: cada parâmetro de sound.h (os efeitos do som também),
+// ouvido na hora, e gravar num dos 8 slots do usuário (por cima de um ocupado, pede confirmação). A
+// página EFEITOS tem o que vale para os dois sons: ligar e desligar tudo, o delay (divisão no BPM,
+// retorno, cor) e o reverb.
 // Os toques disparam ao soltar; giro, combinação ou pressão longa (0,5 s) consomem o toque. Tecla
 // e botão a até 30 ms um do outro valem como tocar: a tecla soa na hora e o atalho não vale.
 //
@@ -78,8 +80,8 @@ enum BassMode : uint8_t { kBassOff, kBassRoot, kBassInversion, kBassCount };
 // Menu do encoder: clique abre e entra; girar navega ou muda; segurar 0,5 s volta um nível. Todo
 // atalho tem um item aqui. As páginas seguem a ordem do mapa v2 (TOCAR, ACORDE, MODO, LOOP, TEMPO,
 // SOM, EFEITOS, JOYSTICK, PRESET, SISTEMA); só existem as que já têm itens.
-// A página SOM tem subpáginas (OSC, ENVELOPE, FILTRO, LFO, VOZ, FAVORITOS): um item com ">" entra
-// nela, e segurar 0,5 s volta para a SOM. Elas não aparecem na lista da raiz.
+// A página SOM tem subpáginas (OSC, ENVELOPE, FILTRO, LFO, VOZ, EFEITOS do som, FAVORITOS): um item
+// com ">" entra nela, e segurar 0,5 s volta para a SOM. Elas não aparecem na lista da raiz.
 enum MenuItemId : uint8_t {
   kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct,       // TOCAR
   kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock,
@@ -90,7 +92,9 @@ enum MenuItemId : uint8_t {
   kMiFavLast = kMiFav1 + kNumFavs - 1,                                          // 7 favoritos
   kMiEditLayer,  // qual camada o editor ajusta
   kMiSave,       // gravar o som da camada num slot do usuário
-  kMiSubOsc, kMiSubEnv, kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFavs,      // subpáginas
+  kMiFxOn, kMiDlyDiv, kMiDlyFb, kMiDlyTone, kMiReverb,                         // EFEITOS
+  kMiSubOsc, kMiSubEnv, kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx,
+  kMiSubFavs,                                                                   // subpáginas
   kMiParam1,     // um item por parâmetro do som, na ordem de SoundParam
   kMiParamLast = kMiParam1 + kNumSoundParams - 1,
 };
@@ -98,12 +102,13 @@ constexpr uint8_t kNoParent = 0xFF;
 struct MenuPage {
   const char* name;
   uint8_t n;
-  uint8_t items[12];
+  uint8_t items[16];
   uint8_t parent;  // página de onde se entra (kNoParent nas da raiz)
 };
-constexpr int kNumRootPages = 5;   // TOCAR, ACORDE, MODO, TEMPO, SOM
+constexpr int kNumRootPages = 6;   // TOCAR, ACORDE, MODO, TEMPO, SOM, EFEITOS
 constexpr int kPageSound = 4;
-constexpr int kNumMenuPages = 11;  // as da raiz e as subpáginas da SOM
+constexpr int kPageFx = 5;
+constexpr int kNumMenuPages = 13;  // as da raiz e as 7 subpáginas da SOM
 extern const MenuPage kMenuPages[kNumMenuPages];
 const char* menu_item_name(int id);
 bool menu_item_is_action(int id);
@@ -172,6 +177,13 @@ struct EngineState {
   uint8_t rep_div = 1;               // 1/8
   uint8_t rep_gate = 50;             // duração do pulso do repeat, % da divisão
 
+  // Efeitos, o que vale para os dois sons (página EFEITOS). Os de cada som ficam no som (sound.h).
+  bool fx_on = true;                      // false: tudo desligado, o som seco
+  uint8_t dly_div = kDelayDivDefault;     // índice em kDelayDivs: 1/8 pontuada
+  uint8_t dly_fb = 40;                    // retorno do delay, 0..90%
+  uint8_t dly_tone = 60;                  // cor dos ecos, 0..100% (escuro a claro)
+  uint8_t reverb = 25;                    // mistura do reverb, 0..100%
+
   // Notas.
   bool note_down[kMaxKeys] = {};
   uint8_t note_of_key[kMaxKeys] = {};
@@ -222,6 +234,8 @@ class Engine {
   void set_strum(int ms, bool down);
   void set_arp(int pattern, int div);
   void set_repeat(int div, int gate);
+  // Efeitos gerais (página EFEITOS): p é um FxParam de synth.h.
+  void set_fx(int p, int v);
   static void menu_value(const EngineState& e, int id, char* out, int max);  // "" nas ações
   // Sons e slots do usuário (menu SOM). set_param recebe o valor na unidade de kParams.
   void set_sound(int layer, int id);

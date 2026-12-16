@@ -1,7 +1,11 @@
-// Síntese: duas camadas (acorde e notas), cada uma com o seu som (sound.h), filtro, LFO e chorus, e um
-// reverb na mistura. Cada voz tem dois osciladores, um envelope e o glide; o filtro, o chorus e o
-// reverb são os do benchmark (bench/dsp/dsp.h).
-// A lógica manda comandos por uma fila sem trava; o áudio os aplica no início de cada bloco.
+// Síntese: duas camadas (acorde e notas), cada uma com o seu som (sound.h), e os efeitos.
+// Cada voz tem dois osciladores, um envelope e o glide. O caminho de cada camada:
+//   vozes → filtro → drive → flanger → chorus → tape → mistura, e o envio do som ao delay
+// e depois, para as duas camadas juntas:
+//   mistura + delay (bus único, no BPM, pingue-pongue) → reverb → soma mono no alto-falante → volume
+// O filtro, o chorus e o reverb são os do benchmark (bench/dsp/dsp.h); drive, tape, flanger e delay
+// estão em fx.h. A lógica manda comandos por uma fila sem trava; o áudio os aplica no início de cada
+// bloco.
 #pragma once
 #include <stdint.h>
 #include <string.h>
@@ -9,6 +13,7 @@
 #include <atomic>
 
 #include "dsp.h"
+#include "fx.h"
 #include "sound.h"
 
 namespace openchord {
@@ -30,6 +35,18 @@ enum CmdType : uint8_t {
   kCmdBend,     // value = -8192..8191 (±2 semitons)
   kCmdVibrato,  // value = 0..100 (o vibrato do joystick, além do LFO do som)
   kCmdJack,     // value = 1: fone, estéreo; 0: alto-falante, soma mono (layer ignorado)
+  kCmdTempo,    // value = BPM: o delay segue o tempo (layer ignorado)
+  kCmdFx,       // note = FxParam, value: os ajustes gerais da página EFEITOS (layer ignorado)
+};
+
+// Ajustes gerais dos efeitos (página EFEITOS); os de cada som estão em sound.h.
+enum FxParam : uint8_t {
+  kFxOn,         // 1: efeitos ligados; 0: tudo desligado (o som seco), em 5 ms
+  kFxDelayDiv,   // divisão do delay, índice em kDelayDivs
+  kFxDelayFb,    // retorno do delay, 0..90
+  kFxDelayTone,  // cor dos ecos, 0..100 (escuro a claro)
+  kFxReverb,     // mistura do reverb, 0..100
+  kNumFxParams
 };
 
 struct SynthCmd {
@@ -108,6 +125,15 @@ class Synth {
   VoiceView voice(int layer, int i) const;
   int16_t param(int layer, int p) const { return layers_[layer].snd.v[p]; }
   bool stereo() const { return stereo_; }
+  // Delay: tempo pedido (amostras), o que soa agora, o pico dos ecos e a memória da linha (nullptr:
+  // sem memória). O pico é escrito pelo áudio e lido pelo painel.
+  int delay_time() const { return delay_.time(); }
+  int delay_current() const { return delay_.current(); }
+  float delay_peak() const { return dly_peak_.load(std::memory_order_relaxed); }
+  const void* delay_memory() const { return delay_.memory(); }
+  bool fx_on() const { return fx_on_; }
+  // Testes: quantos floats subnormais há no estado dos efeitos e do reverb (0 depois de um silêncio).
+  int subnormals() const;
 
  private:
   struct Osc {
@@ -129,6 +155,8 @@ class Synth {
     uint8_t lfo_dest;
     float glide;       // amostras para o glide chegar à nota (0 = sem glide)
     float width, chorus, gain;
+    float send;        // envio ao delay
+    bool tails;        // algum insert com memória ligado: a camada roda mesmo sem vozes
   };
   struct NoteVoice {
     Osc osc[2];
@@ -149,7 +177,13 @@ class Synth {
     uint8_t stack[kVoicesPerLayer] = {};  // notas seguradas no lead mono, a última no topo
     int stack_n = 0;
     dsp::Svf filt;
+    Drive drive;
+    Flanger flanger;
     dsp::Chorus chorus;
+    FxRamp chorus_ramp;
+    float chorus_amt = 0;  // a última mistura ligada, para a rampa descer dela
+    Tape tape;
+    float send = 0;        // envio ao delay no fim do último bloco
     float bright = 0.6f;
     float bend = 1.f;      // fator de frequência
     float vib_depth = 0;   // vibrato do joystick, 0..1
@@ -167,10 +201,19 @@ class Synth {
   void glide_to(Layer& ly, NoteVoice& v, uint8_t note);
   void render_voice(Layer& ly, NoteVoice& v, float mod, float pw, float* bl, float* br, int n);
   void render_block(float* L, float* R, int n);
+  void render_fx(Layer& ly, float* bl, float* br, int n, bool& sent, float g1);
+  void set_fx(int p, int v);
 
   CmdQueue queue_;
   Layer layers_[kNumLayers];
   dsp::Reverb reverb_;
+  Delay delay_;
+  float bus_[2][kMaxBlock];  // envio das camadas ao delay
+  bool fx_on_ = true;
+  FxRamp fx_ramp_;           // liga e desliga geral
+  int bpm_ = 120, dly_div_ = kDelayDivDefault, dly_fb_ = 40, dly_tone_ = 60;
+  float rev_mix_ = 0.25f;
+  std::atomic<float> dly_peak_{0};
   float volume_ = 0.8f;
   bool stereo_ = false;
   uint32_t clock_ = 0;
