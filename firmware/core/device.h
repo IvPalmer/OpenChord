@@ -34,6 +34,7 @@ class Device {
   const Config& config() const { return cfg_; }
   const InputState& input() const { return input_.state(); }
   const EngineState& engine() const { return engine_.state(); }
+  Engine& engine_for_test() { return engine_; }  // ajustes diretos nos testes, sem o menu
   const Synth& synth() const { return synth_; }
   const MidiOut& midi() const { return midi_; }
   const EventList& last_events() const { return events_; }
