@@ -46,7 +46,7 @@ O clone do KY-040 pode ter um eixo de outro comprimento. Depois de medir, o cort
 
 | O que | Como | Esperado | Parâmetro |
 | --- | --- | --- | --- |
-| Alcance dos botões (mapa de controles v2) | imprimir `hardware/cad/exports/base/gabarito_tampa_a4.pdf` em A4 a 100 % (a régua tem de dar 100 mm), segurar uma tecla da frente e alcançar cinza, amarelo e vermelho | alcança sem soltar a tecla | posição da fileira das funções (`montagem.py`, `FIOS_FUNCOES` e o arranjo v2l) |
+| Alcance dos botões (mapa de controles v2) | imprimir `hardware/cad/exports/base/gabarito_tampa_a4.pdf` em A4 a 100 % (a régua tem de dar 100 mm), segurar uma tecla da frente e alcançar HOLD, SOM e MODO | alcança sem soltar a tecla | posição da fileira das funções (`montagem.py`, `FIOS_FUNCOES` e o arranjo v2l) |
 | Capa MX da frente e uma de trás larga | imprimir `capa_mx_frente_1-3-5-7.stl` e `capa_mx_tras_2.stl` e pôr na Redragon | entra sem folga lateral perceptível e sem forçar | `chave_mx.ENCAIXE_FOLGA`, `teclas.VAO` |
 | Knob do encoder no eixo do KY-040 | imprimir `knob_encoder.stl` (de cabeça para baixo) e encaixar no eixo, antes de cortar | entra com leve pressão e não gira em falso | `knob.FOLGA_EIXO` (`parts/knob_encoder.py`) |
 | Torre suspensa do canto de trás à direita | imprimir o casco com suporte só sob ela e apertar o M2 × 6 | a porca não gira e o plástico acima dela não trinca | `gabinete.TORRE_SUSPENSA_PISO` |

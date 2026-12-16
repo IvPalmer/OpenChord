@@ -33,10 +33,10 @@ for (const v of [['#111111', '#222222'], ['#111111', '#222222', '#333333', '#444
 // Tinta: preto ou branco pelo contraste.
 check(tinta('#000000') === '#ffffff', 'preto: tinta branca');
 check(tinta('#ffffff') === '#000000', 'branco: tinta preta');
-check(tinta('#4a5059') === '#ffffff', 'tampa padrão: branca');
-check(tinta('#c2c6cc') === '#000000', 'HOLD padrão: preta');
-check(tinta('#f0da2c') === '#000000', 'SOM padrão: preta');
-check(tinta('#e23d31') === '#000000', 'MODO padrão: preta');
+check(tinta('#83443b') === '#ffffff', 'tampa padrão (terracota): branca');
+check(tinta('#7a7a7a') === '#000000', 'HOLD padrão (cinza): preta');
+check(tinta('#a97945') === '#000000', 'SOM padrão (caramelo): preta');
+check(tinta('#9c5324') === '#ffffff', 'MODO padrão (laranja queimado): branca');
 check(tinta('#1E3A8A') === '#ffffff', 'azul escuro, maiúsculas: branca');
 check(tinta('#777777') === '#000000' && tinta('#757575') === '#ffffff', 'a virada fica no cinza do meio (L ≈ 0,18)');
 

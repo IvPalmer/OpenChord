@@ -87,8 +87,13 @@ COLORS = {
     "wire_black": (0.12, 0.12, 0.12),
     "ic": (0.15, 0.15, 0.16),
     "chip_ceramic": (0.70, 0.62, 0.45),
-    "case": (0.86, 0.84, 0.80),
-    "case_top": (0.22, 0.24, 0.27),
+    # cores escolhidas pelo Palmer (2026-12-16): laterais creme #ffeed4, tampa terracota #83443b,
+    # botões HOLD cinza #7a7a7a, SOM caramelo #a97945, MODO laranja queimado #9c5324
+    "case": (1.0, 0.9333, 0.8314),
+    "case_top": (0.5137, 0.2667, 0.2314),
+    "fn_hold": (0.4784, 0.4784, 0.4784),
+    "fn_som": (0.6627, 0.4745, 0.2706),
+    "fn_modo": (0.6118, 0.3255, 0.1412),
     "keepout": (1.0, 0.3, 0.3),
 }
 

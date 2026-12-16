@@ -97,7 +97,7 @@ class Config:
     rj_gx: float = 0.0  # RJ45 ao lado da carcaça da tecla 6 (para o relatório)
 
 
-CORES_FUNCOES = ("cap_grey", "plastic_yellow", "plastic_red")  # HOLD, SOM e MODO, da esquerda para a direita
+CORES_FUNCOES = ("fn_hold", "fn_som", "fn_modo")  # HOLD, SOM e MODO, da esquerda para a direita
 
 
 def knob_medidas(zt: float) -> dict:
@@ -133,7 +133,7 @@ def base() -> Config:
 
     Tampa: coluna da esquerda com o joystick na frente (polegar esquerdo), o encoder atrás dele no
     mesmo eixo e o alto-falante atrás do encoder; à direita, o bloco das 7 teclas MX (1-3-5-7 na
-    frente, 2-4-6 atrás) e, atrás dele, uma fileira com as 3 funções (cinza, amarela, vermelha) e o OLED.
+    frente, 2-4-6 atrás) e, atrás dele, uma fileira com as 3 funções (HOLD, SOM e MODO) e o OLED.
     Fundo: DEV-KIT atrás à direita, deitada, com USB-A e RJ45 nas aberturas da parede da direita (a
     RJ45 à direita da tecla 6, não embaixo dela); LiPo na frente à direita, sob as teclas; à
     esquerda, a HW-189 num berço na parede, o MH-CD42 e a gangorra; no meio, TDA1308, PCM5102 e o
