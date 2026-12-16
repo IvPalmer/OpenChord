@@ -694,10 +694,10 @@ static void test_tempo() {
   Bench b;
   const EngineState& e = b.dev.engine();
   CHECK(e.bpm == 120 && !e.clock_out);
-  // Menu TEMPO (a quarta página): bpm de 1 em 1.
+  // Menu TEMPO (a quinta página): bpm de 1 em 1.
   b.click_enc();
-  b.turn(3);
-  CHECK(e.menu_level == 1 && e.menu_page == 3);
+  b.turn(kPageTempo);
+  CHECK(e.menu_level == 1 && e.menu_page == kPageTempo);
   CHECK_STR(kMenuPages[e.menu_page].name, "TEMPO");
   b.click_enc();
   b.click_enc();
@@ -766,7 +766,7 @@ static void test_tempo() {
   Bench c;
   const EngineState& ce = c.dev.engine();
   c.click_enc();
-  c.turn(3);
+  c.turn(kPageTempo);
   c.click_enc();
   c.turn(2);
   CHECK(ce.menu_item == 2);
@@ -807,13 +807,14 @@ static void test_mode_select() {
   printf("modos pelo vermelho (issue #8)\n");
   Bench b;
   const EngineState& e = b.dev.engine();
-  const Mode order[] = {kModeNote, kModeStrum, kModeArp, kModeRepeat, kModeChord};
+  const Mode order[] = {kModeNote, kModeStrum, kModeArp, kModeRepeat, kModeLoop, kModeChord};
   for (Mode m : order) {
     b.tap_fn(2);
     CHECK(e.mode == m && e.overlay == kOvMode);
   }
   // Vermelho + tecla 1–7: modo direto. A tecla não toca, nem ao soltar, e o soltar do vermelho
-  // não avança o modo. 6 e 7 (SEQ e LOOP) ainda não existem: avisam "em breve" e o modo fica.
+  // não avança o modo. 6 (SEQ) ainda não existe: avisa "em breve" e o modo fica. 7 é o LOOP (o estilo
+  // do acorde fica).
   b.with_red([&] { b.press(3); b.release(3); });
   CHECK(e.mode == kModeArp && e.style == kModeArp && !e.chord_on);
   b.with_red([&] { b.press(1); b.release(1); });
@@ -823,7 +824,7 @@ static void test_mode_select() {
   b.with_red([&] { b.press(5); b.release(5); });
   CHECK(e.mode == kModeRepeat && e.overlay == kOvSoon && e.soon == kSoonMode && e.ov_arg == kModeSeq);
   b.with_red([&] { b.press(6); b.release(6); });
-  CHECK(e.mode == kModeRepeat && e.overlay == kOvSoon && e.ov_arg == kModeLoop);
+  CHECK(e.mode == kModeLoop && e.style == kModeRepeat && e.overlay == kOvMode);
   b.with_red([&] { b.press(0); b.release(0); });
   CHECK(e.mode == kModeChord);
   // Soltar o vermelho antes da tecla: o soltar da tecla também não toca.
@@ -1325,7 +1326,7 @@ static void test_hold_and_note_mode() {
   CHECK(!b.dev.engine().chord_on);
   CHECK(b.count(0x80, -1, mark) == 4);
   // Desligar o hold solta o acorde retido.
-  for (int i = 0; i < 4; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → ACORDE
+  for (int i = 0; i < 5; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → LOOP → ACORDE
   CHECK(b.dev.engine().mode == kModeChord);
   b.press(1);
   b.release(1);
@@ -1555,7 +1556,7 @@ static void test_joy_maps() {
     if (b.midi[i] == 0xE0) last_bend = b.midi[i + 1] | (b.midi[i + 2] << 7);
   CHECK(e.mode == kModeNote && last_bend == 8192 && b.count(0xE1, -1, mark) >= 1);
   b.joy(0, 0);
-  for (int i = 0; i < 4; i++) b.tap_fn(2);
+  for (int i = 0; i < 5; i++) b.tap_fn(2);
   CHECK(e.mode == kModeChord);
 }
 
@@ -1578,7 +1579,7 @@ static void test_function_shift() {
   b.tap_fn(1);
   CHECK(b.dev.engine().sound[kLayerNote] == 6);
   // Vermelho + girar: oitava do acorde.
-  for (int i = 0; i < 4; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → ACORDE
+  for (int i = 0; i < 5; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → LOOP → ACORDE
   b.hal.set_fn(2, true);
   b.run(6);
   b.turn(1);
@@ -1862,8 +1863,8 @@ static void test_v2_encoder_and_favorites() {
   Bench b14(14);
   b14.with_fn(1, [&] { b14.press(9); b14.release(9); });
   CHECK(b14.dev.engine().sound[kLayerChord] == 2 && b14.midi_n == 0);
-  // SEQ e LOOP ainda não existem; o toque do vermelho os pula.
-  CHECK(mode_ready(kModeRepeat) && !mode_ready(kModeSeq) && !mode_ready(kModeLoop));
+  // O SEQ ainda não existe; o toque do vermelho o pula. O LOOP existe.
+  CHECK(mode_ready(kModeRepeat) && !mode_ready(kModeSeq) && mode_ready(kModeLoop));
   CHECK_STR(mode_name(kModeSeq), "SEQ");
   CHECK_STR(mode_name(kModeLoop), "LOOP");
 }
@@ -1871,7 +1872,7 @@ static void test_v2_encoder_and_favorites() {
 // Mapa v2: todo atalho tem um item no menu (TOCAR, ACORDE e SOM; MODO e TEMPO têm testes próprios).
 static void test_v2_menu() {
   printf("mapa v2: itens do menu para cada atalho (issue #8)\n");
-  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS", "JOYSTICK", "PRESET", "SISTEMA"};
+  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "LOOP", "TEMPO", "SOM", "EFEITOS", "JOYSTICK", "PRESET", "SISTEMA"};
   for (int p = 0; p < kNumRootPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
   Bench b;
   const EngineState& e = b.dev.engine();
@@ -1889,11 +1890,14 @@ static void test_v2_menu() {
   b.click_enc();
   b.turn(1);
   CHECK(e.mode == kModeNote && e.overlay == kOvNone);
-  b.turn(4);  // STRUM, ARP, REPEAT e, pulando SEQ e LOOP, ACORDE
+  b.turn(5);  // STRUM, ARP, REPEAT e, pulando o SEQ, LOOP e ACORDE
   CHECK(e.mode == kModeChord);
   b.turn(-1);
+  CHECK(e.mode == kModeLoop);
+  b.turn(-1);
   CHECK(e.mode == kModeRepeat);
-  b.turn(1);
+  b.turn(2);  // LOOP e ACORDE
+  CHECK(e.mode == kModeChord);
   b.click_enc();
   b.turn(1);
   b.click_enc();
@@ -1960,7 +1964,7 @@ static void test_v2_menu() {
   b.release(4);
   b.menu_close();
   // SOM: som e brilho de cada camada.
-  b.menu_item(4, 0);
+  b.menu_item(kPageSound, 0);
   b.turn(1);
   CHECK(e.sound[kLayerChord] == 1);
   b.click_enc();
@@ -3033,7 +3037,7 @@ static void test_fx_menu() {
   printf("  tap: %d BPM, delay %d amostras\n", e.bpm, b.dev.synth().delay_time());
   CHECK(e.bpm == 100 && b.dev.synth().delay_time() == delay_samples(100, 3));
   // TEMPO > bpm também.
-  b.menu_item(3, 0);
+  b.menu_item(kPageTempo, 0);
   b.turn(20);
   b.render_peak(1);
   CHECK(e.bpm == 120 && b.dev.synth().delay_time() == 12000);

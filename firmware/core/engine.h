@@ -8,8 +8,9 @@
 //                       EMPRESTIMO, TENSOES; no EXPRESSAO, bend, vibrato e filtro no acorde); no
 //                       modo nota, bend (←→) e vibrato (↑)
 //   clique do joystick  STOP. Com uma tecla de acorde apertada: trava nela o que o modo do joystick
-//                       produz (no centro, destrava). Com o vermelho apertado: tap tempo. No SEQ e
-//                       no LOOP: transporte
+//                       produz (no centro, destrava). Com o vermelho apertado: tap tempo. No LOOP:
+//                       transporte do looper (o clique vale ao soltar; segurar 0,5 s para); no SEQ,
+//                       em breve
 //   encoder             sempre, com ou sem tecla e em qualquer modo: girar = tom; apertar e girar
 //                       = escala; clique = menu; segurar parado 0,5 s = volta um nível
 // Os botões têm nome de função, porque as cores vão ser configuráveis: HOLD (fn 0, hoje cinza),
@@ -26,7 +27,7 @@
 // página EFEITOS tem o que vale para os dois sons: ligar e desligar tudo, o delay (divisão no BPM,
 // retorno, cor) e o reverb. A JOYSTICK escolhe o modo do joystick. A página PRESET grava e carrega
 // P1–P4 (preset.h; gravar por cima pede confirmação), e a SISTEMA tem os tempos de escurecer e dormir,
-// a bateria e a USB (power.h).
+// a bateria e a USB (power.h). A LOOP tem o transporte, a trilha, o mixer e apagar (looper.h).
 // Os toques disparam ao soltar; giro, combinação ou pressão longa (0,5 s) consomem o toque. Tecla
 // e botão a até 30 ms um do outro valem como tocar: a tecla soa na hora e o atalho não vale.
 //
@@ -45,8 +46,9 @@
 
 namespace openchord {
 
-// Na ordem do vermelho e de vermelho + tecla 1–7. SEQ e LOOP ainda não existem: escolhê-los mostra
-// "em breve" e o modo não muda (mode_ready).
+// Na ordem do vermelho e de vermelho + tecla 1–7. O SEQ ainda não existe: escolhê-lo mostra "em
+// breve" e o modo não muda (mode_ready). O LOOP toca acordes no último estilo de acorde, e o clique do
+// joystick é o transporte do looper; sem memória para o looper, ele também não entra.
 enum Mode : uint8_t {
   kModeChord, kModeNote, kModeStrum, kModeArp, kModeRepeat, kModeSeq, kModeLoop, kNumModes
 };
@@ -57,8 +59,29 @@ enum Overlay : uint8_t {
   kOvNone, kOvVolume, kOvBright, kOvSound, kOvScale, kOvKey, kOvOctave, kOvChordOctave,
   kOvMode, kOvHold, kOvStop, kOvJack, kOvInversion, kOvKeyOctave, kOvLock, kOvLocksCleared,
   kOvBpm, kOvTap, kOvModeParam, kOvSoon, kOvFav, kOvHoldPress, kOvSaved,
-  kOvPreset, kOvPresetEmpty, kOvPresetSaved, kOvBattery, kOvResumed,
+  kOvPreset, kOvPresetEmpty, kOvPresetSaved, kOvBattery, kOvResumed, kOvLoop,
 };
+
+// Avisos do looper (kOvLoop): qual, em EngineState::loop_msg.
+enum LoopMsg : uint8_t {
+  kLmState,        // o estado novo (clique com o menu aberto)
+  kLmTrack,        // trilha escolhida (MODO + girar)
+  kLmRecTrack,     // gravando: a trilha não muda
+  kLmLimit,        // a primeira gravação fechou no fim da memória
+  kLmTempoLocked,  // com loop, o BPM não muda
+  kLmNoMemory,     // sem PSRAM: o looper está desligado
+  kLmUndo,         // desfeito (ov_arg: a trilha; -1: o loop inteiro)
+  kLmNothing,      // nada a desfazer
+  kLmCleared,      // apagado (ov_arg: a trilha; -1: o loop inteiro)
+  kLmEmptyTrack,   // apagar uma trilha vazia
+  kLmHoldStop,     // segurando o clique: o progresso até parar
+};
+const char* loop_state_name(int st);  // "VAZIO", "ESPERA", "GRAVANDO", "TOCANDO", "SOMANDO", "PARADO"
+
+// Legendas do clique do joystick e do MODO no modo m, para o simulador (o painel mostra ao passar o
+// mouse).
+enum HintControl : uint8_t { kHintJoyClick, kHintModo, kNumHints };
+const char* control_hint(int control, int m);
 
 // O que ainda não existe e mostra "em breve" (kOvSoon). Os PRs seguintes trocam o aviso pela função.
 enum Soon : uint8_t { kSoonMode, kSoonTransport };
@@ -94,6 +117,8 @@ enum MenuItemId : uint8_t {
   kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock,
   kMiClearLocks,                                                                // ACORDE
   kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate,     // MODO
+  kMiLoopTransport, kMiLoopStop, kMiLoopTrack, kMiLoopLevel, kMiLoopMute, kMiLoopPan,
+  kMiLoopMaster, kMiLoopBars, kMiLoopUndo, kMiLoopClear, kMiLoopClearAll,       // LOOP
   kMiBpm, kMiTap, kMiClockOut,                                                  // TEMPO
   kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiFav1,          // SOM, e os
   kMiFavLast = kMiFav1 + kNumFavs - 1,                                          // 7 favoritos
@@ -115,13 +140,15 @@ struct MenuPage {
   uint8_t items[16];
   uint8_t parent;  // página de onde se entra (kNoParent nas da raiz)
 };
-constexpr int kNumRootPages = 9;   // TOCAR, ACORDE, MODO, TEMPO, SOM, EFEITOS, JOYSTICK, PRESET, SISTEMA
-constexpr int kPageSound = 4;
-constexpr int kPageFx = 5;
-constexpr int kPageJoy = 6;
-constexpr int kPagePreset = 7;
-constexpr int kPageSystem = 8;
-constexpr int kNumMenuPages = 16;  // as da raiz e as 7 subpáginas da SOM
+constexpr int kNumRootPages = 10;  // TOCAR, ACORDE, MODO, LOOP, TEMPO, SOM, EFEITOS, JOYSTICK, PRESET, SISTEMA
+constexpr int kPageLoop = 3;
+constexpr int kPageTempo = 4;
+constexpr int kPageSound = 5;
+constexpr int kPageFx = 6;
+constexpr int kPageJoy = 7;
+constexpr int kPagePreset = 8;
+constexpr int kPageSystem = 9;
+constexpr int kNumMenuPages = 17;  // as da raiz e as 7 subpáginas da SOM
 extern const MenuPage kMenuPages[kNumMenuPages];
 const char* menu_item_name(int id);
 bool menu_item_is_action(int id);
@@ -154,7 +181,7 @@ struct EngineState {
   uint8_t edit_layer = kLayerChord;  // camada das subpáginas do editor
   Sound user[kNumUserSlots] = {};
   uint8_t save_slot = 0;             // slot do item "gravar em" (0..7)
-  bool confirm = false;              // gravar por cima: esperando o segundo clique
+  bool confirm = false;              // gravar por cima ou apagar: esperando o segundo clique
 
   // Acorde.
   bool chord_on = false;       // há acorde soando (segurado ou em hold)
@@ -200,6 +227,23 @@ struct EngineState {
   uint8_t dly_fb = 40;                    // retorno do delay, 0..90%
   uint8_t dly_tone = 60;                  // cor dos ecos, 0..100% (escuro a claro)
   uint8_t reverb = 25;                    // mistura do reverb, 0..100%
+
+  // Looper (looper.h). loop é o estado do transporte (LoopState; a ESPERA só existe aqui); o resto
+  // vem do áudio a cada tique. Nada disso vai para os presets nem para a flash.
+  bool loop_ok = false;             // há memória para o looper
+  uint8_t loop = kLoopEmpty;        // LoopState
+  uint8_t loop_track = 0;           // trilha escolhida (MODO + girar, LOOP > trilha), 0..3
+  uint8_t loop_rec = 0;             // trilha gravando (GRAVANDO, SOMANDO)
+  uint8_t loop_content = 0;         // bit por trilha com conteúdo
+  bool loop_undo = false;           // há o que desfazer
+  uint32_t loop_len = 0;            // quadros do loop (na primeira gravação, onde fecha; 0 aberta)
+  uint32_t loop_pos = 0;            // quadro da volta (na primeira gravação aberta, quadros gravados)
+  uint8_t loop_bars = 0;            // LOOP > compassos: 0 livre, 1..8
+  uint8_t loop_level[kLoopTracks] = {100, 100, 100, 100};
+  bool loop_mute[kLoopTracks] = {};
+  int8_t loop_pan[kLoopTracks] = {};  // -50..50
+  uint8_t loop_master = 100;
+  uint8_t loop_msg = kLmState;      // kOvLoop: qual aviso
 
   // Presets P1–P4 (preset.h). preset_sel: o do item da página PRESET.
   Preset preset[kNumPresets] = {};
@@ -296,7 +340,10 @@ class Engine {
   // Energia. sleep_blocks: o que a lógica impede (kBlockSound, kBlockRunning, kBlockTransport,
   // kBlockClock); set_times: os índices da página SISTEMA; set_power: o que a Device decidiu e mediu.
   uint8_t sleep_blocks() const;
-  bool transport_active() const { return false; }  // SEQ e LOOP: gravação e transporte, com o looper
+  // Gravando, tocando ou somando no looper: não dorme.
+  bool transport_active() const { return s_.loop == kLoopRec || s_.loop == kLoopPlay || s_.loop == kLoopDub; }
+  // Bloqueado pelo looper: com loop (ou gravando o primeiro) o BPM não muda.
+  bool tempo_locked() const { return s_.loop != kLoopEmpty && s_.loop != kLoopArmed; }
   void set_times(int dim, int sleep);
   uint32_t dim_ms() const { return 1000u * kDimTimes[s_.dim_time]; }
   uint32_t sleep_ms() const { return 1000u * kSleepTimes[s_.sleep_time]; }
@@ -335,6 +382,23 @@ class Engine {
   void apply(const Preset& p);
   void transport();
   void soon(Soon what, int arg);
+  // Looper: o clique do joystick no LOOP (e LOOP > transporte), segurar (LOOP > parar), a primeira
+  // nota na ESPERA, a trilha e o mixer. loop_cmd manda e conta o comando; loop_sync lê o áudio.
+  void loop_click();
+  void loop_stop();
+  void loop_begin();
+  void loop_select(int d);
+  void loop_clear(int t);
+  void loop_clear_all();
+  void loop_undo();
+  void loop_set(int op, int t, int v);
+  void loop_cmd(uint8_t op, uint8_t track, int value);
+  void loop_notice(LoopMsg m, int arg = 0);
+  void loop_sync();
+  void loop_clock_start(uint32_t pulse);
+  void loop_clock_stop();
+  uint32_t loop_pulse() const;
+  void loop_joy(uint32_t now_ms);
   void enc_turn(int d);
   void enc_click();
   void menu_turn(int d);
@@ -412,8 +476,19 @@ class Engine {
   bool seq_gate_on_ = false;
   int seq_last_ = -1;    // última nota do aleatório (índice), para não repetir
   uint32_t rng_ = 0x2545F491u;
-  // MIDI clock: acumulador inteiro (bpm × 24 contra 60 000 ms), sem escorregar.
+  // MIDI clock: acumulador inteiro (bpm × 24 contra 60 000 ms), sem escorregar. Com o loop andando,
+  // os pulsos seguem a posição dele (clk_next_: o próximo pulso, contado desde o começo do loop).
   uint32_t clk_ms_ = 0, clk_acc_ = 0;
+  bool clk_loop_ = false;       // os pulsos vêm do loop
+  bool clk_wait_ = false;       // clock ligado com o loop tocando: o start sai na próxima volta
+  uint32_t clk_cycle_ = 0;      // a volta em que ligou
+  uint32_t clk_next_ = 0;
+  // Looper: comandos mandados (comparados com os aplicados pelo áudio), o clique do joystick no LOOP
+  // (apertado, quando, se já virou pressão longa) e quantos limites o áudio já avisou.
+  uint32_t loop_sent_ = 0, loop_limits_ = 0, loop_played_ = 0;
+  bool loop_synced_ = true;     // o estado publicado já inclui o último comando mandado
+  bool joy_down_ = false, joy_long_ = false;
+  uint32_t joy_at_ = 0;
   // Tap tempo: hora do último toque e os últimos intervalos.
   static constexpr int kTapIntervals = 4;
   uint32_t tap_last_ = 0;

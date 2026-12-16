@@ -53,6 +53,10 @@ struct Config {
   uint8_t chord_base_note = 48;  // C3: fundamental do grau 1 em dó, oitava 0
   uint8_t note_base_note = 60;   // C4: grau 1 do modo nota, oitava 0
   bool chord_bass = true;        // dobra a fundamental uma oitava abaixo
+
+  // Looper: segundos por trilha (looper.h). Na placa, 20 (4 trilhas e o desfazer: 19,2 MB da PSRAM);
+  // o simulador usa menos, para caber na memória do WASM. 0 desliga o looper.
+  uint8_t loop_seconds = 20;
 };
 
 // 7 teclas: C0..C6 = graus 1..7.
