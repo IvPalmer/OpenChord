@@ -20,7 +20,7 @@
 //  5 V -> 2 e 4   3V3 -> 1 e 17   GND -> 6, 9, 14, 20, 25, 30, 34, 39
 //  Conferir na serigrafia e com multímetro antes de soldar.
 // CD74HC4067: canal selecionado por S0..S3, sinal no SIG (ADC1).
-#define PIN_MUX_SIG 20  // ADC1 canal 4. Plano do modelo 3D: GPIO20 ou GPIO22
+#define PIN_MUX_SIG 20  // ADC1 canal 4; fixado no modelo 3D (PR #4, hardware/cad/pinagem.py)
 #define PIN_MUX_S0 0    // PROPOSTA
 #define PIN_MUX_S1 1    // PROPOSTA
 #define PIN_MUX_S2 36   // PROPOSTA: pino de strapping, por isso só como saída
@@ -28,8 +28,8 @@
 
 // KY-023 (alimentado em 3V3): eixos no ADC1; o clique vai pelo C15 do multiplexador, com o
 // seu próprio pull-up de 10 kΩ: atrás do multiplexador não há o pull-up interno do GPIO.
-#define PIN_JOY_X 21  // PROPOSTA, ADC1 canal 5
-#define PIN_JOY_Y 22  // PROPOSTA, ADC1 canal 6
+#define PIN_JOY_X 21  // ADC1 canal 5; fixado no modelo 3D (PR #4)
+#define PIN_JOY_Y 22  // ADC1 canal 6; fixado no modelo 3D (PR #4)
 
 // KY-040.
 #define PIN_ENC_A 47   // CLK, PROPOSTA
