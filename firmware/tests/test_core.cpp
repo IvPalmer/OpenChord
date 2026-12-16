@@ -990,6 +990,10 @@ static void test_menu_pages() {
         probe.arp_div = probe.rep_div = (uint8_t)(v % kNumDivisions);
         probe.rep_gate = 90;
         probe.clock_out = v & 1;
+        probe.fx_on = v & 1;
+        probe.dly_div = (uint8_t)(v % kNumDelayDivs);
+        probe.dly_fb = 90;
+        probe.dly_tone = probe.reverb = 100;
         probe.key = (int8_t)(v % 12);
         probe.scale = (int8_t)(v % kNumScales);
         probe.mode = (Mode)(v % kNumModes);
@@ -2208,6 +2212,17 @@ static void test_factory_presets() {
     ranges = ranges && memcmp(&t, &s, sizeof s) == 0;
   }
   CHECK(names && ranges && kNumFactory >= 8 && kNumFactory <= 12);
+  // Efeitos de fábrica (PR 3b): cada efeito aparece em pelo menos um som; tape no teclado macio
+  // (FELTRO), delay no pluck (GOTA), drive no órgão (TUBO), flanger no pad de pulso (BRUMA).
+  int used[4] = {0, 0, 0, 0};
+  for (int p = 0; p < kNumFactory; p++) {
+    used[0] += kFactory[p].v[kSpDrive] > 0;
+    used[1] += kFactory[p].v[kSpTape] > 0;
+    used[2] += kFactory[p].v[kSpFlanger] > 0;
+    used[3] += kFactory[p].v[kSpDelay] > 0;
+  }
+  CHECK(used[0] && used[1] && used[2] && used[3]);
+  CHECK(kFactory[8].v[kSpTape] > 0 && kFactory[2].v[kSpDelay] > 0 && kFactory[3].v[kSpDrive] > 0 && kFactory[7].v[kSpFlanger] > 0);
   // Cada um, nas duas camadas, a volume 100, no fone e no alto-falante: acorde de 6 notas em hold e
   // 3 notas por cima, 1,5 s. Sem NaN, sem silêncio e sem passar de 1 antes do limitador.
   for (int p = 0; p < kNumFactory; p++)
@@ -2767,16 +2782,11 @@ static void test_voice_budget() {
   CHECK(b.dev.synth().active_voices(kLayerNote) == 0);
 }
 
-// Pior caso: 2 camadas × 8 vozes × 2 osciladores, todos FM (o motor mais caro), com LFO, chorus nas
-// duas camadas, filtro, reverb e o fone (estéreo). O menor de 5 tempos, para fugir do ruído da máquina.
-static void test_render_cost() {
-  printf("custo do áudio no host (pior caso: 8 + 8 vozes, 32 osciladores FM)\n");
-  Sound s = kFactory[1];
-  s.v[kSpWave2] = kWaveFm;
-  s.v[kSpLevel2] = 50;
-  s.v[kSpChorus] = 50;
-  s.v[kSpLfoDepth] = 30;
-  s.v[kSpSustain] = 100;
+// Pior caso: 2 camadas × 8 vozes × 2 osciladores, todos FM (o motor mais caro), com LFO, filtro,
+// reverb e o fone (estéreo). Duas medidas: só com o chorus nas duas camadas (o pior caso do PR 3a) e
+// com todos os efeitos ligados nas duas (drive, flanger com retorno, chorus, tape e o envio ao delay
+// no máximo). O menor de 5 tempos, para fugir do ruído da máquina.
+static double render_cost(const Sound& s) {
   syn_prep(s, kLayerChord);
   g_syn.post_sound(kLayerNote, s);
   for (int l = 0; l < kNumLayers; l++)
@@ -2792,9 +2802,27 @@ static void test_render_cost() {
     double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / blocks;
     best = us < best ? us : best;
   }
-  printf("  %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", best, best / 10.0);
   CHECK(g_syn.active_voices(kLayerChord) == 8 && g_syn.active_voices(kLayerNote) == 8);
-  CHECK(best < 100.0);  // orçamento no host: 10% de um núcleo (ver o plano do firmware, CPU)
+  return best;
+}
+
+static void test_render_cost() {
+  printf("custo do áudio no host (pior caso: 8 + 8 vozes, 32 osciladores FM)\n");
+  Sound s = kFactory[1];
+  s.v[kSpWave2] = kWaveFm;
+  s.v[kSpLevel2] = 50;
+  s.v[kSpChorus] = 50;
+  s.v[kSpLfoDepth] = 30;
+  s.v[kSpSustain] = 100;
+  s.v[kSpDelay] = 0;
+  double base = render_cost(s);
+  printf("  só chorus (o pior caso do PR 3a): %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", base, base / 10.0);
+  double all = render_cost(all_fx(s));
+  bool echoing = g_syn.delay_peak() > 0.f;
+  printf("  todos os efeitos: %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", all, all / 10.0);
+  CHECK(echoing);  // o delay estava mesmo rodando na medida
+  // Orçamento no host: 10% de um núcleo (ver o plano do firmware, CPU).
+  CHECK(base < 100.0 && all < 100.0);
 }
 
 static void test_display() {
