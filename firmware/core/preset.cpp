@@ -18,8 +18,8 @@ static uint32_t get32(const uint8_t* p) {
   return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-static int record_len(int keys, int params) {
-  return 1 + kPresetFields + 3 * keys + kNumLayers * (1 + kSoundName + 2 * params);
+static int record_len(int fields, int keys, int params) {
+  return 1 + fields + 3 * keys + kNumLayers * (1 + kSoundName + 2 * params);
 }
 
 static uint8_t* put_record(uint8_t* p, const Preset& r) {
@@ -48,10 +48,11 @@ static uint8_t* put_record(uint8_t* p, const Preset& r) {
   *p++ = r.dly_fb;
   *p++ = r.dly_tone;
   *p++ = r.reverb;
+  *p++ = r.joy_map;
   for (int k = 0; k < kMaxKeys; k++) {
     *p++ = (uint8_t)r.key_oct[k];
     *p++ = (uint8_t)r.key_inv[k];
-    *p++ = r.key_lock[k];
+    *p++ = (uint8_t)((r.key_lock[k] & 0x0F) | (r.key_lock_map[k] << 4));
   }
   for (int l = 0; l < kNumLayers; l++) {
     *p++ = r.sound_id[l];
@@ -61,9 +62,20 @@ static uint8_t* put_record(uint8_t* p, const Preset& r) {
   return p;
 }
 
-// Lê um registro gravado com keys teclas e params parâmetros por som, e põe tudo na faixa.
-static const uint8_t* get_record(const uint8_t* p, int keys, int params, Preset& r) {
+// Trava gravada: a direção e o modo do joystick dela. Fora da faixa, ou num modo que não escolhe
+// acorde: sem trava. Na versão 1 o byte é só a direção (modo PADRAO).
+static void get_lock(uint8_t v, int version, Preset& r, int k) {
+  int dir = version < 2 ? v : v & 0x0F, map = version < 2 ? kMapDefault : v >> 4;
+  bool ok = dir > kDirCenter && dir < kDirCount && map < kNumJoyMaps && joy_map_types(map);
+  r.key_lock[k] = ok ? (uint8_t)dir : (uint8_t)kDirCenter;
+  r.key_lock_map[k] = ok ? (uint8_t)map : (uint8_t)kMapDefault;
+}
+
+// Lê um registro gravado com fields bytes de campos, keys teclas e params parâmetros por som, e põe
+// tudo na faixa.
+static const uint8_t* get_record(const uint8_t* p, int version, int fields, int keys, int params, Preset& r) {
   r = Preset{};
+  const uint8_t* end = p + 1 + fields;  // onde acabam os campos (os a mais são pulados)
   r.used = *p++ != 0;
   r.key = (int8_t)wrap12((int8_t)*p++);
   r.scale = (int8_t)clampi((int8_t)*p++, 0, kNumScales - 1);
@@ -88,13 +100,16 @@ static const uint8_t* get_record(const uint8_t* p, int keys, int params, Preset&
   r.dly_fb = *p++;
   r.dly_tone = *p++;
   r.reverb = *p++;
+  r.joy_map = fields > kPresetFieldsV1 ? *p++ : (uint8_t)kMapDefault;
+  if (r.joy_map >= kNumJoyMaps) r.joy_map = kMapDefault;
+  p = end;
   for (int k = 0; k < keys; k++) {
     int8_t oct = (int8_t)*p++, inv = (int8_t)*p++;
     uint8_t lock = *p++;
     if (k >= kMaxKeys) continue;
     r.key_oct[k] = (int8_t)clampi(oct, -2, 2);
     r.key_inv[k] = (int8_t)clampi(inv, 0, kMaxChordTones - 1);
-    r.key_lock[k] = lock < kDirCount ? lock : (uint8_t)kDirCenter;
+    get_lock(lock, version, r, k);
   }
   for (int l = 0; l < kNumLayers; l++) {
     Sound& s = r.sound[l];
@@ -112,13 +127,13 @@ static const uint8_t* get_record(const uint8_t* p, int keys, int params, Preset&
 }
 
 int preset_encode(const PresetBank& b, uint8_t* out, int max) {
-  int len = kPresetHeader + 8 + kPresetRecords * record_len(kMaxKeys, kNumSoundParams);
+  int len = kPresetHeader + 8 + kPresetRecords * record_len(kPresetFields, kMaxKeys, kNumSoundParams);
   if (!out || max < len) return 0;
   uint8_t* p = out + kPresetHeader;
   *p++ = kPresetRecords;
   *p++ = kMaxKeys;
   *p++ = kNumSoundParams;
-  *p++ = 0;
+  *p++ = kPresetFields;
   *p++ = b.dim_time;
   *p++ = b.sleep_time;
   *p++ = 0;
@@ -140,8 +155,9 @@ bool preset_decode(const uint8_t* in, int n, PresetBank& b) {
   if (len != n - kPresetHeader || fnv1a(in + kPresetHeader, len) != get32(in + 8)) return false;
   const uint8_t* p = in + kPresetHeader;
   int records = p[0], keys = p[1], params = p[2];
-  if (records < 1 || keys < 1 || params < 1 || params > kNumSoundParams) return false;
-  if (8 + records * record_len(keys, params) != len) return false;
+  int fields = version < 2 ? kPresetFieldsV1 : p[3];
+  if (records < 1 || keys < 1 || params < 1 || params > kNumSoundParams || fields < kPresetFieldsV1) return false;
+  if (8 + records * record_len(fields, keys, params) != len) return false;
   // Daqui em diante a leitura não falha (tamanho e soma conferidos): lê direto em b, sem uma cópia
   // do banco na pilha (a tarefa principal da placa tem pouca).
   b.dim_time = p[4];
@@ -149,7 +165,7 @@ bool preset_decode(const uint8_t* in, int n, PresetBank& b) {
   p += 8;
   for (int i = 0; i < kPresetRecords; i++) {
     Preset& dst = i < kNumPresets ? b.preset[i] : b.resume;
-    if (i < records) p = get_record(p, keys, params, dst);
+    if (i < records) p = get_record(p, version, fields, keys, params, dst);
     else dst = Preset{};
   }
   return true;

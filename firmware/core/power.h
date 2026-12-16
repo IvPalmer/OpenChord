@@ -58,6 +58,7 @@ extern const uint16_t kSleepTimes[kNumSleepTimes];  // 1, 2, 5, 10, 30 min, nunc
 constexpr uint8_t kDimTimeDefault = 1;    // 30 s
 constexpr uint8_t kSleepTimeDefault = 2;  // 5 min
 void time_text(int seconds, char* out, int max);  // "30 s", "5 min", "nunca"
+void battery_text(int mv, int pct, char* out, int max);  // "3.85V 62%"
 
 class Power {
  public:

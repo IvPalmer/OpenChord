@@ -131,6 +131,137 @@ static void test_scales_and_positions() {
   CHECK(lead_position(f, 53, prev, 0) == 0);   // sem acorde anterior: fundamental
 }
 
+// Nome, romano e origem de um acorde num mapa do joystick, com a grafia que a tela usa.
+struct Named { char name[16], roman[12]; const char* src; int root_off; };
+static Named named(int key, int scale, int degree, JoyDir dir, int map) {
+  Named r{};
+  Chord c = build_chord(key, scale, degree, dir, map);
+  chord_name(c, chord_flats(c, key_uses_flats(key, scale)), r.name, sizeof r.name);
+  roman_name(c, r.roman, sizeof r.roman);
+  r.src = borrow_source(c);
+  r.root_off = c.root_off;
+  return r;
+}
+
+static void test_joy_maps_theory() {
+  printf("modos do joystick: rótulos, empréstimo e tensões (issue #8)\n");
+  // Rótulos: o centro vazio e o ↑ preenchido em todo mapa (o simulador lista os mapas até um ↑ vazio);
+  // o padrão é o de dir_label; mapa ou direção inválidos não têm rótulo.
+  bool labels = true;
+  for (int m = 0; m < kNumJoyMaps; m++) {
+    labels = labels && joy_label(m, kDirCenter)[0] == 0 && joy_label(m, kDirUp)[0] && joy_map_name(m)[0];
+    labels = labels && (m == kMapDefault) == (joy_map_tag(m)[0] == 0);
+  }
+  for (int d = 0; d < kDirCount; d++) labels = labels && strcmp(joy_label(kMapDefault, (JoyDir)d), dir_label((JoyDir)d)) == 0;
+  CHECK(labels);
+  CHECK_STR(joy_label(kNumJoyMaps, kDirUp), "");
+  CHECK_STR(joy_label(kMapBorrow, kDirCount), "");
+  CHECK_STR(joy_label(kMapBorrow, kDirUp), "paralelo");
+  CHECK_STR(joy_label(kMapTension, kDirUpLeft), "9sus4");
+  CHECK_STR(joy_label(kMapExpr, kDirDown), "filtro");
+  CHECK_STR(joy_map_name(kMapBorrow), "emprestimo");
+  CHECK(!joy_map_types(kMapExpr) && joy_map_types(kMapBorrow));
+  // Dó maior, ↑ paralelo: a menor natural, com a grafia em bemóis (Ab, não G#).
+  const char* par_c[7] = {"Cm", "Ddim", "Eb", "Fm", "Gm", "Ab", "Bb"};
+  const char* par_c_r[7] = {"i", "iio", "bIII", "iv", "v", "bVI", "bVII"};
+  for (int d = 0; d < 7; d++) {
+    Named n = named(0, 0, d, kDirUp, kMapBorrow);
+    CHECK_STR(n.name, par_c[d]);
+    CHECK_STR(n.roman, par_c_r[d]);
+    CHECK_STR(n.src, "menor");
+  }
+  // As outras escalas de origem em dó maior.
+  Named n = named(0, 0, 1, kDirDown, kMapBorrow);  // napolitano
+  CHECK_STR(n.name, "Db"); CHECK_STR(n.roman, "bII"); CHECK_STR(n.src, "frigio");
+  n = named(0, 0, 3, kDirUpRight, kMapBorrow);  // lídio: #iv°, com sustenido
+  CHECK_STR(n.name, "F#dim"); CHECK_STR(n.roman, "#ivo"); CHECK_STR(n.src, "lidio");
+  n = named(0, 0, 1, kDirUpRight, kMapBorrow);
+  CHECK_STR(n.name, "D"); CHECK_STR(n.roman, "II");
+  n = named(0, 0, 6, kDirRight, kMapBorrow);
+  CHECK_STR(n.name, "Bb"); CHECK_STR(n.roman, "bVII"); CHECK_STR(n.src, "mixo");
+  n = named(0, 0, 3, kDirDownRight, kMapBorrow);  // dórico: o IV é o mesmo
+  CHECK_STR(n.name, "F"); CHECK_STR(n.roman, "IV"); CHECK_STR(n.src, "dorico");
+  n = named(0, 0, 2, kDirDownLeft, kMapBorrow);  // harmônica: III+
+  CHECK_STR(n.name, "Ebaug"); CHECK_STR(n.roman, "bIII+"); CHECK_STR(n.src, "m harm");
+  n = named(0, 0, 3, kDirDownLeft, kMapBorrow);
+  CHECK_STR(n.name, "Fm"); CHECK_STR(n.roman, "iv");
+  // Funções: V/x e subV/x, com 7ª, perto da tecla.
+  n = named(0, 0, 1, kDirLeft, kMapBorrow);
+  CHECK_STR(n.name, "A7"); CHECK_STR(n.roman, "V/ii"); CHECK_STR(n.src, "dom sec"); CHECK(n.root_off == 9);
+  n = named(0, 0, 4, kDirLeft, kMapBorrow);
+  CHECK_STR(n.name, "D7"); CHECK_STR(n.roman, "V/V"); CHECK(n.root_off == 2);
+  n = named(0, 0, 0, kDirLeft, kMapBorrow);
+  CHECK_STR(n.name, "G7"); CHECK_STR(n.roman, "V/I"); CHECK(n.root_off == 7);
+  n = named(0, 0, 6, kDirLeft, kMapBorrow);
+  CHECK_STR(n.name, "F#7"); CHECK_STR(n.roman, "V/vii");
+  n = named(0, 0, 1, kDirUpLeft, kMapBorrow);
+  CHECK_STR(n.name, "Eb7"); CHECK_STR(n.roman, "subV/ii"); CHECK_STR(n.src, "tritono"); CHECK(n.root_off == 3);
+  n = named(0, 0, 6, kDirUpLeft, kMapBorrow);
+  CHECK_STR(n.roman, "subV/vii");
+  // Fá maior: bVI, bVII e iv.
+  n = named(5, 0, 5, kDirUp, kMapBorrow); CHECK_STR(n.name, "Db"); CHECK_STR(n.roman, "bVI");
+  n = named(5, 0, 6, kDirUp, kMapBorrow); CHECK_STR(n.name, "Eb"); CHECK_STR(n.roman, "bVII");
+  n = named(5, 0, 3, kDirUp, kMapBorrow); CHECK_STR(n.name, "Bbm"); CHECK_STR(n.roman, "iv");
+  // Lá menor, ↑ paralelo: a maior (IV e V maiores); ↙ harmônica: V e vii°; ↘ dórico: IV.
+  const char* par_a[7] = {"A", "Bm", "C#m", "D", "E", "F#m", "G#dim"};
+  const char* par_a_r[7] = {"I", "ii", "#iii", "IV", "V", "#vi", "#viio"};
+  for (int d = 0; d < 7; d++) {
+    Named m = named(9, 1, d, kDirUp, kMapBorrow);
+    CHECK_STR(m.name, par_a[d]);
+    CHECK_STR(m.roman, par_a_r[d]);
+    CHECK_STR(m.src, "maior");
+  }
+  n = named(9, 1, 4, kDirDownLeft, kMapBorrow); CHECK_STR(n.name, "E"); CHECK_STR(n.roman, "V");
+  n = named(9, 1, 6, kDirDownLeft, kMapBorrow); CHECK_STR(n.name, "G#dim"); CHECK_STR(n.roman, "#viio");
+  n = named(9, 1, 3, kDirDownRight, kMapBorrow); CHECK_STR(n.name, "D"); CHECK_STR(n.roman, "IV");
+  // Pentatônica maior de dó (5 notas): o grau é o da escala dos acordes (maior), e as teclas de cima
+  // ficam na oitava de cima.
+  n = named(0, 8, 3, kDirUp, kMapBorrow); CHECK_STR(n.name, "Gm"); CHECK_STR(n.roman, "v"); CHECK(n.root_off == 7);
+  n = named(0, 8, 5, kDirUp, kMapBorrow); CHECK_STR(n.name, "Cm"); CHECK_STR(n.roman, "i"); CHECK(n.root_off == 12);
+  n = named(0, 8, 6, kDirDown, kMapBorrow); CHECK_STR(n.name, "Db"); CHECK_STR(n.roman, "bII"); CHECK(n.root_off == 13);
+  // Pentatônica menor de lá: o paralelo é a maior.
+  n = named(9, 9, 1, kDirUp, kMapBorrow); CHECK_STR(n.name, "C#m"); CHECK_STR(n.roman, "#iii"); CHECK_STR(n.src, "maior");
+  // Blues de lá (6 notas): a b5 não tem grau, fica o diminuto de passagem, em qualquer direção.
+  for (int d = 1; d < kDirCount; d++) {
+    n = named(9, 10, 3, (JoyDir)d, kMapBorrow);
+    CHECK_STR(n.name, "D#dim");
+    CHECK_STR(n.roman, "bvo");
+    CHECK_STR(n.src, "");
+  }
+  n = named(9, 10, 2, kDirUp, kMapBorrow); CHECK_STR(n.name, "D"); CHECK_STR(n.roman, "IV");
+  // Origem igual à escala: o mesmo acorde (dórico num tom dórico).
+  n = named(2, 3, 3, kDirDownRight, kMapBorrow); CHECK_STR(n.name, "G"); CHECK_STR(n.roman, "IV");
+  // No centro, todo mapa toca a tríade da escala.
+  for (int m = 0; m < kNumJoyMaps; m++) {
+    n = named(0, 0, 5, kDirCenter, m);
+    CHECK_STR(n.name, "Am");
+  }
+  // TENSOES: cores fixas na fundamental do grau.
+  const char* ten[kDirCount] = {"C", "C13", "Cmaj7(#11)", "C6/9", "Cm9", "Cm11", "C7(b9)", "C7(#9)", "C9sus4"};
+  for (int d = 0; d < kDirCount; d++) { n = named(0, 0, 0, (JoyDir)d, kMapTension); CHECK_STR(n.name, ten[d]); }
+  Chord t = build_chord(0, 0, 0, kDirUp, kMapTension);
+  CHECK(t.n == 5 && t.iv[1] == 4 && t.iv[2] == 10 && t.iv[3] == 14 && t.iv[4] == 21);
+  n = named(0, 0, 1, kDirDown, kMapTension); CHECK_STR(n.name, "Dm11"); CHECK_STR(n.roman, "ii");
+  n = named(0, 0, 4, kDirUp, kMapTension); CHECK_STR(n.name, "G13"); CHECK_STR(n.roman, "V");
+  // EXPRESSAO não muda o acorde.
+  n = named(0, 0, 0, kDirUp, kMapExpr); CHECK_STR(n.name, "C");
+  // Nenhum romano, origem ou rótulo passa do que a linha de baixo do acorde comporta: romano à
+  // esquerda, "trava " e o rótulo (ou a origem) à direita, com 4 px entre eles.
+  bool fits = true;
+  for (int m = 0; m < kNumJoyMaps; m++)
+    for (int sc = 0; sc < kNumScales; sc++)
+      for (int dg = 0; dg < 7; dg++)
+        for (int d = 1; d < kDirCount; d++) {
+          Chord c = build_chord(0, sc, dg, (JoyDir)d, m);
+          char rn[12], right[24];
+          roman_name(c, rn, sizeof rn);
+          StrBuf rb(right, sizeof right);
+          rb.add("trava ").add(m == kMapBorrow ? (c.source ? borrow_source(c) : "sem grau") : joy_label(m, (JoyDir)d));
+          fits = fits && Display::text_width(rn) + 4 + Display::text_width(right) <= 128;
+        }
+  CHECK(fits);
+}
+
 // Bancada: aparelho + circuito simulado. Guarda a saída MIDI com o ms em que cada byte saiu.
 struct Bench {
   static constexpr int kMidiMax = 16384;
@@ -1005,6 +1136,8 @@ static void test_menu_pages() {
         probe.key_oct[13] = -2;
         probe.key_inv[13] = (int8_t)(v % 4);
         probe.key_lock[13] = (JoyDir)(v % kDirCount);
+        probe.key_lock_map[13] = (uint8_t)(v / kDirCount % 3);  // PADRAO, EMPRESTIMO, TENSOES
+        probe.joy_map = (uint8_t)(v % kNumJoyMaps);
         probe.sound[0] = probe.sound[1] = (uint8_t)(v % kNumFactory);
         probe.bright[0] = probe.bright[1] = 100;
         for (auto& f : probe.fav) f = (uint8_t)(v % kNumFactory);
@@ -1558,7 +1691,7 @@ static void test_v2_encoder_and_favorites() {
 // Mapa v2: todo atalho tem um item no menu (TOCAR, ACORDE e SOM; MODO e TEMPO têm testes próprios).
 static void test_v2_menu() {
   printf("mapa v2: itens do menu para cada atalho (issue #8)\n");
-  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS", "PRESET", "SISTEMA"};
+  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS", "JOYSTICK", "PRESET", "SISTEMA"};
   for (int p = 0; p < kNumRootPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
   Bench b;
   const EngineState& e = b.dev.engine();
@@ -2777,9 +2910,11 @@ static bool same_setup(const EngineState& a, const EngineState& b) {
             a.arp_div == b.arp_div && a.rep_div == b.rep_div && a.rep_gate == b.rep_gate &&
             a.chord_octave == b.chord_octave && a.note_octave == b.note_octave && a.lead == b.lead &&
             a.bass == b.bass && a.two_key_slash == b.two_key_slash && a.fx_on == b.fx_on &&
-            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb;
+            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb &&
+            a.joy_map == b.joy_map;
   for (int k = 0; k < kMaxKeys; k++)
-    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k];
+    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k] &&
+         a.key_lock_map[k] == b.key_lock_map[k];
   for (int l = 0; l < kNumLayers; l++) {
     ok = ok && a.bright[l] == b.bright[l] && a.sound[l] == b.sound[l] && a.edited[l] == b.edited[l] &&
          strcmp(a.edit[l].name, b.edit[l].name) == 0;
@@ -2794,9 +2929,11 @@ static bool same_preset(const Preset& a, const Preset& b) {
             a.arp_pattern == b.arp_pattern && a.arp_div == b.arp_div && a.rep_div == b.rep_div &&
             a.rep_gate == b.rep_gate && a.chord_octave == b.chord_octave && a.note_octave == b.note_octave &&
             a.lead == b.lead && a.bass == b.bass && a.two_key_slash == b.two_key_slash && a.fx_on == b.fx_on &&
-            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb;
+            a.dly_div == b.dly_div && a.dly_fb == b.dly_fb && a.dly_tone == b.dly_tone && a.reverb == b.reverb &&
+            a.joy_map == b.joy_map;
   for (int k = 0; k < kMaxKeys; k++)
-    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k];
+    ok = ok && a.key_oct[k] == b.key_oct[k] && a.key_inv[k] == b.key_inv[k] && a.key_lock[k] == b.key_lock[k] &&
+         a.key_lock_map[k] == b.key_lock_map[k];
   for (int l = 0; l < kNumLayers; l++) {
     ok = ok && a.bright[l] == b.bright[l] && a.sound_id[l] == b.sound_id[l] &&
          strcmp(a.sound[l].name, b.sound[l].name) == 0;
@@ -3593,6 +3730,7 @@ int main(int argc, char** argv) {
   if (argc > 1 && strcmp(argv[1], "--placa") == 0) return dump_board();
   test_theory();
   test_scales_and_positions();
+  test_joy_maps_theory();
   test_input();
   test_chord_mode();
   test_chord_expression();
