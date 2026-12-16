@@ -1,8 +1,18 @@
 # Escolha de plataforma: comparação e recomendação
 
-2026-12-15, Claude (sessão da issue #1). **Status: proposta. A decisão é do Palmer.** A base é a
-leitura do manual (`docs/research/2026-12-15-manual-rev3.md`), do código do site
+2026-12-15, Claude (sessão da issue #1). A base é a leitura do manual
+(`docs/research/2026-12-15-manual-rev3.md`), do código do site
 (`docs/research/2026-12-15-site-e-simulador.md`) e dos clones (`docs/research/2026-12-15-clones.md`).
+
+**Decisão (2026-12-16): ESP32-P4.**
+- O Palmer escolheu e comprou a Waveshare ESP32-P4-Module-DEV-KIT, em vez do Daisy Seed que esta
+  proposta recomendava.
+- O ponto fraco do P4 aqui é a RAM: 32 MB contra 64 MB, o que cabe o looper em mono de 16 bits mas
+  não o estéreo em float.
+- A carga de DSP precisa dos dois núcleos para empatar com o Daisy (benchmark da #1). O firmware já
+  separa controle e áudio em núcleos diferentes.
+- A fase 0 (núcleo portátil + simulador web) foi feita como proposto: `docs/plans/2026-12-16-firmware.md`.
+- O texto abaixo é a proposta original, mantida como registro.
 
 ## O que precisamos sustentar
 
@@ -71,7 +81,7 @@ As outras opções ficam como alternativas, não como recomendação:
 
 ## Decisões abertas
 
-1. A plataforma em si (esta proposta).
+1. A plataforma em si: decidida em 2026-12-16, ESP32-P4.
 2. **Escopo do MVP:** sugestão de Play, Strum e Arp, o joystick Default, 3 a 5 sons, reverb e
    delay, um looper de 2 a 4 trilhas, USB MIDI. Ficam fora jogos, vocoder, IA e nuvem.
 3. **Botões:** chaves mecânicas (Choc ou MX) ou sensíveis à pressão. Pressão daria velocity, que o

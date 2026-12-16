@@ -5,8 +5,10 @@ sintetizador de bolso da Pocket Audio que toca acordes. Responda em português.
 
 - Comece por `index.md`, onde está a pesquisa já feita (especificações do original e clones
   públicos). Não refaça a pesquisa: parta dela e atualize o arquivo quando algo mudar.
-- **Decisão pendente:** a plataforma ainda não foi escolhida. As opções e a recomendação estão em
-  `docs/plans/2026-12-15-plataforma.md`. Não comece a implementar antes de ele decidir.
+- **Plataforma decidida (2026-12-16):** ESP32-P4, na placa Waveshare ESP32-P4-Module-DEV-KIT,
+  que o Palmer comprou. A comparação que levou a isso está em
+  `docs/plans/2026-12-15-plataforma.md`. O firmware (núcleo portátil, simulador web e camada
+  ESP-IDF) está em `firmware/` e é descrito em `docs/plans/2026-12-16-firmware.md`.
 - O HiChord serve de referência para o modelo de interação, não de especificação a copiar.
   "HiChord" é marca da Pocket Audio: se o projeto for publicado, ele precisa de outro nome, e não
   se copiam a arte, os presets nem o firmware do original.
