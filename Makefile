@@ -1,5 +1,5 @@
 # Firmware do sintetizador de acordes: o mesmo núcleo para o simulador web e para o ESP32-P4.
-#   make test    testes do núcleo no host (clang++)
+#   make test    testes do núcleo no host (clang++), o alinhamento com o 3D e as cores do simulador (node)
 #   make sim     simulador: build/sim/index.html (abre direto no navegador), com o visualizador 3D ao lado
 #   make serve   serve o simulador em http://localhost:8000
 #   make esp     compila o firmware da placa (ESP-IDF)
@@ -22,6 +22,7 @@ CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 test: $(B)/tests/test_core
 	$(B)/tests/test_core
 	python3 $(FW)/tests/alinhamento.py $(B)/tests/test_core
+	node $(FW)/tests/test_cores.js
 
 $(B)/tests/test_core: $(CORE_SRC) $(CORE_HDR) $(SIM_SRC) $(FW)/tests/test_core.cpp
 	@mkdir -p $(dir $@)
