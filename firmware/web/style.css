@@ -90,19 +90,19 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .keys { position: absolute; left: 160px; top: 192px; width: 404px; height: 269px; }
 .key {
   position: absolute; border: 0; border-radius: 7px; cursor: pointer; color: #6d675b;
-  background: linear-gradient(180deg, #f6f2e8, var(--key)); box-shadow: 0 6px 0 #8f8a7e, 0 8px 14px #0007;
+  background: linear-gradient(180deg, #f6f2e8, var(--key)); box-shadow: inset 0 -5px 0 #b3ad9f, 0 1px 3px #0006;  /* a lateral fica dentro da capa: o vão entre capas é de 0,6 mm */
   transition: transform 0.04s, box-shadow 0.04s, background 0.04s;
 }
 .key b { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 28px; color: #3d3a33; font-weight: 600; }
 .key kbd { position: absolute; left: 8px; bottom: 7px; font-size: 10px; background: #0000; border-color: #b9b2a2; color: #7c7668; }
 .key em { position: absolute; right: 8px; bottom: 8px; font-size: 10px; font-style: normal; color: #8d8778; }
-.key.down { transform: translateY(5px); box-shadow: 0 1px 0 #8f8a7e, 0 2px 4px #0007; background: linear-gradient(180deg, #e3ddcf, var(--key-down)); }
+.key.down { transform: translateY(1px); box-shadow: inset 0 -1px 0 #b3ad9f, 0 0 1px #0006; background: linear-gradient(180deg, #e3ddcf, var(--key-down)); }
 /* 2, 4 e 6: capas pretas, como no modelo 3D */
-.key.preta { background: linear-gradient(180deg, #303238, #1d1f23); box-shadow: 0 6px 0 #0b0c0e, 0 8px 14px #0007; }
+.key.preta { background: linear-gradient(180deg, #303238, #1d1f23); box-shadow: inset 0 -5px 0 #0b0c0e, 0 1px 3px #0006; }
 .key.preta b { color: #e2e5ea; }
 .key.preta kbd { border-color: #4a4f57; color: #a3a9b2; }
 .key.preta em { color: #8d939c; }
-.key.preta.down { box-shadow: 0 1px 0 #0b0c0e, 0 2px 4px #0007; background: linear-gradient(180deg, #1c1e22, #121316); }
+.key.preta.down { box-shadow: inset 0 -1px 0 #0b0c0e, 0 0 1px #0006; background: linear-gradient(180deg, #1c1e22, #121316); }
 .key.lit::after { content: ""; position: absolute; left: 50%; top: 8px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
 .msg { color: var(--dim); font-size: 13px; }
