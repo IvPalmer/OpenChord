@@ -152,6 +152,8 @@
   const keyEls = [];
   function buildKeys() {
     const box = $('#keys');
+    // Trocar de desenho com um dedo numa tecla perderia a soltura: solta antes.
+    keyEls.forEach((el, k) => { if (el.classList.contains('down')) send({ t: 'key', i: k, d: 0 }); });
     box.innerHTML = '';
     keyEls.length = 0;
     const n = info ? info.keymap.length : variant;
@@ -544,19 +546,24 @@
   $('#device').addEventListener('contextmenu', (e) => e.preventDefault());
   let phone = phoneMQ.matches;
   function fit() {
-    const was = phone;
-    phone = phoneMQ.matches;
-    if (phone !== was) buildKeys();
-    const bw = phone ? 400 : 640, bh = phone ? 760 : 480;
     const box = $('#device-fit');
-    const availW = box.parentElement.clientWidth;
-    const availH = innerHeight - $('.top').offsetHeight - 16;
-    const s = Math.max(0.3, Math.min(availW / bw, availH / bh, touch ? 1.6 : 1));
+    const W = box.parentElement.clientWidth;
+    const H = (window.visualViewport ? visualViewport.height : innerHeight) - $('.top').offsetHeight - 16;
+    const sTall = Math.min(W / 400, H / 760), sWide = Math.min(W / 640, H / 480);
+    // Toque: o desenho que deixa os controles maiores na tela de agora (celular em pé ou deitado,
+    // dobrável fechado ou aberto). Mouse: o largo, salvo em janela estreita em pé.
+    const was = phone;
+    phone = touch ? sTall > sWide : phoneMQ.matches;
+    if (phone !== was) buildKeys();
+    const s = Math.max(0.3, Math.min(phone ? sTall : sWide, touch ? 1.6 : 1));
     $('#device').style.transform = `scale(${s})`;
-    box.style.width = bw * s + 'px';
-    box.style.height = bh * s + 'px';
+    box.style.width = (phone ? 400 : 640) * s + 'px';
+    box.style.height = (phone ? 760 : 480) * s + 'px';
   }
+  // Dobrar ou desdobrar o aparelho muda o tamanho da janela; girar também.
   addEventListener('resize', fit);
+  if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+  if (screen.orientation) screen.orientation.addEventListener('change', fit);
   phoneMQ.addEventListener('change', fit);
 
   buildKeys();
