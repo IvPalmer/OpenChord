@@ -20,13 +20,16 @@ sys.path.insert(0, str(HERE))
 
 from parts import cabos  # noqa: E402
 
+import fixacao  # noqa: E402
 import gabinete as gb  # noqa: E402
 import montagem as mt  # noqa: E402
+import pinagem  # noqa: E402
+import relatorio as rl  # noqa: E402
 import verificar  # noqa: E402
 from parts import ky023, ky040, oled13, painel, tact12_module, tecla_impressa  # noqa: E402
 from parts import teclas as tc  # noqa: E402
-from parts.common import cyl  # noqa: E402
-from parts.common import COLORS, REGISTRY, SPECS  # noqa: E402
+from parts import m2  # noqa: E402
+from parts.common import COLORS, REGISTRY, SPECS, cyl  # noqa: E402
 
 OUT = HERE / "exports"
 DOC = HERE.parent.parent / "docs" / "plans" / "2026-12-15-modelo-3d.md"
@@ -47,16 +50,7 @@ def recortes(cfg, pecas):
     for spec, p in pecas:
         a = p.anchors
         n = p.name
-        if n.startswith("tecla_") and "janela_a" in a:  # acorde: janela da capa (continua a guia do quadro)
-            (xa, ya, _), (xb, yb, _) = a["janela_a"], a["janela_b"]
-            f = tc.FOLGA_GUIA
-            r.append(gb.janela_tampa(cfg, xa - f, ya - f, xb - xa + 2 * f, yb - ya + 2 * f, n, r=tc.RAIO + f))
-        elif n == "quadro_teclas":  # parafusos M2 da tampa até as porcas sob a placa
-            for k, (x, y, _) in a.items():
-                if k.startswith("fixa_"):
-                    r.append(gb.furo_tampa(cfg, x, y, 2.4, f"teclas_{k}"))
-                    r.append(gb.Recorte("tampa", cyl(4.0, 1.2, x, y, cfg.inner[2] + mt.LID - 1.2), f"teclas_{k}_cabeca"))
-        elif n.startswith("funcao_"):
+        if n.startswith("funcao_"):
             x, y, _ = a["topo_capa"]
             if "tecla" in a:  # tecla impressa: janela quadrada; a aba fica por baixo
                 h = tecla_impressa.L / 2 + T
@@ -112,8 +106,10 @@ def montar(nome):
     cfg = mt.CONFIGS[nome]()
     pecas = mt.instanciar(cfg)
     rs, pil = recortes(cfg, pecas)
+    rs += cfg.recortes  # poço das teclas e aberturas das portas
     casco = gb.casco(cfg, rs, pil, cfg.bercos)
     tampa = gb.tampa(cfg, rs, gb.parafusos_tampa(cfg, pecas))
+    casco, tampa = fixacao.aplicar(cfg, casco, tampa)  # furos e porcas M2
     return cfg, pecas, casco, tampa
 
 
@@ -141,18 +137,22 @@ def assembly(cfg, pecas, casco, tampa, explode: float = 0.0, cut_y: float | None
     return a
 
 
-def relatorio(cfg, pecas, casco, tampa, probs):
+def relatorio(cfg, pecas, casco, tampa, probs, medidas):
     ix, iy, iz = cfg.inner
     ox, oy, oz = ix + 2 * mt.WALL, iy + 2 * mt.WALL, mt.FLOOR + iz + mt.LID
-    linhas = [f"# {cfg.titulo}", "", f"Externo: {ox:.1f} × {oy:.1f} × {oz:.1f} mm (sem capas/joystick acima da tampa)",
-              f"Cavidade: {ix:.1f} × {iy:.1f} × {iz:.1f} mm; fiação: {cabos.FIACAO}", ""]
+    linhas = [f"# {cfg.titulo}", "", f"Externo: {ox:.2f} × {oy:.2f} × {oz:.2f} mm (sem capas/joystick acima da tampa)",
+              f"Cavidade: {ix:.2f} × {iy:.2f} × {iz:.2f} mm; fiação: {cabos.FIACAO}", ""]
     zmax = max(p.bbox().zmax for _, p in pecas)
     linhas.append(f"Ponto mais alto (controle acima da tampa): {zmax + mt.FLOOR:.1f} mm do fundo externo")
     linhas.append("")
-    linhas += guia_teclas(cfg)
     linhas.append("## Checagem de folgas")
+    linhas.append(f"Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabinete; folga mínima entre "
+                  f"corpos {rl.f1(mt.FOLGA_MIN)} (alvo {rl.f1(mt.FOLGA_ALVO)}), salvo as exceções da tabela de folgas; pinagem "
+                  "da proposta do firmware contra a imagem \"Pin Definitions\".")
     linhas += [f"- {p}" for p in probs] or ["- nenhuma interferência ou exclusão violada"]
     linhas.append("")
+    if medidas is not None:
+        linhas += rl.secoes(cfg, pecas, medidas)
     linhas.append("## Peças (caixa envolvente na cavidade)")
     for spec, p in pecas:
         b = p.bbox()
@@ -161,14 +161,73 @@ def relatorio(cfg, pecas, casco, tampa, probs):
     return "\n".join(linhas) + "\n"
 
 
-def guia_teclas(cfg):
-    """Regra da gaveta das capas (estimativa: o atrito não foi medido)."""
-    g = tc.guia(cfg.inner[2] + mt.LID, mt.LID)
-    return ["## Teclas: guia contra o tombamento (regra da gaveta; atrito estimado)", "",
-            f"Altura guiada (tampa + quadro) {g['L']:.2f} mm; com μ = {tc.MU:.2f} a capa não trava enquanto ex + ey < {g['e_max']:.1f} mm "
-            f"(ex, ey: afastamento da força em relação à chave). Meio da ponta da tecla alta: {g['alta_ponta']:.1f}; "
-            f"canto da tecla alta: {g['alta_canto']:.1f}; canto da tecla larga: {g['larga_canto']:.1f}. "
-            "Nos cantos a capa inclina na folga e apoia a aba sob o quadro; com 0,25 de curso a chave ainda deve acionar (conferir numa impressão).", ""]
+def corte_canto(cfg, pecas, casco, tampa, caminho):
+    """Cortes de 8 mm pelo eixo do parafuso da torre suspensa, de lado e de trás, com o parafuso desenhado."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    from render import render_camera
+
+    iz = cfg.inner[2]
+    i = next(iter(cfg.suspensas))
+    xc, yc = cfg.torres[i]
+    fx = next(f_ for f_ in cfg.fixacoes if f_.nome == f"canto_{i + 1}")
+    paraf = cyl(m2.CABECA_D, m2.CABECA_K, xc, yc, fx.zh).fuse(cyl(2.0, fx.L, xc, yc, fx.zh - fx.L))
+    W, H = 1200, 900
+    fonte = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 26)
+    paineis = []
+    for txt, eixo in (("de lado (plano x = {:.2f}), vista da direita: a frente à esquerda", "x"),
+                      ("de trás (plano y = {:.2f}), vista de trás: a parede da direita à esquerda", "y")):
+        def fatia(s_):
+            bb = s_.BoundingBox()
+            if eixo == "x":
+                if bb.xmin > xc or bb.xmax < xc - 8.0:
+                    return None
+                q = s_.intersect(cq.Solid.makeBox(8.0, 4000, 4000, cq.Vector(xc - 8.0, -2000, -2000)))
+            else:
+                if bb.ymin > yc or bb.ymax < yc - 8.0:
+                    return None
+                q = s_.intersect(cq.Solid.makeBox(4000, 8.0, 4000, cq.Vector(-2000, yc - 8.0, -2000)))
+            return q if q.Solids() else None
+        a = cq.Assembly()
+        for nome, sol, cor in (("casco", casco, "case"), ("tampa", tampa, "case_top"), ("parafuso", paraf, "gold")):
+            f_ = fatia(sol)
+            if f_ is not None:
+                a.add(f_, name=nome, color=cq.Color(*COLORS[cor]))
+        for _, pt in pecas:
+            for k, (lb, sol, cor) in enumerate(pt.items):
+                f_ = fatia(sol)
+                if f_ is not None:
+                    a.add(f_, name=f"{pt.name}_{lb}_{k}", color=cq.Color(*COLORS[cor]))
+        foco, dire = ((xc, yc - 6.0, iz / 2), (1, 0, 0)) if eixo == "x" else ((xc - 6.0, yc, iz / 2), (0, 1, 0))
+        tmp = caminho.with_name(f"_canto_{eixo}.png")
+        render_camera(a, str(tmp), foco, dire, iz + 10, (W, H))
+        im = Image.open(tmp).convert("RGB")
+        tmp.unlink()
+        t = ("Torre suspensa, corte " + txt.format(xc if eixo == "x" else yc)).replace(".", ",")
+        dr = ImageDraw.Draw(im)
+        bx = dr.textbbox((20, 14), t, font=fonte)
+        dr.rectangle((bx[0] - 8, bx[1] - 6, bx[2] + 8, bx[3] + 6), fill=(255, 255, 255))
+        dr.text((20, 14), t, fill=(20, 20, 20), font=fonte)
+        paineis.append(im)
+    out = Image.new("RGB", (2 * W + 10, H), "white")
+    for k, im in enumerate(paineis):
+        out.paste(im, (k * (W + 10), 0))
+    out.save(caminho)
+
+
+def exportar_teclas(cfg, d):
+    """STLs das capas (de cabeça para baixo, como imprimem; uma por tipo) e da placa das chaves (placa na mesa)."""
+    zt, lay = cfg.bloco_zt, cfg.bloco_lay
+    tipos = {}
+    for gr in tc.GRAUS:
+        k = lay.teclas[gr]
+        tipos.setdefault((round(k.w, 2), round(k.dp, 2), gr % 2, k.rot % 180), []).append(gr)
+    for chave, grs in tipos.items():
+        nome = f"capa_mx_{'frente' if chave[2] else 'tras'}_{'-'.join(map(str, grs))}"
+        s = tc.capa(grs[0], zt, lay).rotate((0, 0, 0), (1, 0, 0), 180)
+        cq.exporters.export(s.translate((0, 0, -s.BoundingBox().zmin)), str(d / f"{nome}.stl"), tolerance=0.02, angularTolerance=0.1)
+    q = tc.quadro(zt, lay).items[0][1]
+    cq.exporters.export(q.translate((0, 0, -q.BoundingBox().zmin)), str(d / "placa_chaves_mx.stl"), tolerance=0.02, angularTolerance=0.1)
 
 
 def tabela_doc():
@@ -220,10 +279,14 @@ def main(argv):
         cfg, pecas, casco, tampa = montar(n)
         ign = getattr(cfg, "ignorar", ())
         probs = verificar.checar(pecas, casco, tampa, ign)
+        medidas = None if rapido else verificar.medir_folgas(cfg, pecas, casco, tampa, mt.FOLGA_ALVO)
+        if medidas is not None:
+            probs += verificar.checar_folgas(medidas, mt.FOLGA_MIN)
+        probs += pinagem.conferir()  # proposta do firmware × "Pin Definitions"
         d = OUT / n
         d.mkdir(parents=True, exist_ok=True)
         suf = "_dupont" if cabos.FIACAO == "dupont" else ""
-        rel = relatorio(cfg, pecas, casco, tampa, probs)
+        rel = relatorio(cfg, pecas, casco, tampa, probs, medidas)
         (d / f"relatorio{suf}.md").write_text(rel, encoding="utf-8")
         print(rel)
         if rapido:
@@ -240,11 +303,7 @@ def main(argv):
         cq.exporters.export(tampa.rotate((0, 0, 0), (1, 0, 0), 180), str(d / f"tampa_{n}.stl"), tolerance=0.05, angularTolerance=0.2)
         tk = tecla_impressa.build(mt.LID).shape()  # tecla das funções, em pé como imprime (topo para cima, encaixe embaixo)
         cq.exporters.export(tk, str(d / "tecla.stl"), tolerance=0.02, angularTolerance=0.1)
-        zt = cfg.inner[2] + mt.LID  # capas dos acordes como imprimem (aba na mesa) e o quadro de cabeça para baixo
-        for nome, grau in (("tecla_alta", 1), ("tecla_larga", 2)):
-            cq.exporters.export(tc.capa(grau, zt, mt.LID), str(d / f"{nome}.stl"), tolerance=0.02, angularTolerance=0.1)
-        q = tc.quadro(zt, mt.LID).shape().rotate((0, 0, 0), (1, 0, 0), 180)
-        cq.exporters.export(q.translate((0, 0, -q.BoundingBox().zmin)), str(d / "quadro_teclas.stl"), tolerance=0.02, angularTolerance=0.1)
+        exportar_teclas(cfg, d)
         render(full, str(d / "iso.png"), "iso", zoom=1.15)
         render(assembly(cfg, pecas, casco, tampa, sem_tampa=True), str(d / "topo_sem_tampa.png"), "topo", ortho=True, zoom=1.1)
         render(full, str(d / "topo.png"), "topo", ortho=True, zoom=1.1)
@@ -252,6 +311,8 @@ def main(argv):
         render(assembly(cfg, pecas, casco, tampa, explode=18.0), str(d / "explodido.png"), "iso", zoom=1.1)
         cy = cfg.corte_y if cfg.corte_y is not None else cfg.inner[1] / 2
         render(assembly(cfg, pecas, casco, tampa, cut_y=cy), str(d / "corte.png"), "frente", ortho=True, zoom=1.1)
+        if cfg.suspensas:
+            corte_canto(cfg, pecas, casco, tampa, d / "corte_canto.png")
         print(f"exportado em {d}")
     if vis:
         print(visualizar.gerar(vis, OUT / "visualizador.html"))

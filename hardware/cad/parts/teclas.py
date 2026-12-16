@@ -1,97 +1,132 @@
-"""Teclas de acorde: 7 chaves táteis 12 × 12 × 8 com capa impressa, guiadas por um quadro.
+"""Teclas de acorde: bloco de 7 chaves MX (Redragon Tiger A118L-PC) com capas impressas.
 
-Decisão do operador (2026-12-16): as teclas Hall saem. Cada acorde é uma capa impressa sobre
-uma chave tátil SK3350 soldada numa placa perfurada; o CD74HC4067 lê as 7 nos canais C0–C6
-(graus 1–7), com um pull-up de 10 kΩ por tecla. O divisor da bateria continua no C9.
+Decisão do operador (2026-12-16): o arranjo v2l. Fileira da frente com os graus 1, 3, 5 e 7;
+fileira de trás com 2, 4 e 6, da largura do bloco (a 2 e a 6 largas, a 4 no meio). As capas
+ficam com 0,6 entre vizinhas num poço só da tampa e cada uma se apoia só na haste da chave.
 
-Layout (só o modelo de interação do original, sem cotas dele): fileira da frente com os graus
-1, 3, 5 e 7 em teclas altas; fileira de trás com 2, 4 e 6 em teclas largas e baixas,
-desencontradas entre as da frente como as pretas de um piano. As de trás sobem menos acima da
-tampa, para achar a fileira pelo tato.
+A grade é a da placa perfurada (2,54): passo de 9 furos (22,86) entre as hastes da frente e 12
+furos (30,48) entre as fileiras, para as chaves continuarem soldadas na mesma placa. A divisão
+frente/trás do fundo deixa a capa da frente e as de trás largas com o mesmo canto até a haste
+(20,54), abaixo do de uma capa 2u comum (20,73), onde a Cherry põe nivelador.
 
-Guia contra o tombamento: saia num quadro impresso (escolha nossa, contra 2 pinos guia). A capa
-é uma caixa oca; a saia corre numa janela do quadro, preso sob a tampa, e a janela da tampa
-continua a guia. A saia apoia o perímetro inteiro, então resiste a inclinar nos dois eixos
-mesmo com a tecla alta apertada na ponta ou no canto; a aba de baixo prende a capa sem peça a
-mais; a placa não precisa de furos extras; e o quadro é uma impressão simples, que dá para
-refazer só para acertar a folga. Regra da gaveta: com a força afastada ex e ey da chave e a
-altura guiada L, a capa não trava enquanto ex + ey < L / (2 μ); `guia()` faz a conta para o
-relatório. Nos cantos a conta passa do limite: a capa inclina na folga, apoia a aba sob o
-quadro e empurra o êmbolo como alavanca (curso de 0,25); o toque precisa de teste impresso.
+Montagem do bloco: a placa das chaves (1,5 de PETG preto, recortes de 14,0) segura as 7 chaves;
+os terminais soldam na placa perfurada 5,0 abaixo, que leva os pull-ups de 10 kΩ, os resistores
+da borda da frente e o 33 Ω 3 W por baixo. 4 parafusos M2 × 10 sobem por baixo da placa
+perfurada, passam pela placa das chaves e prendem em porcas nas torres da tampa. O
+multiplexador fica no fundo da caixa, fora de baixo da placa: nenhuma solda fica coberta.
 
-Por dentro de cada tecla alta sobram duas faixas livres entre a chave e a saia (frente e
-trás): os resistores de 1/4 W vão deitados ali, por cima da placa; os outros vão na borda da
-frente, sob o quadro. O CD74HC4067 fica colado sob a placa com um espaçador (as pontas dos
-terminais das chaves descem 1,5), ligado por fios, sobre o MH-CD42. O 33 Ω 3 W fica sob a
-aresta de trás da placa, sobre a frente da DEV-KIT.
+Peças separadas para a checagem (itens da mesma peça não se conferem entre si): `tecla(grau)`
+(uma por acorde), `quadro()` (a placa das chaves), `chaves()`, `placa()` e `mux()`.
 
-Peças separadas para a checagem (itens da mesma peça não se conferem entre si):
-`tecla(grau)` (uma por acorde), `quadro()`, `chaves()`, `placa()` e `mux()`. A montagem ignora
-placa × chaves e placa × mux só onde terminais atravessam a placa.
-
-Convenção (coordenadas do módulo): X = 0 na aresta esquerda da tecla do grau 1, Y = 0 na frente
-das teclas altas, Z = chão interno da cavidade (os Z já são os da montagem). A montagem
-posiciona todas as peças com o mesmo P(x0, y0, 0).
+Convenção (coordenadas do bloco): X = 0 na aresta esquerda da capa do grau 1, Y = 0 na frente
+das capas da frente, Z = chão interno da cavidade (os Z já são os da montagem). A montagem
+posiciona todas as peças do bloco com o mesmo P(x0, y0, 0).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+import types
 
 import cadquery as cq
 
-from .common import Part, Spec, box, cyl
+from . import m2
+from .common import Part, Spec, box, cyl, rbox
 from .painel import P_PITCH, P_T, R3_D, R3_FIO, R3_L, RES_D, RES_FIO, RES_L, SPERF
 
 S = Spec(
     "teclas",
-    "Teclas de acorde: capas, quadro-guia e placa (projeto nosso)",
+    "Teclas de acorde: bloco MX da v2l (capas, placa das chaves e placa perfurada; projeto nosso)",
     {
-        "decisao": "decisão do operador de 2026-12-16, passada pelo coordenador: chaves táteis 12 × 12 × 8, graus 1-3-5-7 em teclas altas na frente, 2-4-6 largas e baixas atrás, desencontradas",
+        "decisao": "decisão do operador de 2026-12-16, passada pelo coordenador: arranjo v2l (graus 1-3-5-7 na frente, "
+                   "2-4-6 atrás, da largura do bloco)",
+        "grade": "placa perfurada de 2,54: cada haste cai num furo em Y e num furo ou a meio furo em X (o terminal "
+                 "(−3,81; 2,54) da MX já fica a meio passo)",
         "projeto": "parâmetro de projeto (escolha nossa)",
-        "atrito": "atrito de plástico impresso sobre plástico impresso (PLA/PETG): estimativa nossa, sem bancada",
+        "comunidade": "capa MX comum de 1u com 18,2 de base (n × 19,05 − 0,85); sem desenho oficial",
     },
-    note="A folga da saia no quadro e o atrito decidem se a tecla alta trava quando apertada na ponta: imprimir uma capa e um pedaço do quadro antes das 7.",
+    note="O canto da capa até a haste fica em 99 % do de uma 2u: imprimir uma capa da frente e uma de trás larga e "
+         "apertar no canto antes das 7.",
 )
-PASSO = S.d("PASSO", 20.32, "projeto", "8 furos da placa (8 × 2,54): as teclas de trás, a meio passo, também caem na grade")
-LARG = S.d("LARGURA", 18.3, "projeto", "passo menos 2 de vão")
-ALTA_D = S.d("ALTA_D", 24.0, "decisao", "profundidade das teclas altas (graus 1, 3, 5, 7)")
-BAIXA_D = S.d("BAIXA_D", 15.0, "projeto", "teclas largas (2, 4, 6): o mínimo para a saia (2 × 1,2) envolver a chave de 12 com 0,3 de folga")
-VAO = S.d("VAO_FILEIRAS", 2.5, "projeto", "entre as fileiras")
-ACIMA_ALTA = S.d("ACIMA_ALTA", 2.5, "projeto", "topo das teclas altas acima da tampa")
-ACIMA_BAIXA = S.d("ACIMA_BAIXA", 1.5, "projeto", "as largas sobem menos: a fileira de trás se acha pelo tato")
-RAIO = S.d("RAIO", 2.0, "projeto", "raio dos cantos da capa")
-CHANFRO = S.d("CHANFRO", 0.6, "projeto", "arredondamento da borda de cima")
-PAREDE = S.d("SAIA_T", 1.2, "projeto", "espessura da saia (3 perímetros de 0,4)")
-ABA = S.d("ABA", 0.7, "projeto", "aba de retenção: quanto passa da saia (2,02 de vão entre vizinhas)")
-ABA_T = S.d("ABA_T", 1.0, "projeto", "espessura da aba")
-FOLGA_ABA = S.d("FOLGA_ABA", 0.3, "projeto", "aba abaixo do quadro em repouso (a capa assenta no êmbolo)")
-FOLGA_GUIA = S.d("FOLGA_GUIA", 0.2, "projeto", "folga por lado da saia na janela do quadro e da tampa: testar na impressora", ok=False)
-FOLGA_PLACA = S.d("FOLGA_PLACA", 1.5, "projeto", "saia acima da placa com a tecla no fundo: passa por cima das soldas (≤1)")
-PLACA_TOPO = S.d("PLACA_ABAIXO_TAMPA", 10.5, "projeto", "face de cima da placa 10,5 abaixo do topo da tampa: altura guiada 7,45")
-BORDA = S.d("QUADRO_BORDA", 2.2, "projeto", "borda do quadro em volta das janelas")
-BORDA_FRENTE = S.d("QUADRO_BORDA_FRENTE", 6.0, "projeto", "borda da frente mais larga: leva 2 parafusos e resistores por baixo")
-FIXA_D = S.d("FIXA_D", 4.6, "projeto", "postes do quadro até a placa, com parafuso M2 da tampa à porca sob a placa")
-FIXA_FURO = S.d("FIXA_FURO", 2.2, "projeto", "furo passante M2")
-MU = S.d("ATRITO", 0.3, "atrito", "≈0,2–0,35; usamos o pior", ok=False, unit="—")
+PASSO = S.d("PASSO", 9 * P_PITCH, "grade", "9 furos = 22,86 = 1,2u entre as hastes da frente")
+FILEIRAS = S.d("ENTRE_FILEIRAS", 12 * P_PITCH, "grade", "12 furos = 30,48 entre as hastes da frente e as de trás")
+VAO = S.d("VAO", 0.6, "projeto", "entre capas vizinhas (0,3 por lado) e entre o bloco e a borda do poço; conferir com duas capas impressas", ok=False)
+LARGA = S.d("TRAS_LARGA", PASSO - VAO + 4 * P_PITCH, "grade", "capas 2 e 6: 32,42, haste no centro a 2 furos da haste da 1 (e a 25 furos, a 6); a 4 fica com o resto, 24,8")
+_S = 2 * (FILEIRAS - VAO)  # frente + trás = 59,76
+_A, _B = LARGA / 2, (PASSO - VAO) / 2
+FUNDO_FRENTE = S.d("FUNDO_FRENTE", round((_S + 4 * (_A ** 2 - _B ** 2) / _S) / 2, 2), "projeto", "34,53: a capa da frente e as de trás largas com o mesmo canto até a haste (20,54)")
+FUNDO_TRAS = round(_S - FUNDO_FRENTE, 2)  # 25,23
+X_MAX = round(4 * PASSO - VAO, 2)  # 90,84: largura do bloco de capas
+Y_MAX = round(FUNDO_FRENTE + VAO + FUNDO_TRAS, 2)  # 60,36: fundo do bloco de capas
+CAPA_1U = S.d("CAPA_1U", 18.2, "comunidade", "base de uma capa MX de 1u, para comparar o canto com o de uma 2u", ok=False)
+RAIO = S.d("RAIO", 1.5, "projeto", "cantos verticais da capa")
+RAIO_TOPO = S.d("RAIO_TOPO", 0.6, "projeto", "borda de cima arredondada; imprime em pé com camadas de 0,12–0,16")
+CONICO = S.d("CONICO", 4.0, "projeto", "laterais da capa em cone: o ponto mais largo fica na base", unit="°")
+PAREDE = S.d("PAREDE", 1.2, "projeto", "parede da capa (3 perímetros de 0,4)")
+TETO_FRENTE = S.d("TETO_FRENTE", 2.5, "projeto", "teto das capas da frente sobre a haste: 1 a mais que as de trás, para achar a fileira pelo tato")
+TETO_TRAS = S.d("TETO_TRAS", 1.5, "projeto", "teto das capas de trás")
+FOLGA_FUNDO = S.d("FOLGA_FUNDO", 2.0, "projeto", "capa a 2,0 da placa das chaves no fim de um curso de 4,0; com os 3,5 da Redragon, 2,5")
+PLACA_Z = S.d("PLACA_PERF", 18.2, "projeto", "face de cima da placa perfurada; a altura da caixa (32,4) vem dela e da altura da chave")
+QUADRO_BORDA = S.d("PLACA_CHAVES_BORDA", 1.2, "projeto", "placa das chaves além das capas nos lados e atrás")
+BORDA_FRENTE = S.d("BORDA_FRENTE", 6.0, "projeto", "placas (das chaves e perfurada) 6,0 à frente das capas: leva os resistores da borda")
+PLACA_ESQ = S.d("PLACA_PERF_ESQ", 3.5, "projeto", "placa perfurada 3,5 à esquerda das capas")
+PLACA_DIR = S.d("PLACA_PERF_DIR", 1.32, "projeto", "placa perfurada 1,32 à direita das capas (95,66 de largura: cabe na 8 × 12 deitada)")
+PLACA_TRAS = S.d("PLACA_PERF_TRAS", 2.0, "projeto", "placa perfurada 2,0 atrás das capas")
+ESP_D = S.d("ESPACADOR_D", 4.6, "projeto", "espaçadores da placa das chaves até a placa perfurada, nos 4 parafusos do bloco")
+ESP_FURO = S.d("ESPACADOR_FURO", 2.2, "projeto", "furo dos espaçadores e da placa das chaves para o M2")
+PONTA = 1.5  # pontas de terminais abaixo da placa perfurada depois de cortadas (convenção do projeto)
+COR_PLACA = "plastic_black"  # placa das chaves em PETG preto: pelo vão entre as capas aparece uma linha escura
+GRAUS = (1, 2, 3, 4, 5, 6, 7)
 
-SW = Spec(
-    "sk3350",
-    "Chave tátil 12 × 12 × 8 (SmartKits SK3350)",
+SMX = Spec(
+    "chave_mx",
+    "Chave mecânica MX: Redragon Tiger A118L-PC (as medidas da chave vêm do padrão MX, desenhos da Cherry e da Gateron)",
     {
-        "smartkits": "https://www.smartkits.com.br/push-button-12x12x8mm (REF SK3350, R$ 0,50: 'Dimensões: 12 x 12 x 8 mm', NA, 250 V / 0,5 A, 0,8 g; sem desenho; a foto mostra êmbolo redondo)",
-        "omron": "https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf (B3F-4000, 12 × 12 tipo plano, p. 6): o padrão 12 × 12 comum",
+        "cherry": "Cherry, página 'MX Series Key Switch' de 22/01/2007 (cherrycorp.com/english/switches/key/mx.htm; cópia em "
+                  "media.onlinecomponents.com/productfiles/mf-che/cherry%20mx%20series%20key%20switch.pdf): alturas, placa, "
+                  "layout da PCB, recorte do nivelador",
+        "mx2a": "Cherry MX2A-L1NA (MX2A Red), datasheet em pim.cherry-world.net/datasheet/23121: curso 4, pré-curso 2, 45 cN, "
+                "altura 18,5, 15,63 de lado (sem desenho)",
+        "gateron": "Gateron G PRO 3.0 Black, KS-9A10B060NW-Y51, desenho de 30/04/2023 (gateron.com/pages/product-specification): "
+                   "a referência do padrão MX que cota a cruz, os furos e a carcaça de cima",
+        "vendedor": "Redragon Tiger A118L-PC, descrição do vendedor na Amazon (B0FQYZDMXK); não verificada",
+        "projeto": "parâmetro de projeto (escolha nossa)",
+        "comunidade": "convenção das capas MX comerciais, sem desenho oficial",
     },
-    note="A listagem só dá 12 × 12 × 8. O resto vem do Omron B3F, que segue o mesmo padrão: medir uma chave entregue.",
+    note="A Redragon não publica desenho: as medidas da chave são as do padrão MX (Cherry e Gateron), não medidas na "
+         "Redragon; medir na peça quando chegar. Compra ainda não confirmada pelo operador.",
 )
-SW_L = SW.d("L", 12.0, "smartkits", "12 x 12")
-SW_H = SW.d("H", 8.0, "smartkits", "x 8 mm: topo do êmbolo acima da placa")
-SW_CORPO_H = SW.d("CORPO_H", 4.3, "omron", "B3F tipo plano: 4,3 ± 0,2 até o topo; o SK3350 não publica", ok=False)
-SW_EMBOLO_D = SW.d("EMBOLO_D", 7.1, "omron", "êmbolo Ø7,1 do B3F; o do SK3350 não tem cota", ok=False)
-SW_PX = SW.d("TERMINAL_PX", 12.5, "omron", "12,5 ± 0,1 entre as fileiras de terminais (na placa de 2,54 entortam 0,1)", ok=False)
-SW_PY = SW.d("TERMINAL_PY", 5.0, "omron", "5 ± 0,1 entre os terminais de uma fileira", ok=False)
-SW_CURSO = SW.d("CURSO", 0.25, "omron", "pré-curso 0,25 (+0,2/−0,1) do B3F-4000", ok=False)
-PONTA = 1.5  # pontas de terminais abaixo da placa depois de cortadas (mesma convenção do resto)
+_NM = "; Redragon: não medido; medir na peça quando chegar"
+
+
+def _mx(nome, v, src, como):
+    return SMX.d(nome, v, src, como + _NM, ok=False)
+
+
+MX_HASTE = _mx("HASTE", 10.2, "cherry", "topo da haste acima da face de cima da placa: 0,60 pol da PCB menos 0,197 pol da PCB à placa")
+MX_TOPO = _mx("CARCACA_TOPO", 6.6, "gateron", "11,60 (topo da carcaça acima da base) − 5,00; Cherry: 0,46 − 0,197 pol")
+MX_BAIXO = _mx("PLACA_A_PCB", 5.0, "gateron", "5,00 da face de cima da placa à base da carcaça, que assenta na placa perfurada; Cherry: 0,197 +0,012 pol")
+MX_PINO = _mx("TERMINAIS", 3.3, "cherry", "0,13 pol abaixo da base; cortados a 1,5 abaixo da placa perfurada")
+MX_POSTE = _mx("POSTE", 2.7, "gateron", "pino central 2,70 abaixo da base")
+MX_POSTE_D = _mx("POSTE_D", 3.85, "gateron", "pino central Ø3,85; furo Ø4,00 ± 0,10")
+MX_RECORTE = _mx("RECORTE", 14.0, "gateron", "recorte da placa 14,00 +0,05/−0,02; Cherry: 0,551 ± 0,002 pol")
+MX_PLACA_T = _mx("PLACA_T", 1.5, "gateron", "placa de 1,50 +0,01/−0,05; Cherry: 0,06 ± 0,004 pol")
+MX_CURSO = _mx("CURSO_MX", 4.0, "gateron", "curso total do padrão MX, 4,0 (Cherry 0,16 −0,015 pol): a capa é desenhada para ele")
+MX_CARC_X = _mx("CARCACA_X", 15.9, "gateron", "carcaça de cima 15,90 × 15,70 na base; MX2A: 15,63")
+MX_CARC_Y = _mx("CARCACA_Y", 15.7, "gateron", "idem")
+MX_CORPO = _mx("CORPO", 14.0, "gateron", "carcaça de baixo 14,00 ± 0,05 (passa no recorte)")
+MX_ABAS = _mx("TRAVAS", 14.9, "gateron", "travas sob a placa: 14,90")
+MX_CRUZ = _mx("CRUZ", 4.0, "gateron", "cruz 4,00 +0,05/−0,1 nos dois sentidos")
+MX_CRUZ_X = _mx("CRUZ_BARRA_Y", 1.3, "gateron", "barra no sentido Y: 1,30 ± 0,04 de largura")
+MX_CRUZ_Y = _mx("CRUZ_BARRA_X", 1.1, "gateron", "barra no sentido X: 1,10 ± 0,04 de espessura")
+CURSO = SMX.d("CURSO", 3.5, "vendedor", "curso total 3,5 ± 0,3; pré-curso 2,0 ± 0,5; 50 ± 5 gf", ok=False)
+MX_TOPO_W = SMX.d("CARCACA_TOPO_W", 11.0, "projeto", "largura do topo da carcaça, só para a vista (o desenho não cota)", ok=False)
+MX_ABERTURA = SMX.d("ABERTURA", 6.0, "comunidade", "abertura no topo da carcaça por onde a haste da capa desce no fim do curso (não cotada)", ok=False)
+MX_BOSS_D = SMX.d("HASTE_CAPA_D", 5.5, "comunidade", "haste da capa Ø5,5 em volta da cruz", ok=False)
+MX_ENC_PROF = SMX.d("ENCAIXE_PROF", 3.4, "projeto", "encaixe de 3,4: a haste da capa fica 0,2 acima da carcaça em repouso (a cruz sobe 3,6)")
+MX_ENC_FOLGA = SMX.d("ENCAIXE_FOLGA", 0.1, "projeto", "encaixe 0,10 maior que a cruz em cada medida (4,10 × 1,20 e 1,40 × 4,10); ajustar com uma capa de teste", ok=False)
+MX_T = ((-3.81, 2.54), (2.54, 5.08))  # [cherry, gateron] terminais (grade de 1,27); sem pinos plásticos (3 pinos)
+NOME = "Redragon Tiger A118L-PC (MX, linear 50 gf, curso 3,5)"
 
 SX = Spec(
     "cd74hc4067",
@@ -100,193 +135,255 @@ SX = Spec(
         "smartkits": "https://www.smartkits.com.br/modulo-multiplexador-cd74hc4067-16-canais (SK3048, R$ 8,90: 'Aproximadamente 17,6mm x 40,5mm', ≈2,3 g, 2–6 V)",
         "projeto": "a listagem não dá furos nem alturas: suposição nossa",
     },
-    note="C0–C6: graus 1–7; C9: divisor da bateria. SIG vai a um ADC do ESP32-P4 (GPIO20 ou GPIO22, ver o plano). Colado sob a placa das teclas com espaçador, sem barra de pinos, ligado por fios.",
+    note="C0–C6: graus 1–7; C9: divisor da bateria; C15: clique do joystick. SIG no GPIO20 (pino 13); proposta do firmware (PR #6). No fundo da caixa, CI para cima, sobre fita dupla-face de espuma, ligado por fios.",
 )
-MX_L = SX.d("PCB_L", 40.5, "smartkits", "≈40,5 ('aproximadamente')", ok=False)
-MX_W = SX.d("PCB_W", 17.6, "smartkits", "≈17,6 ('aproximadamente')", ok=False)
-MX_T = SX.d("PCB_T", 1.6, "projeto", "espessura não publicada", ok=False)
-MX_CI = SX.d("CI_H", 2.0, "projeto", "CI SSOP-24 ≈8,2 × 5,3 × 2, virado para baixo", ok=False)
-MX_ESP = SX.d("ESPACADOR", 2.0, "projeto", "fita ou espaçador entre a placa e o módulo: as pontas dos terminais descem 1,5")
-MUX_X = S.d("MUX_X", 5.6, "projeto", "centro do multiplexador em X (à esquerda, fora da LiPo, sobre o MH-CD42)")
-MUX_Y = S.d("MUX_Y", 14.5, "projeto", "centro do multiplexador em Y (comprido em Y)")
+MUX_L = SX.d("PCB_L", 40.5, "smartkits", "≈40,5 ('aproximadamente')", ok=False)
+MUX_W = SX.d("PCB_W", 17.6, "smartkits", "≈17,6 ('aproximadamente')", ok=False)
+MUX_T = SX.d("PCB_T", 1.6, "projeto", "espessura não publicada", ok=False)
+MUX_CI = SX.d("CI_H", 2.0, "projeto", "CI SSOP-24 ≈8,2 × 5,3 × 2", ok=False)
+MUX_FITA = SX.d("FITA", 1.0, "projeto", "fita dupla-face de espuma sob o módulo")
 
 SC = Spec(
     "cap100n",
-    "Capacitor cerâmico 100 nF radial (8 na lista; com as chaves táteis só o do multiplexador está modelado)",
+    "Capacitor cerâmico 100 nF radial (só o do multiplexador está modelado)",
     {"generico": "capacitor cerâmico radial genérico; nenhuma listagem escolhida ainda"},
 )
 C_W = SC.d("W", 5.0, "generico", "envelope 5 × 2,5 × 5", ok=False)
 C_T = SC.d("T", 2.5, "generico", "idem", ok=False)
 C_H = SC.d("H", 5.0, "generico", "idem", ok=False)
 
-GRAUS = (1, 2, 3, 4, 5, 6, 7)
-X_MAX = 3 * PASSO + LARG  # 79,26
-Y_MAX = ALTA_D + VAO + BAIXA_D  # 41,5
-Y_TRAS = ALTA_D + VAO + BAIXA_D / 2  # centro da fileira de trás
-_FX = LARG + (PASSO - LARG) / 2  # entre as teclas 1 e 3
-FIXAS = ((_FX, -3.5), (_FX + 2 * PASSO, -3.5), (4.0, Y_TRAS), (X_MAX - 4.0, Y_TRAS))
-PLACA_X = (-3.5, 82.0)  # placa cortada da 8 × 12 (ver a montagem: a torre da frente direita limita)
-PLACA_Y = (-BORDA_FRENTE, Y_MAX + 2.0)
+
+# ------------------------------------------------------------------ arranjo
+def _tecla(xc, yc, w, dp, rot=0):
+    """Capa w × dp centrada em (xc, yc), com a haste da chave no centro e o giro da chave em graus."""
+    return types.SimpleNamespace(xc=xc, yc=yc, w=w, dp=dp, sx=xc, sy=yc, rot=rot)
 
 
-def posicao(grau: int) -> tuple[float, float, float, float, float]:
-    """Centro (x, y), largura, profundidade e quanto sobe acima da tampa da tecla do grau."""
-    if grau % 2:  # 1, 3, 5, 7: altas, na frente
-        i = (grau - 1) // 2
-        return LARG / 2 + i * PASSO, ALTA_D / 2, LARG, ALTA_D, ACIMA_ALTA
-    j = grau // 2 - 1  # 2, 4, 6: largas, atrás, entre as da frente
-    return LARG / 2 + (j + 0.5) * PASSO, Y_TRAS, LARG, BAIXA_D, ACIMA_BAIXA
+def layout(torres_x=(18.5, 72.3, 24.0, 44.0), folga=2.0):
+    """O arranjo v2l. `torres_x`: x (do bloco) das 4 torres da tampa que prendem o bloco: as 2 da frente entre os
+    resistores da borda, as 2 de trás à direita da descida dos fios e à esquerda da OLED; `folga`: entre elas e as
+    capas."""
+    wf = PASSO - VAO
+    w4 = X_MAX - 2 * LARGA - 2 * VAO
+    yf, yb = FUNDO_FRENTE / 2, FUNDO_FRENTE + VAO + FUNDO_TRAS / 2
+    t = {}
+    for g in GRAUS:
+        if g % 2:
+            xc = wf / 2 + (g - 1) // 2 * PASSO
+            t[g] = _tecla(xc, yf, wf, FUNDO_FRENTE)
+        else:
+            xc, w = {2: (LARGA / 2, LARGA), 4: (LARGA + VAO + w4 / 2, w4), 6: (X_MAX - LARGA / 2, LARGA)}[g]
+            t[g] = _tecla(xc, yb, w, FUNDO_TRAS)
+    t[6].rot = 90  # terminais da 6 para −x
+    o = t[1]
+
+    def gx(n):  # grade da placa perfurada a partir da haste da tecla 1
+        return o.sx + n * P_PITCH
+
+    def gy(n):
+        return o.sy + n * P_PITCH
+
+    r = m2.TORRE_D / 2
+    yf_, yp = -(folga + r), Y_MAX + folga + r
+    xa, xb, xc, xd = torres_x
+    m = QUADRO_BORDA
+    return types.SimpleNamespace(
+        teclas=t, xmax=X_MAX, ymax=Y_MAX,
+        placa_x=(-PLACA_ESQ, X_MAX + PLACA_DIR), placa_y=(-BORDA_FRENTE, Y_MAX + PLACA_TRAS),
+        chapeus=[(0.0, 0.0, X_MAX, Y_MAX, RAIO)],
+        # postes: os 4 parafusos do bloco (M2 × 10 de baixo até a porca na torre da tampa) e o rasgo de cada porca
+        postes=((xa, yf_), (xb, yf_), (xc, yp), (xd, yp)), postes_dir=((-1, 0), (1, 0), (0, 1), (0, 1)),
+        quadro=[(-m, -BORDA_FRENTE, X_MAX + m, Y_MAX + m, 2.0),
+                (xa - 4.0, yf_ - r, xa + 4.0, 0.0, 1.5), (xb - 4.0, yf_ - r, xb + 4.0, 0.0, 1.5),
+                (xc - 4.0, Y_MAX, xc + 4.0, yp + r, 1.5), (xd - 4.0, Y_MAX, xd + 4.0, yp + r, 1.5)],
+        placa_mais=[(xa - 4.0, yf_ - 3.0, xa + 4.0, -BORDA_FRENTE + 1.0), (xb - 4.0, yf_ - 3.0, xb + 4.0, -BORDA_FRENTE + 1.0),
+                    (xc - 4.0, Y_MAX + 1.7, xc + 4.0, yp + 3.0), (xd - 4.0, Y_MAX + 1.7, xd + 4.0, yp + 3.0)],
+        # pull-ups: 4 furos à frente da haste e 6 atrás (no meio entre as carcaças das fileiras)
+        faixa=(4 * P_PITCH, 6 * P_PITCH),
+        resistores=[("r100k", gx(-1), gy(-7)), ("r100k", gx(7), gy(-7)), ("r10", gx(12), gy(-7)), ("r5k1", gx(17), gy(-7))],
+        r33=(gx(0), gy(16)),  # sobre o multiplexador, no fundo; o terminal da 2 (5,08 atrás da haste) fica fora dele
+    )
 
 
-@dataclass
-class Geo:
-    zt: float  # topo da tampa
-    iz: float  # face de baixo da tampa
-    zp: float  # face de cima da placa
-    z_saia: float  # fundo da saia (e da aba) em repouso
-    z_fb: float  # face de baixo do quadro
+def geo(zt):
+    """Alturas do bloco: zp = face de cima da placa perfurada, P = face de cima da placa das chaves, topo da carcaça,
+    topo da haste e zc = base da parede da capa em repouso."""
+    zp = PLACA_Z
+    pl = zp + MX_BAIXO
+    return types.SimpleNamespace(zt=zt, zp=zp, P=pl, topo=pl + MX_TOPO, haste=pl + MX_HASTE, zc=pl + MX_CURSO + FOLGA_FUNDO)
 
 
-def geo(zt: float, lid: float) -> Geo:
-    zp = zt - PLACA_TOPO
-    z_saia = zp + FOLGA_PLACA + SW_CURSO
-    return Geo(zt, zt - lid, zp, z_saia, z_saia + ABA_T + FOLGA_ABA)
+def teto(grau):
+    return TETO_FRENTE if grau % 2 else TETO_TRAS
 
 
-def guia(zt: float, lid: float) -> dict[str, float]:
-    """Regra da gaveta: altura guiada L (tampa + quadro), o limite de ex + ey e os afastamentos
-    (ex + ey) do meio da ponta da tecla alta e dos cantos das duas teclas."""
-    g = geo(zt, lid)
-    L = zt - g.z_fb
-    return {"L": L, "e_max": L / (2 * MU), "alta_ponta": ALTA_D / 2,
-            "alta_canto": LARG / 2 + ALTA_D / 2, "larga_canto": LARG / 2 + BAIXA_D / 2}
+def canto(w, d):
+    """Distância do centro (a haste) ao canto de uma capa w × d."""
+    return math.hypot(w / 2, d / 2)
 
 
-def _rr(lx: float, ly: float, h: float, r: float, z: float = 0.0) -> cq.Shape:
-    """Retângulo de cantos arredondados centrado em XY, extrudado de z a z + h."""
-    return cq.Workplane("XY").workplane(offset=z).rect(lx, ly).extrude(h).edges("|Z").fillet(r).val()
+def _rxy(rot, x, y):
+    return {0: (x, y), 90: (-y, x), 180: (-x, -y), 270: (y, -x)}[rot]
 
 
-def capa(grau: int, zt: float, lid: float) -> cq.Shape:
-    """Capa em coordenadas locais: centro em XY, Z = 0 no fundo da saia. Imprime nessa posição
-    (aba na mesa); o forro de cima é uma ponte sobre o oco."""
-    g = geo(zt, lid)
-    _, _, w, d, acima = posicao(grau)
-    h = zt + acima - g.z_saia
-    teto = g.zp + SW_H - g.z_saia  # o forro encosta no êmbolo em repouso
-    corpo = cq.Workplane("XY").rect(w, d).extrude(h).edges("|Z").fillet(RAIO).faces(">Z").edges().fillet(CHANFRO).val()
-    corpo = corpo.fuse(_rr(w + 2 * ABA, d + 2 * ABA, ABA_T, RAIO + ABA))
-    oco = _rr(w - 2 * PAREDE, d - 2 * PAREDE, teto + 0.01, RAIO - PAREDE, -0.01)
-    return corpo.cut(oco).clean()
+def _rwh(rot, w, h):
+    return (h, w) if rot in (90, 270) else (w, h)
 
 
-def tecla(grau: int, zt: float, lid: float) -> Part:
-    g = geo(zt, lid)
-    xc, yc, w, d, _ = posicao(grau)
+def _cruz(rot, f=0.0):
+    """As 2 barras da cruz (largura em X, em Y), crescidas f, no giro da chave."""
+    return [_rwh(rot, a + f, b + f) for a, b in ((MX_CRUZ, MX_CRUZ_Y), (MX_CRUZ_X, MX_CRUZ))]
+
+
+def contorno(rects, folga, h, z):
+    """União de retângulos arredondados (x0, y0, x1, y1, r), crescidos `folga` por lado, de z a z + h."""
+    s = None
+    for x0, y0, x1, y1, r in rects:
+        b = rbox(x1 - x0 + 2 * folga, y1 - y0 + 2 * folga, h, r + folga, x0 - folga, y0 - folga, z)
+        s = b if s is None else s.fuse(b)
+    return s.clean()
+
+
+# ------------------------------------------------------------------ peças
+def capa(grau, zt, lay):
+    """Capa em coordenadas locais (centro em XY, z = 0 na base da parede em repouso; imprime de cabeça para baixo):
+    raio 1,5, cone de 4°, borda de 0,6, oca com parede de 1,2, haste Ø5,5 com encaixe em cruz sob o teto."""
+    k = lay.teclas[grau]
+    g = geo(zt)
+    h = g.haste + teto(grau) - g.zc
+    hi = g.haste - g.zc  # face de baixo do teto = topo da cruz
+    ext = (cq.Workplane("XY").sketch().rect(k.w, k.dp).vertices().fillet(RAIO).finalize()
+           .extrude(h, taper=CONICO).faces(">Z").edges().fillet(RAIO_TOPO).val())
+    oco = (cq.Workplane("XY").workplane(offset=-0.01).sketch().rect(k.w - 2 * PAREDE, k.dp - 2 * PAREDE).vertices()
+           .fillet(RAIO - PAREDE).finalize().extrude(hi + 0.01, taper=CONICO).val())
+    sx, sy = k.sx - k.xc, k.sy - k.yc
+    zb = hi - MX_ENC_PROF
+    corpo = ext.cut(oco).fuse(cyl(MX_BOSS_D, MX_ENC_PROF + 0.5, sx, sy, zb))
+    for lx, ly in _cruz(k.rot, MX_ENC_FOLGA):
+        corpo = corpo.cut(box(lx, ly, MX_ENC_PROF + 0.01, sx - lx / 2, sy - ly / 2, zb - 0.01))
+    return corpo.clean()
+
+
+def tecla(grau, zt, lay):
+    k = lay.teclas[grau]
+    g = geo(zt)
     p = Part(f"tecla_{grau}", S)
-    p.add("capa", capa(grau, zt, lid).moved(cq.Location(cq.Vector(xc, yc, g.z_saia))), "plastic_white" if grau % 2 else "plastic_black")
-    p.anchor("janela_a", (xc - w / 2, yc - d / 2, zt))
-    p.anchor("janela_b", (xc + w / 2, yc + d / 2, zt))
-    p.anchor("chave", (xc, yc, g.zp))
+    p.add("capa", capa(grau, zt, lay).moved(cq.Location(cq.Vector(k.xc, k.yc, g.zc))), "plastic_white" if grau % 2 else "plastic_black")
+    p.anchor("chave", (k.sx, k.sy, g.haste))
     return p
 
 
-def quadro(zt: float, lid: float) -> Part:
-    """Quadro-guia: placa com uma janela por tecla, encostada sob a tampa, e 4 postes até a
-    placa perfurada. Imprime de cabeça para baixo (face da tampa na mesa)."""
-    g = geo(zt, lid)
-    h = g.iz - g.z_fb
-    x0, x1 = -BORDA, X_MAX + BORDA
-    y0, y1 = PLACA_Y[0], Y_MAX + BORDA
-    q = _rr(x1 - x0, y1 - y0, h, 2.0, g.z_fb).moved(cq.Location(cq.Vector((x0 + x1) / 2, (y0 + y1) / 2, 0)))
-    f = FOLGA_GUIA
+def chaves(zt, lay):
+    """As 7 chaves: carcaça de baixo pelo recorte da placa até a placa perfurada, travas sob a placa, carcaça de cima,
+    cruz, pino central e os 2 terminais (cortados a 1,5 abaixo da placa perfurada)."""
+    g = geo(zt)
+    p = Part("chaves_teclas", SMX)
+    zb = g.zp - P_T - PONTA
     for gr in GRAUS:
-        xc, yc, w, d, _ = posicao(gr)
-        q = q.cut(_rr(w + 2 * f, d + 2 * f, h + 2, RAIO + f, g.z_fb - 1).moved(cq.Location(cq.Vector(xc, yc, 0))))
-    p = Part("quadro_teclas", S)
-    for k, (x, y) in enumerate(FIXAS):
-        q = q.fuse(cyl(FIXA_D, g.iz - g.zp, x, y, g.zp))
-        p.anchor(f"fixa_{k}", (x, y, g.iz))
-    for x, y in FIXAS:
-        q = q.cut(cyl(FIXA_FURO, g.iz - g.zp + 2, x, y, g.zp - 1))
-    p.add("quadro", q.clean(), "plastic_blue")
+        k = lay.teclas[gr]
+        x, y, rot = k.sx, k.sy, k.rot
+        p.add("corpo", box(MX_CORPO, MX_CORPO, MX_BAIXO, x - MX_CORPO / 2, y - MX_CORPO / 2, g.zp), "plastic_white")
+        tw, th = _rwh(rot, MX_ABAS, 5.0)
+        p.add("travas", box(tw, th, 1.2, x - tw / 2, y - th / 2, g.P - MX_PLACA_T - 1.2), "plastic_white")
+        cw, ch = _rwh(rot, MX_CARC_X, MX_CARC_Y)
+        carc = (cq.Workplane("XY").workplane(offset=g.P).rect(cw, ch).workplane(offset=MX_TOPO)
+                .rect(MX_TOPO_W, MX_TOPO_W).loft().val().moved(cq.Location(cq.Vector(x, y, 0))))
+        p.add("carcaca", carc.cut(cyl(MX_ABERTURA, 4.6, x, y, g.topo - 4.5)), "cap_grey")
+        for lx, ly in _cruz(rot):
+            p.add("haste", box(lx, ly, g.haste - g.topo + 4.0, x - lx / 2, y - ly / 2, g.topo - 4.0), "plastic_red")
+        p.add("poste", cyl(MX_POSTE_D, MX_POSTE, x, y, g.zp - MX_POSTE), "plastic_white")
+        for dx, dy in MX_T:
+            dx, dy = _rxy(rot, dx, dy)
+            p.add("terminal", cyl(1.0, g.zp - zb, x + dx, y + dy, zb), "metal")
+        p.anchor(f"grau_{gr}", (x, y, g.haste))
     return p
 
 
-def chaves(zt: float, lid: float) -> Part:
-    """As 7 SK3350 sobre a placa, terminais atravessando até 1,5 abaixo dela."""
-    g = geo(zt, lid)
-    p = Part("chaves_teclas", SW)
-    zb = g.zp - P_T
+def quadro(zt, lay):
+    """Placa das chaves: 1,5 de PETG preto com um recorte de 14,0 por chave e os furos dos 4 parafusos do bloco, com
+    os espaçadores até a placa perfurada."""
+    g = geo(zt)
+    zq = g.P - MX_PLACA_T
+    q = contorno(lay.quadro, 0.0, MX_PLACA_T, zq)
     for gr in GRAUS:
-        xc, yc, *_ = posicao(gr)
-        p.add("corpo", box(SW_L, SW_L, SW_CORPO_H, xc - SW_L / 2, yc - SW_L / 2, g.zp), "metal_dark")
-        p.add("embolo", cyl(SW_EMBOLO_D, SW_H - SW_CORPO_H, xc, yc, g.zp + SW_CORPO_H), "plastic_black")
-        for sx in (-1, 1):
-            for sy in (-1, 1):
-                p.add("terminal", box(0.7, 0.4, P_T + PONTA + 1.0, xc + sx * SW_PX / 2 - 0.35, yc + sy * SW_PY / 2 - 0.2, zb - PONTA), "metal")
-        p.anchor(f"grau_{gr}", (xc, yc, g.zp + SW_H))
+        k = lay.teclas[gr]
+        q = q.cut(box(MX_RECORTE, MX_RECORTE, MX_PLACA_T + 2, k.sx - MX_RECORTE / 2, k.sy - MX_RECORTE / 2, zq - 1))
+    p = Part("quadro_teclas", SMX)
+    for i, (x, y) in enumerate(lay.postes):
+        p.anchor(f"parafuso_baixo_{i}", (x, y, g.zp - P_T))
+        q = q.cut(cyl(ESP_FURO, MX_PLACA_T + 2, x, y, zq - 1))
+    p.add("quadro", q.clean(), COR_PLACA)
+    for x, y in lay.postes:
+        p.add("espacador", cyl(ESP_D, zq - g.zp, x, y, g.zp).cut(cyl(ESP_FURO, zq - g.zp + 2, x, y, g.zp - 1)), "plastic_white")
     return p
 
 
-def placa(zt: float, lid: float, recorte: tuple[float, float] | None = None) -> Part:
-    """Placa perfurada das teclas, com os resistores e as porcas dos parafusos do quadro.
-    `recorte` = (x, y) do módulo: tira o canto de trás à direita a partir daí (vizinho alto
-    embaixo, a RJ45 da DEV-KIT na montagem).
-
-    Resistores de 1/4 W deitados por cima, nas faixas livres dentro das teclas altas (entre a
-    chave e a saia) e na borda da frente, sob o quadro; terminais atravessam e as pontas descem
-    1,5. O 33 Ω 3 W vai deitado por baixo, na aresta de trás, sobre a frente da DEV-KIT."""
-    g = geo(zt, lid)
-    zb = g.zp - P_T
+def placa(zt, recorte, lay):
+    """Placa perfurada: os 9 × 10 kΩ deitados por cima entre as carcaças das fileiras, os resistores da borda da frente,
+    o 33 Ω 3 W por baixo e as cabeças dos 4 parafusos do bloco. `recorte` = (x, y) do bloco a partir de onde sai o
+    canto de trás à direita (a RJ45 e as USB-A da DEV-KIT embaixo)."""
+    g = geo(zt)
+    zp = g.zp
+    zb = zp - P_T
     p = Part("placa_teclas", SPERF)
-    (xa, xb), (ya, yb) = PLACA_X, PLACA_Y
+    (xa, xb), (ya, yb) = lay.placa_x, lay.placa_y
     pl = box(xb - xa, yb - ya, P_T, xa, ya, zb)
-    if recorte:
-        rx, ry = recorte
-        pl = pl.cut(box(xb - rx + 1, yb - ry + 1, P_T + 2, rx, ry, zb - 1))
-    p.add("placa", pl, "perfboard")
+    for x0, y0, x1, y1 in lay.placa_mais:
+        pl = pl.fuse(box(x1 - x0, y1 - y0, P_T, x0, y0, zb))
+    rx, ry = recorte
+    pl = pl.cut(box(xb - rx + 1, yb - ry + 1, P_T + 2, rx, ry, zb - 1))
+    p.add("placa", pl.clean(), "perfboard")
 
     def deitado(rotulo, xc, y, d, l, fio, furos, cor, em_cima=True):
         """Resistor deitado em X, terminais em xc ± furos/2 passos."""
         dx = furos * P_PITCH / 2
-        zc = g.zp + d / 2 if em_cima else zb - d / 2
+        zc = zp + d / 2 if em_cima else zb - d / 2
         p.add(rotulo, cyl(d, l, xc - l / 2, y, zc, axis=(1, 0, 0)), cor)
         p.add("terminal", cyl(fio, 2 * dx, xc - dx, y, zc, axis=(1, 0, 0)), "metal")
-        z0, z1 = (zb - PONTA, zc) if em_cima else (zc, g.zp + 1.0)
+        z0, z1 = (zb - PONTA, zc) if em_cima else (zc, zp + 1.0)
         for x in (xc - dx, xc + dx):
             p.add("terminal", cyl(fio, z1 - z0, x, y, z0), "metal")
 
-    # pull-ups das 7 teclas e o 10 kΩ do jack dentro das teclas altas (faixas de trás e da frente)
-    for gr in (1, 3, 5, 7):
-        xc, yc, *_ = posicao(gr)
-        faixa = (SW_L / 2 + ALTA_D / 2 - PAREDE - FOLGA_GUIA) / 2  # meio da faixa livre entre a chave e a saia
-        deitado("r10k", xc, yc + faixa, RES_D, RES_L, RES_FIO, 4, "plastic_beige")
-        deitado("r10k", xc, yc - faixa, RES_D, RES_L, RES_FIO, 4, "plastic_beige")
-    # borda da frente, sob o quadro, entre os postes: 2× 100 kΩ, 10 Ω, 5,1 kΩ
-    yf = (PLACA_Y[0] + 0.5 + (-ABA - FOLGA_GUIA)) / 2
-    for rotulo, xc in (("r100k", 6.75), ("r100k", 28.0), ("r10", 39.65), ("r5k1", 51.3)):
-        deitado(rotulo, xc, yf, RES_D, RES_L, RES_FIO, 4, "plastic_beige")
-    # 33 Ω 3 W por baixo, na aresta de trás
-    deitado("r33_3w", 37.5, PLACA_Y[1] - 2.0, R3_D, R3_L, R3_FIO, 8, "plastic_blue", em_cima=False)
-    # porcas M2 dos parafusos do quadro (parafuso rente à porca)
-    for x, y in FIXAS:
-        p.add("porca", cq.Workplane("XY").polygon(6, 4.6).extrude(1.6).val().moved(cq.Location(cq.Vector(x, y, zb - 1.6))), "metal")
+    fm, fp = lay.faixa
+    for gr in (1, 3, 5, 7):  # 7 pull-ups das teclas e o 10 kΩ do jack
+        k = lay.teclas[gr]
+        for yr in (k.sy + fp, k.sy - fm):
+            deitado("r10k", k.sx, yr, RES_D, RES_L, RES_FIO, 4, "plastic_beige")
+    # o 9º: pull-up do clique do joystick (C15 do multiplexador), 4 furos atrás da haste da 1, perto do joystick
+    deitado("r10k", lay.teclas[1].sx, lay.teclas[1].sy + fm, RES_D, RES_L, RES_FIO, 4, "plastic_beige")
+    for rotulo, xc, yr in lay.resistores:
+        deitado(rotulo, xc, yr, RES_D, RES_L, RES_FIO, 4, "plastic_beige")
+    deitado("r33_3w", lay.r33[0], lay.r33[1], R3_D, R3_L, R3_FIO, 8, "plastic_blue", em_cima=False)
+    for x, y in lay.postes:
+        p.add("cabeca_parafuso", m2.cabeca(x, y, zb - m2.CABECA_K), "metal")
     return p
 
 
-def mux(zt: float, lid: float) -> Part:
-    """CD74HC4067 colado sob a placa com espaçador, CI para baixo, ligado por fios; o 100 nF
-    de desacoplamento soldado direto nos furos de VCC e GND."""
-    g = geo(zt, lid)
-    zb = g.zp - P_T
-    z1 = zb - MX_ESP  # face de cima do módulo
+def poco(lay, z0, h):
+    """Poço da tampa: o contorno do bloco de capas crescido VAO por lado, de z0 a z0 + h."""
+    return contorno(lay.chapeus, VAO, h, z0)
+
+
+def mux():
+    """CD74HC4067 no fundo, CI para cima, sobre fita dupla-face de espuma; os fios soldam por cima. Origem no canto,
+    comprido em Y."""
     p = Part("mux", SX)
-    x0, y0 = MUX_X - MX_W / 2, MUX_Y - MX_L / 2
-    p.add("mux_pcb", box(MX_W, MX_L, MX_T, x0, y0, z1 - MX_T), "pcb_purple")
-    p.add("mux_ci", box(5.3, 8.2, MX_CI, MUX_X - 2.65, MUX_Y - 4.1, z1 - MX_T - MX_CI), "ic")
-    for y in (y0 + 1.0, y0 + 30.0):  # espaçadores longe das pontas de terminais e da porca
-        p.add("espacador", box(5.0, 5.0, MX_ESP, MUX_X - 2.5, y, z1), "plastic_white")
-    p.add("cap100n", box(C_W, C_T, C_H, MUX_X - C_W / 2, y0 + MX_L - C_T - 0.5, z1 - MX_T - C_H), "chip_ceramic")
-    p.anchor("mux_sig", (MUX_X + MX_W / 2, MUX_Y, z1 - MX_T))
+    w, l, t, f = MUX_W, MUX_L, MUX_T, MUX_FITA
+    p.add("fita", box(w - 4.0, l - 8.0, f, 2.0, 4.0, 0), "plastic_white")
+    p.add("mux_pcb", box(w, l, t, 0, 0, f), "pcb_purple")
+    p.add("mux_ci", box(5.3, 8.2, MUX_CI, w / 2 - 2.65, l / 2 - 4.1, f + t), "ic")
+    p.add("cap100n", box(C_W, C_T, C_H, w / 2 - C_W / 2, l - C_T - 0.5, f + t), "chip_ceramic")
+    p.keepout("fios", box(w, l, 4.0, 0, 0, f + t))  # soldas e fios por cima
     return p
+
+
+def afundar(pecas, curso=CURSO):
+    """Cópia das peças com as capas e as hastes das chaves no fim do curso."""
+    m = cq.Location(cq.Vector(0, 0, -curso))
+    out = []
+    for spec, p in pecas:
+        if p.name.startswith(("tecla_", "chaves_teclas")):
+            it = [(lb, s.moved(m) if (p.name.startswith("tecla_") or lb == "haste") else s, c) for lb, s, c in p.items]
+            p = types.SimpleNamespace(name=p.name, items=it, keepouts={}, anchors=p.anchors)
+        out.append((spec, p))
+    return out

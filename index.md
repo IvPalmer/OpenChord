@@ -16,7 +16,7 @@ a leitura completa do manual, do código do site e dos clones (issue #1).
 | `docs/research/2026-12-15-clones.md` | LoChord, brickchord, BRKCHRD e PiChord: o que cada um ensina e o que a licença permite |
 | `docs/research/2026-12-15-benchmark-p4-daisy.md` | Benchmark de DSP sem hardware: carga completa no ESP32-P4 contra o Daisy Seed (código em `bench/dsp/`) |
 | `docs/plans/2026-12-15-plataforma.md` | Comparação de plataformas e recomendação |
-| `docs/plans/2026-12-15-modelo-3d.md` | Modelo 3D paramétrico (CadQuery): lista de peças definitiva (2026-12-15), cotas com fonte, achados, decisões e pendências do gabinete; acordes em 7 chaves táteis 12 × 12 com capa impressa (1-3-5-7 altas na frente, 2-4-6 largas atrás); áudio PCM5102 → TDA1308, energia MH-CD42 sem OR; caixa 127 × 110,5 × 30,5 |
+| `docs/plans/2026-12-15-modelo-3d.md` | Modelo 3D paramétrico (CadQuery): lista de peças, cotas com fonte, achados, decisões e pendências do gabinete. Arranjo v2l (escolhido em 2026-12-16): acordes em 7 chaves MX Redragon num bloco (1-3-5-7 na frente, 2-4-6 atrás), funções e OLED numa fileira atrás do bloco, encoder atrás do joystick; folga mínima de 1,5 entre corpos; só parafusos M2 do kit, 4 na tampa (torre suspensa no canto de trás à direita); pinagem do header conferida contra a imagem "Pin Definitions"; áudio PCM5102 → TDA1308, energia MH-CD42 sem OR; caixa 143,78 × 116,91 × 32,4 |
 | `hardware/cad/` | Código do modelo; `exports/visualizador.html` abre o 3D interativo no navegador |
 | `refs/` (fora do git) | Clones rasos dos quatro repos; recriar com o comando abaixo |
 

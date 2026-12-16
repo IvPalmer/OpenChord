@@ -17,7 +17,7 @@ VIEWS = {
 }
 
 
-def render(assy: cq.Assembly, path: str, view: str = "iso", size=(1600, 1100), zoom: float = 1.0, ortho: bool = False):
+def _cena(assy: cq.Assembly, size):
     ren = vtkRenderer()
     for a in toVTKAssy(assy, edges=False, tolerance=0.02, angularTolerance=0.15):
         ren.AddActor(a)
@@ -36,6 +36,23 @@ def render(assy: cq.Assembly, path: str, view: str = "iso", size=(1600, 1100), z
     win.SetOffScreenRendering(1)
     win.SetSize(*size)
     win.AddRenderer(ren)
+    return ren, win
+
+
+def _salvar(win, path):
+    win.Render()
+    w2i = vtkWindowToImageFilter()
+    w2i.SetInput(win)
+    w2i.Update()
+    wr = vtkPNGWriter()
+    wr.SetFileName(path)
+    wr.SetInputConnection(w2i.GetOutputPort())
+    wr.Write()
+    win.Finalize()
+
+
+def render(assy: cq.Assembly, path: str, view: str = "iso", size=(1600, 1100), zoom: float = 1.0, ortho: bool = False):
+    ren, win = _cena(assy, size)
     ren.ResetCamera()
     cam = ren.GetActiveCamera()
     fp = cam.GetFocalPoint()
@@ -48,12 +65,19 @@ def render(assy: cq.Assembly, path: str, view: str = "iso", size=(1600, 1100), z
     ren.ResetCamera()
     cam.Zoom(zoom)
     ren.ResetCameraClippingRange()
-    win.Render()
-    w2i = vtkWindowToImageFilter()
-    w2i.SetInput(win)
-    w2i.Update()
-    wr = vtkPNGWriter()
-    wr.SetFileName(path)
-    wr.SetInputConnection(w2i.GetOutputPort())
-    wr.Write()
-    win.Finalize()
+    _salvar(win, path)
+
+
+def render_camera(assy: cq.Assembly, path: str, foco, direcao, altura: float, size=(1200, 900), fundo=(0.62, 0.66, 0.72)):
+    """Vista ortogonal com a câmera fixa: olhando para `foco` de `direcao`, com `altura` mm na vertical da imagem."""
+    ren, win = _cena(assy, size)
+    ren.GradientBackgroundOff()
+    ren.SetBackground(*fundo)
+    cam = ren.GetActiveCamera()
+    cam.ParallelProjectionOn()
+    cam.SetFocalPoint(*foco)
+    cam.SetPosition(*(f + 600 * d for f, d in zip(foco, direcao)))
+    cam.SetViewUp(0, 0, 1)
+    cam.SetParallelScale(altura / 2)
+    ren.ResetCameraClippingRange()
+    _salvar(win, path)

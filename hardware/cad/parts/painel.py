@@ -46,7 +46,7 @@ P_FURO = SPERF.d("FURO_D", 1.0, "projeto", "furo não publicado; ≈1,0 é o com
 
 SRES = Spec(
     "resistor",
-    "Resistor de filme de carbono 1/4 W axial (10 Ω do MIDI, 5,1 kΩ do CC da USB-C, 8× 10 kΩ: 7 pull-ups das teclas + chave do jack, 2× 100 kΩ do divisor da bateria)",
+    "Resistor de filme de carbono 1/4 W axial (10 Ω do MIDI, 5,1 kΩ do CC da USB-C, 9× 10 kΩ: 7 pull-ups das teclas + chave do jack + clique do joystick, 2× 100 kΩ do divisor da bateria)",
     {
         "yageo": "https://cdn.sparkfun.com/assets/a/9/3/0/e/yageo-cfr_datasheet.pdf (Yageo CFR, especificação de 27/09/2023 V.2, p. 3, linha CFR-25)",
     },

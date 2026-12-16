@@ -2,8 +2,10 @@
 
 O casco envolve a cavidade `cfg.inner` com paredes `WALL`, fundo `FLOOR` e tampa
 `LID`. A tampa assenta sobre as paredes com um ressalto interno que centraliza.
-Fixação por 4 parafusos M2,5 nos cantos (inserto térmico no casco).
-Recortes: cada `Recorte` é um sólido em coordenadas da cavidade, subtraído da peça
+Fixação por 4 parafusos M2 nos cantos, de cima, até porcas presas nas torres do casco
+(`fixacao.py` fura as torres e abre os sextavados). Uma torre pode ser suspensa
+(`cfg.suspensas`): só a parte de cima, fundida nas duas paredes do canto, quando há peça
+embaixo. Recortes: cada `Recorte` é um sólido em coordenadas da cavidade, subtraído da peça
 indicada ('casco' ou 'tampa').
 """
 
@@ -14,16 +16,16 @@ from dataclasses import dataclass
 import cadquery as cq
 
 from montagem import FLOOR, G, GAP, LID, R_OUT, STANDOFF, TOL, WALL
+from parts import m2
 from parts.common import box, cyl, fbox, rbox
 
 LIP_H = G.d("RESSALTO_H", 2.0, "projeto", "ressalto da tampa que entra na cavidade")
 LIP_W = G.d("RESSALTO_W", 1.2, "projeto", "largura do ressalto")
 BOSS_D = G.d("TORRE_D", 7.0, "projeto", "torres dos parafusos do gabinete")
-INSERT_D = G.d("INSERTO_D", 3.6, "projeto", "furo para inserto térmico M2,5 (conferir com o inserto comprado)", ok=False)
-SCREW_D = G.d("PARAFUSO_D", 2.8, "projeto", "furo passante M2,5 na tampa")
-HEAD_D = G.d("CABECA_D", 5.0, "projeto", "rebaixo da cabeça M2,5")
-STANDOFF_D = G.d("PILAR_D", 6.0, "projeto", "pilares sob a DEV-KIT")
-PILOT_D = G.d("PILAR_FURO_D", 2.5, "projeto", "furo de autoatarraxante M2,5 / M3 nos pilares")
+SCREW_D = G.d("PARAFUSO_D", 2.8, "projeto", "furo passante do M2 na tampa")
+HEAD_D = G.d("CABECA_D", 5.0, "projeto", "rebaixo da cabeça do M2 (Ø4,0) na tampa")
+HEAD_H = G.d("CABECA_REBAIXO", 1.2, "projeto", "profundidade do rebaixo da cabeça na tampa")
+PISO_SUSPENSA = G.d("TORRE_SUSPENSA_PISO", 0.6, "projeto", "piso sob o sextavado da torre suspensa: 3 camadas de 0,2; só segura a porca até o parafuso entrar")
 FOOT_H = G.d("PE_H", 1.0, "projeto", "pés (rebaixo para pés de borracha)")
 
 
@@ -54,17 +56,37 @@ def parafusos_tampa(cfg, pecas):
     return pts
 
 
+def topo_torre(cfg):
+    """Topo das torres do casco: 0,2 abaixo do ressalto da tampa."""
+    return cfg.inner[2] - LIP_H - 0.2
+
+
+def torre_suspensa(cfg, x, y, zs):
+    """Torre de canto só de zs ao topo: a torre e o quadrante até as duas paredes mais próximas (entra 0,5 nelas)."""
+    ix, iy, _ = cfg.inner
+    h, rb = topo_torre(cfg) - zs, BOSS_D / 2
+    dx, dy = x > ix / 2, y > iy / 2
+    xa, xb = (x - rb, ix + 0.5) if dx else (-0.5, x + rb)
+    ya, yb = (y, iy + 0.5) if dy else (-0.5, y)
+    xc, xd = (x, ix + 0.5) if dx else (-0.5, x)
+    yc, yd = (y - rb, iy + 0.5) if dy else (-0.5, y + rb)
+    return cyl(BOSS_D, h, x, y, zs).fuse(box(xb - xa, yb - ya, h, xa, ya, zs)).fuse(box(xd - xc, yd - yc, h, xc, yc, zs))
+
+
 def casco(cfg, recortes: list[Recorte], pilares: list[tuple[float, float]], bercos=()):
+    """Casco com as torres cheias (os furos e as porcas são de `fixacao.aplicar`) e os pilares da DEV-KIT."""
     ix, iy, iz = cfg.inner
     ox, oy, oz = _outer(cfg)
     s = rbox(ox, oy, oz, R_OUT, -WALL, -WALL, -FLOOR)
     s = s.cut(rbox(ix, iy, iz + 1, max(R_OUT - WALL, 0.5), 0, 0, 0))
-    for x, y in torres(cfg):
-        t = cyl(BOSS_D, iz - LIP_H - 0.2, x, y, 0).cut(cyl(INSERT_D, 6.0, x, y, iz - LIP_H - 6.2))
-        s = s.fuse(t)
+    suspensas = getattr(cfg, "suspensas", {})
+    for i, (x, y) in enumerate(torres(cfg)):
+        if i in suspensas:
+            s = s.fuse(torre_suspensa(cfg, x, y, suspensas[i]))
+        else:
+            s = s.fuse(cyl(BOSS_D, topo_torre(cfg), x, y, 0))
     for x, y, *h in pilares:  # (x, y) ou (x, y, altura)
-        hh = h[0] if h else STANDOFF
-        s = s.fuse(cyl(STANDOFF_D, hh, x, y, 0).cut(cyl(PILOT_D, hh + 0.1, x, y, 0.0)))
+        s = s.fuse(cyl(m2.TORRE_D, h[0] if h else STANDOFF, x, y, 0))
     for x0, y0, lx, ly, h, bolso in bercos:  # berço impresso no fundo, com bolso opcional para a placa
         b = box(lx, ly, h, x0, y0, 0)
         if bolso:
@@ -86,7 +108,7 @@ def tampa(cfg, recortes: list[Recorte], parafusos=None):
     s = s.fuse(lip)
     for x, y in (parafusos or torres(cfg)):
         s = s.fuse(cyl(BOSS_D, LIP_H, x, y, iz - LIP_H))
-        s = s.cut(cyl(SCREW_D, LID + LIP_H + 1, x, y, iz - LIP_H - 0.5)).cut(cyl(HEAD_D, 1.2, x, y, iz + LID - 1.2))
+        s = s.cut(cyl(SCREW_D, LID + LIP_H + 1, x, y, iz - LIP_H - 0.5)).cut(cyl(HEAD_D, HEAD_H, x, y, iz + LID - HEAD_H))
     for r in recortes:
         if r.alvo == "tampa":
             s = s.cut(r.solido)

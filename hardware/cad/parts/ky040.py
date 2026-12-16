@@ -7,7 +7,7 @@ Convenção: origem no canto inferior esquerdo da PCB; eixo do encoder no centro
 parte sem header; header de 5 pinos em ângulo reto saindo pela aresta X=0.
 """
 
-from .cabos import dupont_side_keepout
+from .cabos import SOLDA_FOLGA, dupont_side_keepout
 from .common import Part, Spec, box, cyl, pcb
 
 S = Spec(
@@ -59,4 +59,13 @@ def build() -> Part:
     p.anchor("ponta", (ENC_CX, cy, T + SHAFT_TOP))
     for i, (x, y, _) in enumerate(holes):
         p.anchor(f"furo_{i}", (x, y, 0))
+    return p
+
+
+def build_fios_baixo() -> Part:
+    """Sem o header em ângulo reto: os 5 fios soldados nos furos do header, saindo por baixo da PCB."""
+    p = build()
+    p.items = [it for it in p.items if not it[0].startswith("hdr_")]
+    p.keepouts.pop("hdr_dupont", None)
+    p.keepout("fios_baixo", box(2.4, 5 * 2.54, SOLDA_FOLGA, 0.3, W / 2 - 6.35, -SOLDA_FOLGA))
     return p

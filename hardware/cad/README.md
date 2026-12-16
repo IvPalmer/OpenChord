@@ -23,8 +23,8 @@ Sem esses arquivos o HTML carrega o three.js do jsDelivr.
 
 | Comando | O que faz |
 | --- | --- |
-| `../../build/venv/bin/python build.py base --rapido` | monta, checa folgas e a guia das teclas (regra da gaveta), grava `exports/base/relatorio.md` e `debug_topo.png` |
-| `../../build/venv/bin/python build.py` | STEP, STL, PNGs, relatório e `exports/visualizador.html` |
+| `../../build/venv/bin/python build.py base --rapido` | monta, checa interferências e exclusões (sem a folga mínima), grava `exports/base/relatorio.md` e `debug_topo.png` |
+| `../../build/venv/bin/python build.py` | checagem completa (com a folga mínima de 1,5 entre corpos e a pinagem), STEP, STL, PNGs, relatório e `exports/visualizador.html` (≈ 5 min) |
 | `../../build/venv/bin/python build.py --dupont` | refaz a checagem supondo jumpers Dupont (`relatorio_dupont.md`) |
 | `../../build/venv/bin/python build.py --doc` | regenera as tabelas de cotas no documento do plano |
 | `../../build/venv/bin/python visualizar.py` | só o visualizador |
@@ -40,14 +40,18 @@ Depois do build completo, apague os `exports/*/debug_topo.png` antes de versiona
 | `parts/common.py` | registro de cotas, cores, primitivas, classe `Part` (sólidos, exclusões, âncoras) |
 | `parts/cabos.py` | envelopes de plugues e fios; modo de fiação (`FIACAO`) |
 | `parts/tecla_impressa.py` | tecla nossa das 3 funções (encaixe no êmbolo da chave 12×12); STL em `exports/base/tecla.stl` |
-| `parts/teclas.py` | os 7 acordes: chave tátil SK3350 (12 × 12 × 8) sob capa impressa, quadro-guia com uma janela por tecla (a saia da capa corre nele; `guia()` faz a regra da gaveta), placa perfurada com os resistores deitados (8× 10 kΩ, 2× 100 kΩ, 10 Ω, 5,1 kΩ, 33 Ω 3 W) e o CD74HC4067 colado por baixo. STLs em `exports/base/tecla_alta.stl`, `tecla_larga.stl` (como imprimem, aba na mesa) e `quadro_teclas.stl` (de cabeça para baixo) |
+| `parts/teclas.py` | os 7 acordes num bloco: chaves MX Redragon Tiger A118L-PC numa placa das chaves impressa (PETG preto), capas impressas com 0,6 entre vizinhas (1-3-5-7 na frente, 2-4-6 atrás, a 2 e a 6 largas), placa perfurada 5,0 abaixo com as chaves soldadas e os resistores (9× 10 kΩ, 2× 100 kΩ, 10 Ω, 5,1 kΩ por cima; 33 Ω 3 W por baixo); o CD74HC4067 fica no fundo da caixa. Arranjo em `layout()`, alturas em `geo()` |
+| `parts/m2.py` | parafuso e porca M2 (ISO 7045, ISO 4032), o kit (6, 8, 10, 12 mm), sextavado da porca presa com rasgo |
 | `parts/tda1308.py` | módulo amplificador de fone TDA1308 (envelope não verificado: o anúncio não abriu), com exclusões de fio nos pads |
-| `montagem.py` | configuração `base` (posição de cada peça) |
-| `gabinete.py` | casco, tampa, torres, recortes de parede e de tampa |
-| `verificar.py` | interferência sólido a sólido entre peças, exclusões, casco e tampa |
+| `montagem.py` | configuração `base` (o arranjo v2l): posição de cada peça a partir das regras de folga, canais de fios |
+| `gabinete.py` | casco, tampa, torres dos cantos (a de trás à direita suspensa, sobre as USB-A), recortes de parede e de tampa |
+| `fixacao.py` | os parafusos M2 (cantos, bloco das teclas, DEV-KIT): furos, sextavados e torres da tampa |
+| `verificar.py` | interferência sólido a sólido entre peças, exclusões, casco e tampa; folga mínima entre corpos (1,5, alvo 2,0), em repouso e com as teclas no fundo |
+| `pinagem.py` | header de 40 pinos da DEV-KIT ("Pin Definitions") e a ligação de cada módulo (proposta do firmware, PR #6), conferida pino a pino |
+| `relatorio.py` | seções do relatório: caixa, teclas, chave, portas, parafusos, folgas, fios, pinagem, montagem |
 | `build.py` | recortes a partir das âncoras, exportação, renders, relatórios |
 | `visualizar.py`, `visualizador_modelo.html` | visualizador 3D interativo |
-| `exports/base/` | `montagem_base.step`, `casco_base.step/.stl`, `tampa_base.step/.stl` (tampa virada para imprimir), `tecla.stl` (funções), `tecla_alta.stl`, `tecla_larga.stl`, `quadro_teclas.stl`, PNGs, relatórios |
+| `exports/base/` | `montagem_base.step`, `casco_base.step/.stl`, `tampa_base.step/.stl` (tampa virada para imprimir), `tecla.stl` (funções), `capa_mx_*.stl` (uma por tipo de capa, de cabeça para baixo), `placa_chaves_mx.stl`, PNGs (`corte_canto.png`: a torre suspensa), relatórios |
 
 ## Licenças das fontes
 
