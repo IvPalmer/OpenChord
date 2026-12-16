@@ -14,6 +14,7 @@
 #include "driver/i2c_master.h"
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_memory_utils.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -137,6 +138,9 @@ extern "C" void app_main(void) {
   static openchord::Config cfg;
   openchord::config_7_keys(cfg);  // variante de 14 teclas: openchord::config_14_keys(cfg)
   s_dev.init(&s_hal, cfg);
+  // A linha do delay (576 KB) vem do malloc do init: na PSRAM (sdkconfig.defaults).
+  const void* dly = s_dev.synth().delay_memory();
+  ESP_LOGI(TAG, "delay: %s", !dly ? "sem memória, mudo" : esp_ptr_external_ram(dly) ? "linha na PSRAM" : "linha na RAM interna");
 
   s_fb_lock = xSemaphoreCreateMutex();
   memcpy(s_fb, s_dev.framebuffer(), sizeof s_fb);

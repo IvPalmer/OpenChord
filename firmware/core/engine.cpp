@@ -21,15 +21,19 @@ const MenuPage kMenuPages[kNumMenuPages] = {
     {"ACORDE", 8, {kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock, kMiClearLocks}, kNoParent},
     {"MODO", 6, {kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate}, kNoParent},
     {"TEMPO", 3, {kMiBpm, kMiTap, kMiClockOut}, kNoParent},
-    {"SOM", 12, {kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiEditLayer, kMiSubOsc, kMiSubEnv,
-                 kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSave, kMiSubFavs}, kNoParent},
+    {"SOM", 13, {kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiEditLayer, kMiSubOsc, kMiSubEnv,
+                 kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx, kMiSave, kMiSubFavs}, kNoParent},
+    {"EFEITOS", 5, {kMiFxOn, kMiDlyDiv, kMiDlyFb, kMiDlyTone, kMiReverb}, kNoParent},
     // Subpáginas da SOM, na ordem de kMiSubOsc..kMiSubFavs.
     {"OSC", 12, {P(kSpWave1), P(kSpSemi1), P(kSpFine1), P(kSpLevel1), P(kSpWave2), P(kSpSemi2), P(kSpFine2),
                  P(kSpLevel2), P(kSpDetune), P(kSpPw), P(kSpFmRatio), P(kSpFmIndex)}, kPageSound},
     {"ENVELOPE", 4, {P(kSpAttack), P(kSpDecay), P(kSpSustain), P(kSpRelease)}, kPageSound},
     {"FILTRO", 2, {P(kSpCutoff), P(kSpReso)}, kPageSound},
     {"LFO", 3, {P(kSpLfoRate), P(kSpLfoDepth), P(kSpLfoDest)}, kPageSound},
-    {"VOZ", 4, {P(kSpGlide), P(kSpWidth), P(kSpChorus), P(kSpLevel)}, kPageSound},
+    {"VOZ", 3, {P(kSpGlide), P(kSpWidth), P(kSpLevel)}, kPageSound},
+    // Os efeitos do som: os inserts da camada (o chorus veio da VOZ) e o envio ao delay.
+    {"EFEITOS", 8, {P(kSpDrive), P(kSpTape), P(kSpFlanger), P(kSpFlgRate), P(kSpFlgDepth), P(kSpFlgFb),
+                    P(kSpChorus), P(kSpDelay)}, kPageSound},
     {"FAVORITOS", 7, {kMiFav1, kMiFav1 + 1, kMiFav1 + 2, kMiFav1 + 3, kMiFav1 + 4, kMiFav1 + 5, kMiFav1 + 6}, kPageSound},
 };
 #undef P
@@ -90,7 +94,13 @@ const char* menu_item_name(int id) {
     case kMiSubFilter: return "filtro";
     case kMiSubLfo: return "lfo";
     case kMiSubVoice: return "voz";
+    case kMiSubFx: return "efeitos";
     case kMiSubFavs: return "favoritos";
+    case kMiFxOn: return "efeitos";
+    case kMiDlyDiv: return "delay divisao";
+    case kMiDlyFb: return "delay retorno";
+    case kMiDlyTone: return "delay cor";
+    case kMiReverb: return "reverb";
     default: return "";
   }
 }
@@ -184,6 +194,11 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiArpDiv: b.add(kDivisions[e.arp_div].name); break;
     case kMiRepDiv: b.add(kDivisions[e.rep_div].name); break;
     case kMiRepGate: b.add_int(e.rep_gate).add("%"); break;
+    case kMiFxOn: b.add(e.fx_on ? "ligados" : "deslig"); break;
+    case kMiDlyDiv: b.add(kDelayDivs[clampi(e.dly_div, 0, kNumDelayDivs - 1)].name); break;
+    case kMiDlyFb: b.add_int(e.dly_fb).add("%"); break;
+    case kMiDlyTone: b.add_int(e.dly_tone).add("%"); break;
+    case kMiReverb: b.add_int(e.reverb).add("%"); break;
     default: break;
   }
 }
@@ -217,6 +232,12 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   vib_sent_ = 0;
   store_dirty_ = false;
   send(kCmdVolume, 0, 0, s_.volume);
+  send(kCmdTempo, 0, 0, s_.bpm);
+  set_fx(kFxOn, s_.fx_on);
+  set_fx(kFxDelayDiv, s_.dly_div);
+  set_fx(kFxDelayFb, s_.dly_fb);
+  set_fx(kFxDelayTone, s_.dly_tone);
+  set_fx(kFxReverb, s_.reverb);
   for (int l = 0; l < kNumLayers; l++) {
     set_sound(l, s_.sound[l]);
     send(kCmdBright, (uint8_t)l, 0, s_.bright[l]);
@@ -735,7 +756,24 @@ void Engine::set_mode(int m) {
   show(kOvMode);
 }
 
-void Engine::set_bpm(int bpm) { s_.bpm = (uint16_t)clampi(bpm, kBpmMin, kBpmMax); }
+// O delay segue o tempo: a síntese recebe cada BPM novo (encoder, tap) e troca o tempo dos ecos com
+// um crossfade.
+void Engine::set_bpm(int bpm) {
+  s_.bpm = (uint16_t)clampi(bpm, kBpmMin, kBpmMax);
+  send(kCmdTempo, 0, 0, s_.bpm);
+}
+
+void Engine::set_fx(int p, int v) {
+  switch (p) {
+    case kFxOn: s_.fx_on = v != 0; v = s_.fx_on; break;
+    case kFxDelayDiv: v = s_.dly_div = (uint8_t)clampi(v, 0, kNumDelayDivs - 1); break;
+    case kFxDelayFb: v = s_.dly_fb = (uint8_t)clampi(v, 0, 90); break;
+    case kFxDelayTone: v = s_.dly_tone = (uint8_t)clampi(v, 0, 100); break;
+    case kFxReverb: v = s_.reverb = (uint8_t)clampi(v, 0, 100); break;
+    default: return;
+  }
+  send(kCmdFx, 0, (uint8_t)p, v);
+}
 
 void Engine::set_clock_out(bool on) {
   if (on == s_.clock_out) return;
@@ -1197,6 +1235,11 @@ void Engine::menu_turn(int d) {
       case kMiArpDiv: set_arp(s_.arp_pattern, s_.arp_div + d); break;
       case kMiRepDiv: set_repeat(s_.rep_div + d, s_.rep_gate); break;
       case kMiRepGate: set_repeat(s_.rep_div, s_.rep_gate + 10 * d); break;
+      case kMiFxOn: set_fx(kFxOn, !s_.fx_on); break;
+      case kMiDlyDiv: set_fx(kFxDelayDiv, s_.dly_div + d); break;
+      case kMiDlyFb: set_fx(kFxDelayFb, s_.dly_fb + 5 * d); break;
+      case kMiDlyTone: set_fx(kFxDelayTone, s_.dly_tone + 5 * d); break;
+      case kMiReverb: set_fx(kFxReverb, s_.reverb + 5 * d); break;
       default: break;
     }
     // O valor novo já aparece na linha do item; o aviso das funções usadas acima (modo, HOLD,

@@ -990,6 +990,10 @@ static void test_menu_pages() {
         probe.arp_div = probe.rep_div = (uint8_t)(v % kNumDivisions);
         probe.rep_gate = 90;
         probe.clock_out = v & 1;
+        probe.fx_on = v & 1;
+        probe.dly_div = (uint8_t)(v % kNumDelayDivs);
+        probe.dly_fb = 90;
+        probe.dly_tone = probe.reverb = 100;
         probe.key = (int8_t)(v % 12);
         probe.scale = (int8_t)(v % kNumScales);
         probe.mode = (Mode)(v % kNumModes);
@@ -1516,9 +1520,9 @@ static void test_v2_encoder_and_favorites() {
   b.with_red([&] { b.press(1); b.release(1); });
   b.with_fn(1, [&] { b.press(5); b.release(5); });
   CHECK(e.sound[kLayerNote] == 5 && e.sound[kLayerChord] == 0);
-  // O favorito 3 trocado no menu SOM > favoritos (o 12º item da SOM, e o fav 3 é o 3º da
+  // O favorito 3 trocado no menu SOM > favoritos (o 13º item da SOM, e o fav 3 é o 3º da
   // subpágina): SOM + 3 já traz o som novo.
-  b.menu_item(kPageSound, 11);
+  b.menu_item(kPageSound, 12);
   CHECK(e.menu_level == 2);
   CHECK_STR(kMenuPages[e.menu_page].name, "FAVORITOS");
   b.turn(2);
@@ -1542,7 +1546,7 @@ static void test_v2_encoder_and_favorites() {
 // Mapa v2: todo atalho tem um item no menu (TOCAR, ACORDE e SOM; MODO e TEMPO têm testes próprios).
 static void test_v2_menu() {
   printf("mapa v2: itens do menu para cada atalho (issue #8)\n");
-  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM"};
+  const char* pages[kNumRootPages] = {"TOCAR", "ACORDE", "MODO", "TEMPO", "SOM", "EFEITOS"};
   for (int p = 0; p < kNumRootPages; p++) CHECK_STR(kMenuPages[p].name, pages[p]);
   Bench b;
   const EngineState& e = b.dev.engine();
@@ -1744,6 +1748,7 @@ static Sound plain_sound() {
   s.v[kSpAttack] = 5; s.v[kSpDecay] = 100; s.v[kSpSustain] = 100; s.v[kSpRelease] = 300;
   s.v[kSpCutoff] = 12000; s.v[kSpReso] = 0; s.v[kSpLfoDepth] = 0; s.v[kSpGlide] = 0;
   s.v[kSpWidth] = 0; s.v[kSpChorus] = 0;
+  s.v[kSpDrive] = 0; s.v[kSpTape] = 0; s.v[kSpFlanger] = 0; s.v[kSpDelay] = 0;  // sem efeitos
   return s;
 }
 static void syn_prep(const Sound& s, int layer = kLayerChord) {
@@ -2031,9 +2036,9 @@ static void test_sound_editor() {
   CHECK(b.dev.synth().param(kLayerChord, kSpPw) == 30);  // GOTA chegou à síntese
 }
 
-// Monta um bloco gravado à mão (versão 1, um slot ocupado com nparams parâmetros), como faria uma
-// versão anterior que tivesse menos parâmetros.
-static int make_blob(uint8_t* out, int nparams, const Sound& s, uint8_t fav0) {
+// Monta um bloco gravado à mão (um slot ocupado com nparams parâmetros), como faria uma versão
+// anterior do firmware: a 1 (antes dos efeitos, 25 parâmetros) ou a 2 com menos parâmetros.
+static int make_blob(uint8_t* out, int nparams, const Sound& s, uint8_t fav0, int version = kStoreVersion) {
   uint8_t* p = out + 12;
   *p++ = 1; *p++ = (uint8_t)nparams; *p++ = kNumFavs; *p++ = 0;
   *p++ = fav0;
@@ -2044,7 +2049,7 @@ static int make_blob(uint8_t* out, int nparams, const Sound& s, uint8_t fav0) {
   int len = (int)(p - out) - 12;
   uint32_t h = 2166136261u;
   for (int i = 0; i < len; i++) h = (h ^ out[12 + i]) * 16777619u;
-  const uint8_t head[12] = {'O', 'C', 'S', 'N', 1, 0, (uint8_t)(len & 0xFF), (uint8_t)(len >> 8),
+  const uint8_t head[12] = {'O', 'C', 'S', 'N', (uint8_t)version, 0, (uint8_t)(len & 0xFF), (uint8_t)(len >> 8),
                             (uint8_t)h, (uint8_t)(h >> 8), (uint8_t)(h >> 16), (uint8_t)(h >> 24)};
   memcpy(out, head, 12);
   return len + 12;
@@ -2058,7 +2063,7 @@ static void test_user_slots() {
   for (int i = 0; i < kNumUserSlots; i++) CHECK(e.user[i].name[0] == 0);
   // Mexe no corte e grava: o primeiro slot livre, sem pergunta.
   b.engine_set_param(kLayerChord, kSpCutoff, 700);
-  b.menu_item(kPageSound, 10);
+  b.menu_item(kPageSound, 11);
   CHECK(e.menu_level == 3 && e.save_slot == 0);
   char val[16];
   Engine::menu_value(e, kMiSave, val, sizeof val);
@@ -2092,7 +2097,7 @@ static void test_user_slots() {
   b.menu_close();
   b.engine_set_sound(kLayerChord, 4);  // SINO
   b.engine_set_param(kLayerChord, kSpDecay, 1000);
-  b.menu_item(kPageSound, 10);
+  b.menu_item(kPageSound, 11);
   CHECK(e.save_slot == 1);  // o primeiro livre
   b.turn(1);
   b.click_enc();
@@ -2103,7 +2108,7 @@ static void test_user_slots() {
   CHECK(next_sound(e, kNumFactory - 1, 1) == kSoundUser && next_sound(e, kSoundUser, 1) == kSoundUser + 2);
   CHECK(next_sound(e, kSoundUser + 2, 1) == 0 && next_sound(e, 0, -1) == kSoundUser + 2);
   // Favorito 7 no U1, pelo menu; grava ao sair do valor.
-  b.menu_item(kPageSound, 11);
+  b.menu_item(kPageSound, 12);
   b.turn(6);
   b.click_enc();
   b.turn(5);  // GRAVE (6) → ... → APITO (10) → U1
@@ -2150,7 +2155,7 @@ static void test_user_slots() {
   reboot_with(bad, good_n);
   CHECK(is_default());
   memcpy(bad, good, good_n);
-  bad[4] = 2;  // versão mais nova que esta
+  bad[4] = 3;  // versão mais nova que esta
   reboot_with(bad, good_n);
   CHECK(is_default());
   reboot_with(good, 5);
@@ -2168,7 +2173,7 @@ static void test_user_slots() {
   // Um bloco com menos parâmetros (versão anterior com menos campos): os que faltam vêm do padrão;
   // valores fora da faixa voltam para dentro dela; favorito para slot vazio volta ao de fábrica.
   Sound s = kFactory[1];
-  s.v[kSpLevel] = 33;
+  s.v[kNumSoundParams - 1] = 33;  // o último parâmetro (o envio ao delay) fica de fora do bloco
   s.v[kSpCutoff] = 30000;
   StrBuf nb(s.name, kSoundName);
   nb.add("U1 VIDRO");
@@ -2177,7 +2182,7 @@ static void test_user_slots() {
   UserBank bank = {};
   CHECK(store_decode(blob, n, bank));
   CHECK_STR(bank.slot[0].name, "U1 VIDRO");
-  CHECK(bank.slot[0].v[kSpLevel] == kParams[kSpLevel].def && bank.slot[0].v[kSpCutoff] == 12000);
+  CHECK(bank.slot[0].v[kNumSoundParams - 1] == kParams[kNumSoundParams - 1].def && bank.slot[0].v[kSpCutoff] == 12000);
   CHECK(bank.slot[0].v[kSpFmIndex] == 36 && bank.slot[1].name[0] == 0);
   reboot_with(blob, n);
   CHECK_STR(e.user[0].name, "U1 VIDRO");
@@ -2207,6 +2212,17 @@ static void test_factory_presets() {
     ranges = ranges && memcmp(&t, &s, sizeof s) == 0;
   }
   CHECK(names && ranges && kNumFactory >= 8 && kNumFactory <= 12);
+  // Efeitos de fábrica (PR 3b): cada efeito aparece em pelo menos um som; tape no teclado macio
+  // (FELTRO), delay no pluck (GOTA), drive no órgão (TUBO), flanger no pad de pulso (BRUMA).
+  int used[4] = {0, 0, 0, 0};
+  for (int p = 0; p < kNumFactory; p++) {
+    used[0] += kFactory[p].v[kSpDrive] > 0;
+    used[1] += kFactory[p].v[kSpTape] > 0;
+    used[2] += kFactory[p].v[kSpFlanger] > 0;
+    used[3] += kFactory[p].v[kSpDelay] > 0;
+  }
+  CHECK(used[0] && used[1] && used[2] && used[3]);
+  CHECK(kFactory[8].v[kSpTape] > 0 && kFactory[2].v[kSpDelay] > 0 && kFactory[3].v[kSpDrive] > 0 && kFactory[7].v[kSpFlanger] > 0);
   // Cada um, nas duas camadas, a volume 100, no fone e no alto-falante: acorde de 6 notas em hold e
   // 3 notas por cima, 1,5 s. Sem NaN, sem silêncio e sem passar de 1 antes do limitador.
   for (int p = 0; p < kNumFactory; p++)
@@ -2232,6 +2248,512 @@ static void test_factory_presets() {
       CHECK(b.dev.engine().volume == 100 && b.dev.engine().chord_n == 6);
       CHECK(!nan && peak > 0.05f && peak < 0.95f && clipped == 0);
     }
+}
+
+// ------------------------------------------------------------------ efeitos (issue #8, PR 3b)
+// Roda um efeito de inserção (Drive, Tape, Flanger) sobre x (mono, nos dois canais) em blocos de 48.
+template <class Fx>
+static void fx_run(Fx& fx, const float* x, float* outL, float* outR, int n, bool on = true) {
+  float L[48], R[48];
+  for (int i = 0; i < n; i += 48) {
+    int k = n - i < 48 ? n - i : 48;
+    for (int j = 0; j < k; j++) L[j] = R[j] = x[i + j];
+    fx.process(L, R, k, on);
+    for (int j = 0; j < k; j++) { outL[i + j] = L[j]; if (outR) outR[i + j] = R[j]; }
+  }
+}
+static double rms(const float* x, int n) {
+  double a = 0;
+  for (int i = 0; i < n; i++) a += (double)x[i] * x[i];
+  return sqrt(a / n);
+}
+
+// Resposta do delay a um impulso no envio: L e R de n amostras.
+static void delay_impulse(Delay& d, float* L, float* R, int n) {
+  float inL[48], inR[48];
+  for (int i = 0; i < n; i += 48) {
+    int k = n - i < 48 ? n - i : 48;
+    for (int j = 0; j < k; j++) { inL[j] = inR[j] = (i + j == 0) ? 1.f : 0.f; L[i + j] = R[i + j] = 0; }
+    d.process(inL, inR, L + i, R + i, k, 1.f, 1.f);
+  }
+}
+
+static void test_delay() {
+  printf("delay no BPM: divisões, troca de tempo e retorno (issue #8)\n");
+  static Delay d;
+  CHECK(d.alloc());
+  // Tamanho da linha: o eco mais longo (1/4 a 40 BPM, 1,5 s) cabe, e a linha estéreo tem 576 KB.
+  CHECK(delay_samples(40, 0) == 72000 && delay_samples(40, 0) <= kDelayMax && kDelayLen * 2 * 4 < 600 * 1024);
+  CHECK(delay_samples(120, 1) == 18000 && delay_samples(120, 3) == 12000 && delay_samples(120, 4) == 8000);
+  CHECK(delay_samples(10, 0) == 72000 && delay_samples(999, 6) == 1600);  // BPM fora da faixa
+  static float L[160000], R[160000];
+  // Cada divisão, a 40, 120 e 300 BPM: o primeiro eco sai na esquerda no tempo exato e o segundo na
+  // direita, no dobro (pingue-pongue); entre eles, nada.
+  bool timing = true;
+  for (int bpm : {40, 120, 300})
+    for (int div = 0; div < kNumDelayDivs; div++) {
+      int t = delay_samples(bpm, div);
+      CHECK(t == (30000 * kDelayDivs[div].pulses + bpm / 2) / bpm);
+      d.set(50, 100);
+      d.set_time(t);
+      d.clear();
+      delay_impulse(d, L, R, 2 * t + 48);
+      int first_l = -1, first_r = -1;
+      for (int i = 0; i < 2 * t + 48; i++) {
+        // 0,3: acima dos 30% que cada lado leva do eco do outro.
+        if (first_l < 0 && fabsf(L[i]) > 0.3f) first_l = i;
+        if (first_r < 0 && fabsf(R[i]) > 0.3f) first_r = i;
+      }
+      float between = 0;
+      for (int i = t + 50; i < 2 * t - 1; i++) between = fmaxf(between, fmaxf(fabsf(L[i]), fabsf(R[i])));
+      timing = timing && first_l == t && first_r == 2 * t && L[t] > R[t] && R[2 * t] > L[2 * t] && between < 0.01f;
+      if (!(first_l == t && first_r == 2 * t)) printf("  %d BPM %s: eco em %d/%d, esperado %d/%d\n", bpm, kDelayDivs[div].name, first_l, first_r, t, 2 * t);
+    }
+  CHECK(timing);
+  // Troca de tempo (BPM ou tap): o eco passa ao tempo novo depois do crossfade.
+  d.set(0, 100);
+  d.set_time(delay_samples(120, 3));
+  d.clear();
+  delay_impulse(d, L, R, 13000);
+  d.set_time(delay_samples(90, 3));  // 16 000
+  CHECK(d.time() == 16000 && d.current() == 12000);
+  {
+    float z[48] = {}, l[48], r[48];
+    for (int i = 0; i < 100; i++) { for (int j = 0; j < 48; j++) l[j] = r[j] = 0; d.process(z, z, l, r, 48, 1, 1); }
+  }
+  CHECK(d.current() == 16000);
+  delay_impulse(d, L, R, 17000);
+  int at = -1;
+  for (int i = 0; i < 17000 && at < 0; i++) if (fabsf(L[i]) > 0.2f) at = i;
+  CHECK(at == 16000);
+  // Sem clique: um seno no envio e o tempo mudando a cada 30 ms (como um tap): a maior diferença
+  // entre amostras seguidas não passa da que o seno tem sozinho.
+  d.set(40, 100);
+  d.set_time(12000);
+  d.clear();
+  float maxd_steady = 0, maxd_change = 0, last = 0;
+  float in[48], l[48], r[48];
+  int k = 0;
+  for (int blk = 0; blk < 3000; blk++) {
+    for (int j = 0; j < 48; j++, k++) in[j] = 0.5f * sinf(2.f * 3.14159265f * 300.f * k / 48000.f);
+    if (blk >= 1500 && blk % 30 == 0) d.set_time(12000 + (blk % 90) * 97);
+    for (int j = 0; j < 48; j++) l[j] = r[j] = 0;
+    d.process(in, in, l, r, 48, 1, 1);
+    for (int j = 0; j < 48; j++) {
+      float dy = fabsf(l[j] - last);
+      last = l[j];
+      if (blk > 600 && blk < 1500) maxd_steady = fmaxf(maxd_steady, dy);
+      if (blk >= 1500) maxd_change = fmaxf(maxd_change, dy);
+    }
+  }
+  printf("  troca de tempo: maior passo %.4f (parado %.4f)\n", maxd_change, maxd_steady);
+  CHECK(maxd_steady > 0.01f && maxd_change < maxd_steady * 1.2f);
+  // Retorno máximo (90%): os ecos de um impulso só diminuem; em 40 ecos caem mais de 20 dB.
+  d.set(90, 100);
+  d.set_time(2000);
+  d.clear();
+  delay_impulse(d, L, R, 2000 * 41 + 48);
+  bool decays = true;
+  float prev = 1e9f, first = 0, lastpk = 0;
+  for (int e = 1; e <= 40; e++) {
+    float pk = 0;
+    for (int i = e * 2000 - 100; i < e * 2000 + 100; i++) pk = fmaxf(pk, fmaxf(fabsf(L[i]), fabsf(R[i])));
+    if (e == 1) first = pk;
+    decays = decays && pk <= prev * 1.0001f;
+    prev = lastpk = pk;
+  }
+  printf("  retorno 90%%: 1º eco %.3f, 40º eco %.4f\n", first, lastpk);
+  CHECK(decays && lastpk < first * 0.1f);
+  // E com o envio cheio de ruído alto por 5 s, a saída fica limitada.
+  dsp::Rng rng;
+  float pk = 0;
+  bool nan = false;
+  for (int blk = 0; blk < 5000; blk++) {
+    for (int j = 0; j < 48; j++) { in[j] = rng.next(); l[j] = r[j] = 0; }
+    d.process(in, in, l, r, 48, 1, 1);
+    for (int j = 0; j < 48; j++) { pk = fmaxf(pk, fmaxf(fabsf(l[j]), fabsf(r[j]))); nan = nan || l[j] != l[j]; }
+  }
+  printf("  retorno 90%% com ruído cheio: pico %.2f\n", pk);
+  CHECK(!nan && pk < 2.7f);
+}
+
+// O delay dentro da síntese: o som com envio, um BPM e um eco no tempo; o BPM muda, o eco segue.
+static void test_delay_in_synth() {
+  printf("delay na síntese: eco no tempo do BPM (issue #8)\n");
+  Sound s = plain_sound();
+  s.v[kSpRelease] = 5;
+  s.v[kSpDelay] = 100;
+  syn_prep(s);
+  g_syn.post(SynthCmd{kCmdFx, 0, kFxDelayFb, 0});
+  g_syn.post(SynthCmd{kCmdFx, 0, kFxReverb, 0});
+  g_syn.post(SynthCmd{kCmdFx, 0, kFxDelayDiv, 3});  // 1/8
+  auto echo = [&](int bpm, float& ratio, float& gap) {
+    g_syn.post(SynthCmd{kCmdTempo, 0, 0, (int16_t)bpm});
+    syn_run(100);  // o crossfade do tempo novo termina
+    int t = delay_samples(bpm, 3);
+    static float buf[48 * 1000];
+    float L[48], R[48];
+    syn_on(kLayerChord, 69);
+    for (int b = 0; b < 1000; b++) {
+      if (b == 20) syn_off(kLayerChord, 69);
+      g_syn.render(L, R, 48);
+      for (int j = 0; j < 48; j++) buf[b * 48 + j] = L[j] + R[j];
+    }
+    double dry = rms(buf, 960), wet = rms(buf + t, 960), mid = rms(buf + 2400, t - 2400 - 48);
+    ratio = (float)(wet / dry);
+    gap = (float)(mid / dry);
+    return g_syn.delay_time() == t;
+  };
+  float ratio, gap;
+  CHECK(echo(120, ratio, gap));
+  printf("  120 BPM, 1/8: eco/som %.2f, entre os dois %.5f\n", ratio, gap);
+  CHECK(ratio > 0.3f && ratio < 1.5f && gap < 0.01f);
+  CHECK(echo(75, ratio, gap));
+  printf("  75 BPM, 1/8: eco/som %.2f, entre os dois %.5f\n", ratio, gap);
+  CHECK(ratio > 0.3f && ratio < 1.5f && gap < 0.01f);
+}
+
+static void test_drive() {
+  printf("drive: harmônicos e nível (issue #8)\n");
+  static float x[9600], y[9600];
+  const int n = 9600;
+  for (int i = 0; i < n; i++) x[i] = 0.25f * sinf(2.f * 3.14159265f * 200.f * i / 48000.f);
+  Drive dr;
+  dr.reset();
+  dr.set(0);
+  fx_run(dr, x, y, nullptr, n);
+  CHECK(memcmp(x, y, sizeof x) == 0);  // desligado: o sinal passa igual
+  double h3_prev = -200;
+  bool more = true, level = true;
+  for (int a : {25, 50, 100}) {
+    dr.reset();
+    dr.set(a);
+    fx_run(dr, x, y, nullptr, n);  // a rampa liga nos primeiros 5 ms; mede depois
+    fx_run(dr, x, y, nullptr, n);
+    double h1 = amp_at(y, n, 200), h3 = db(amp_at(y, n, 600), h1);
+    double gain = 20 * log10(rms(y, n) / rms(x, n));
+    printf("  drive %d%%: h3 %.1f dB, nível %+.1f dB\n", a, h3, gain);
+    more = more && h3 > h3_prev + 3;
+    level = level && fabs(gain) < 3.0;
+    h3_prev = h3;
+  }
+  CHECK(more && h3_prev > -20);
+  CHECK(level);
+  // Qualquer entrada até ±1 sai limitada, com o drive no máximo.
+  float pk = 0;
+  for (float amp : {0.05f, 0.5f, 1.f}) {
+    for (int i = 0; i < n; i++) x[i] = amp * sinf(2.f * 3.14159265f * 200.f * i / 48000.f);
+    fx_run(dr, x, y, nullptr, n);
+    for (int i = 0; i < n; i++) pk = fmaxf(pk, fabsf(y[i]));
+  }
+  CHECK(pk < 0.3f);
+}
+
+static void test_tape() {
+  printf("tape: wow e flutter na altura (issue #8)\n");
+  const int n = 48000 * 3;
+  static float x[48000 * 3], y[48000 * 3];
+  for (int i = 0; i < n; i++) x[i] = (float)(0.2 * sin(2.0 * M_PI * fmod(i / 48.0, 1.0)));  // 1 kHz exato
+  // Frequência de cada ciclo pelos cruzamentos do zero; o desvio em cents entre o maior e o menor.
+  auto swing = [&](const float* s) {
+    double lo = 1e9, hi = 0, prev = -1;
+    for (int i = 4800; i < n; i++)
+      if (s[i - 1] < 0.f && s[i] >= 0.f) {
+        double t = i - 1 + s[i - 1] / (s[i - 1] - s[i]);
+        if (prev > 0) { double f = 48000.0 / (t - prev); lo = fmin(lo, f); hi = fmax(hi, f); }
+        prev = t;
+      }
+    return 1200.0 * log2(hi / lo);
+  };
+  Tape tp;
+  tp.reset();
+  tp.set(0);
+  fx_run(tp, x, y, nullptr, n);
+  CHECK(memcmp(x, y, sizeof x) == 0);
+  double dry = swing(x);
+  tp.set(25);
+  fx_run(tp, x, y, nullptr, n);
+  double low = swing(y);
+  tp.reset();
+  tp.set(100);
+  fx_run(tp, x, y, nullptr, n);
+  double full = swing(y);
+  printf("  desvio de altura: seco %.2f, tape 25%% %.1f, tape 100%% %.1f cents (de pico a pico)\n", dry, low, full);
+  CHECK(dry < 0.5 && low > 2 && full > low * 2 && full < 40);
+  // Os agudos caem e o nível fica perto do seco.
+  CHECK(fabs(20 * log10(rms(y + 4800, n - 4800) / rms(x, n))) < 2.0);
+}
+
+static void test_flanger() {
+  printf("flanger: o vale do pente anda (issue #8)\n");
+  const int n = 48000 * 2;
+  static float x[48000 * 2], y[48000 * 2], yr[48000 * 2];
+  for (int i = 0; i < n; i++) x[i] = 0.5f * sinf(2.f * 3.14159265f * 1000.f * i / 48000.f);
+  // Nível do seno de 1 kHz em janelas de 5 ms: com profundidade, o vale passa por ele e ele some;
+  // sem profundidade (o pente parado), o nível não muda.
+  auto env = [&](const float* s, double& lo, double& hi) {
+    lo = 1e9;
+    hi = 0;
+    for (int i = 4800; i + 240 <= n; i += 240) { double r = rms(s + i, 240); lo = fmin(lo, r); hi = fmax(hi, r); }
+  };
+  Flanger fl;
+  fl.reset();
+  fl.set(5, 100, 0, 100);  // 0,5 Hz: uma volta em 2 s
+  fx_run(fl, x, y, yr, n);
+  double lo, hi;
+  env(y, lo, hi);
+  printf("  1 kHz com o flanger: de %.1f a %.1f dB\n", db(lo, rms(x, n)), db(hi, rms(x, n)));
+  CHECK(db(lo, hi) < -20 && db(hi, rms(x, n)) > -1.5);
+  double rlo, rhi;
+  env(yr, rlo, rhi);
+  CHECK(db(rlo, rhi) < -20 && memcmp(y, yr, sizeof y) != 0);  // a direita também varre, defasada
+  fl.reset();
+  fl.set(5, 0, 0, 100);
+  fx_run(fl, x, y, nullptr, n);
+  env(y, lo, hi);
+  CHECK(db(lo, hi) > -0.1);
+  // Com realimentação, o pico do pente sobe, mas a saída fica limitada.
+  fl.reset();
+  fl.set(5, 100, 80, 100);
+  fx_run(fl, x, y, nullptr, n);
+  float pk = 0;
+  for (int i = 0; i < n; i++) pk = fmaxf(pk, fabsf(y[i]));
+  printf("  retorno 80%%: pico %.2f para entrada 0,5\n", pk);
+  CHECK(pk < 1.6f);
+  fl.set(5, 100, 0, 0);
+  fx_run(fl, x, y, nullptr, n);
+  CHECK(memcmp(x + 480, y + 480, sizeof(float) * (n - 480)) == 0);  // mistura 0: desliga em 5 ms
+}
+
+// Um som com todos os efeitos no máximo.
+static Sound all_fx(Sound s) {
+  s.v[kSpDrive] = 100;
+  s.v[kSpTape] = 100;
+  s.v[kSpFlanger] = 100;
+  s.v[kSpFlgRate] = 20;
+  s.v[kSpFlgDepth] = 100;
+  s.v[kSpFlgFb] = 80;
+  s.v[kSpChorus] = 100;
+  s.v[kSpDelay] = 100;
+  return s;
+}
+
+static void test_fx_bypass_and_silence() {
+  printf("efeitos: desligar tudo, silêncio sem subnormais (issue #8)\n");
+  // Efeitos no máximo com EFEITOS > efeitos desligado soa igual, bit a bit, ao som sem efeitos.
+  Synth& a = *new Synth;
+  Synth& b = *new Synth;
+  Sound dry = plain_sound();
+  dry.v[kSpWave1] = kWaveSaw;
+  dry.v[kSpLevel2] = 60;
+  dry.v[kSpWave2] = kWavePulse;
+  dry.v[kSpCutoff] = 3000;
+  a.init();
+  b.init();
+  a.post_sound(kLayerChord, all_fx(dry));
+  a.post_sound(kLayerNote, all_fx(dry));
+  a.post(SynthCmd{kCmdFx, 0, kFxOn, 0});
+  a.post(SynthCmd{kCmdFx, 0, kFxReverb, 100});
+  a.post(SynthCmd{kCmdJack, 0, 0, 1});
+  b.post_sound(kLayerChord, dry);
+  b.post_sound(kLayerNote, dry);
+  b.post(SynthCmd{kCmdFx, 0, kFxReverb, 0});
+  b.post(SynthCmd{kCmdJack, 0, 0, 1});
+  float la[48], ra[48], lb[48], rb[48];
+  for (int i = 0; i < 50; i++) { a.render(la, ra, 48); b.render(lb, rb, 48); }
+  for (int nt : {48, 52, 55, 60}) {
+    a.post(SynthCmd{kCmdNoteOn, kLayerChord, (uint8_t)nt, 100});
+    b.post(SynthCmd{kCmdNoteOn, kLayerChord, (uint8_t)nt, 100});
+  }
+  a.post(SynthCmd{kCmdNoteOn, kLayerNote, 72, 100});
+  b.post(SynthCmd{kCmdNoteOn, kLayerNote, 72, 100});
+  float diff = 0, level = 0;
+  for (int i = 0; i < 1000; i++) {
+    a.render(la, ra, 48);
+    b.render(lb, rb, 48);
+    for (int j = 0; j < 48; j++) {
+      diff = fmaxf(diff, fmaxf(fabsf(la[j] - lb[j]), fabsf(ra[j] - rb[j])));
+      level = fmaxf(level, fabsf(lb[j]));
+    }
+  }
+  printf("  desligado × sem efeitos: diferença máxima %g (nível %.2f)\n", diff, level);
+  CHECK(diff == 0.f && level > 0.05f && !a.fx_on());
+  // Ligar de novo muda o som (em 5 ms, sem salto).
+  a.post(SynthCmd{kCmdFx, 0, kFxOn, 1});
+  float jump = 0, lastl = la[47];
+  for (int i = 0; i < 200; i++) {
+    a.render(la, ra, 48);
+    b.render(lb, rb, 48);
+    for (int j = 0; j < 48; j++) { jump = fmaxf(jump, fabsf(la[j] - lastl)); lastl = la[j]; }
+  }
+  diff = 0;
+  for (int j = 0; j < 48; j++) diff = fmaxf(diff, fabsf(la[j] - lb[j]));
+  CHECK(a.fx_on() && diff > 0.01f && jump < 0.5f);
+  // Tudo no máximo (o retorno do delay em 90% também), 1 s de acorde e 60 s de silêncio: sem NaN,
+  // e no fim nenhum subnormal no estado dos efeitos e do reverb; o delay dorme.
+  a.post(SynthCmd{kCmdFx, 0, kFxDelayFb, 90});
+  for (int nt : {48, 52, 55, 60}) a.post(SynthCmd{kCmdNoteOff, kLayerChord, (uint8_t)nt, 0});
+  a.post(SynthCmd{kCmdNoteOff, kLayerNote, 72, 0});
+  bool nan = false;
+  float tail = 0;
+  for (int i = 0; i < 60000; i++) {
+    a.render(la, ra, 48);
+    for (int j = 0; j < 48; j++) {
+      nan = nan || la[j] != la[j] || ra[j] != ra[j];
+      if (i >= 58000) tail = fmaxf(tail, fmaxf(fabsf(la[j]), fabsf(ra[j])));
+    }
+  }
+  int sub = a.subnormals();
+  printf("  60 s de silêncio: %d subnormais, cauda %g\n", sub, tail);
+  CHECK(!nan && sub == 0 && tail < 1e-5f);
+  // O silêncio não custa mais que o som: o tempo de um bloco em silêncio fica abaixo do pior caso.
+  double best = 1e9;
+  for (int rep = 0; rep < 3; rep++) {
+    auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 2000; i++) a.render(la, ra, 48);
+    double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 2000;
+    best = us < best ? us : best;
+  }
+  printf("  bloco de 1 ms em silêncio, efeitos ligados: %.2f us\n", best);
+  CHECK(best < 20.0 && a.subnormals() == 0);
+  delete &a;
+  delete &b;
+}
+
+// Editor: os efeitos do som pelo menu SOM > efeitos, gravados num slot; a página EFEITOS.
+static void test_fx_menu() {
+  printf("menu: efeitos do som e página EFEITOS (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  b.tap_fn(0);
+  b.press(0);
+  b.release(0);
+  // SOM > efeitos (o 11º item): drive de "deslig" a 20%, delay a 50%, ouvidos na hora.
+  b.menu_item(kPageSound, 10);
+  CHECK(e.menu_level == 2);
+  CHECK_STR(kMenuPages[e.menu_page].name, "EFEITOS");
+  CHECK(kMenuPages[e.menu_page].parent == kPageSound);
+  char val[16];
+  Engine::menu_value(e, kMiParam1 + (int)kSpDrive, val, sizeof val);
+  CHECK_STR(val, "deslig");
+  b.click_enc();
+  b.turn(4);
+  CHECK(e.edit[kLayerChord].v[kSpDrive] == 20 && e.edited[kLayerChord]);
+  Engine::menu_value(e, kMiParam1 + (int)kSpDrive, val, sizeof val);
+  CHECK_STR(val, "20%");
+  b.click_enc();
+  b.turn(7);  // delay
+  b.click_enc();
+  b.turn(5);  // NUVEM tem 25%: vai a 50%
+  CHECK(e.edit[kLayerChord].v[kSpDelay] == 50);
+  b.click_enc();
+  b.turn(-1);  // chorus, que veio da VOZ
+  b.click_enc();
+  b.turn(-10);
+  CHECK(e.edit[kLayerChord].v[kSpChorus] == 0);
+  b.render_peak(2);
+  CHECK(b.dev.synth().param(kLayerChord, kSpDrive) == 20 && b.dev.synth().param(kLayerChord, kSpDelay) == 50);
+  b.menu_close();
+  // Grava em U1; ao religar, o slot volta com os efeitos e os leva à síntese.
+  b.menu_item(kPageSound, 11);
+  b.click_enc();
+  CHECK_STR(e.user[0].name, "U1 NUVEM");
+  b.menu_close();
+  b.dev.init(&b.hal, b.cfg);
+  b.run(20);
+  CHECK(e.user[0].v[kSpDrive] == 20 && e.user[0].v[kSpDelay] == 50 && e.user[0].v[kSpChorus] == 0);
+  b.engine_set_sound(kLayerChord, kSoundUser);
+  b.render_peak(2);
+  CHECK(b.dev.synth().param(kLayerChord, kSpDrive) == 20 && b.dev.synth().param(kLayerChord, kSpDelay) == 50);
+  // EFEITOS: efeitos ligados, divisão, retorno, cor e reverb; cada um chega à síntese.
+  CHECK(e.fx_on && e.dly_div == kDelayDivDefault && e.dly_fb == 40 && e.dly_tone == 60 && e.reverb == 25);
+  b.menu_item(kPageFx, 0);
+  b.turn(1);
+  b.render_peak(1);
+  CHECK(!e.fx_on && !b.dev.synth().fx_on());
+  Engine::menu_value(e, kMiFxOn, val, sizeof val);
+  CHECK_STR(val, "deslig");
+  b.turn(1);
+  b.render_peak(1);
+  CHECK(e.fx_on && b.dev.synth().fx_on());
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(2);  // 1/8. → 1/4t → 1/8
+  Engine::menu_value(e, kMiDlyDiv, val, sizeof val);
+  CHECK_STR(val, "1/8");
+  b.render_peak(1);
+  CHECK(e.dly_div == 3 && b.dev.synth().delay_time() == delay_samples(e.bpm, 3));
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(20);
+  CHECK(e.dly_fb == 90);  // no máximo, 90%
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(-2);
+  CHECK(e.dly_tone == 50);
+  b.click_enc();
+  b.turn(1);
+  b.click_enc();
+  b.turn(-5);
+  CHECK(e.reverb == 0);
+  b.menu_close();
+  // Tap tempo: o delay segue o BPM novo.
+  b.with_red([&] {
+    for (int i = 0; i < 3; i++) { b.click_joy(); b.run(600 - 12); }
+  });
+  b.render_peak(1);
+  printf("  tap: %d BPM, delay %d amostras\n", e.bpm, b.dev.synth().delay_time());
+  CHECK(e.bpm == 100 && b.dev.synth().delay_time() == delay_samples(100, 3));
+  // TEMPO > bpm também.
+  b.menu_item(3, 0);
+  b.turn(20);
+  b.render_peak(1);
+  CHECK(e.bpm == 120 && b.dev.synth().delay_time() == 12000);
+  b.menu_close();
+}
+
+static void test_store_v1() {
+  printf("memória: um bloco da versão 1 (sem efeitos) continua valendo (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  // Um slot gravado pela versão 1: 25 parâmetros por som, sem os efeitos.
+  Sound s = kFactory[8];  // FELTRO, que de fábrica tem tape
+  s.v[kSpCutoff] = 1700;
+  StrBuf nb(s.name, kSoundName);
+  nb.add("U1 FELTRO");
+  uint8_t blob[kStoreMax];
+  int n = make_blob(blob, kNumSoundParamsV1, s, kSoundUser, 1);
+  CHECK(blob[4] == 1 && blob[13] == 25);
+  UserBank bank = {};
+  CHECK(store_decode(blob, n, bank));
+  CHECK_STR(bank.slot[0].name, "U1 FELTRO");
+  bool off = true;
+  for (int p = kNumSoundParamsV1; p < kNumSoundParams; p++) off = off && bank.slot[0].v[p] == kParams[p].def;
+  CHECK(off && bank.slot[0].v[kSpTape] == 0 && bank.slot[0].v[kSpDelay] == 0 && bank.slot[0].v[kSpCutoff] == 1700);
+  // O aparelho liga com o slot (não volta à fábrica) e o favorito que apontava para ele.
+  memcpy(b.hal.store_data(), blob, n);
+  b.hal.set_store_len(n);
+  b.dev.init(&b.hal, b.cfg);
+  b.run(20);
+  CHECK_STR(e.user[0].name, "U1 FELTRO");
+  CHECK(e.fav[0] == kSoundUser && e.user[0].v[kSpCutoff] == 1700 && e.user[0].v[kSpTape] == 0);
+  // A próxima gravação já sai na versão 2, com os 32 parâmetros.
+  uint32_t writes = b.hal.store_writes();
+  b.engine_set_param(kLayerChord, kSpDrive, 30);
+  b.menu_item(kPageSound, 11);  // o primeiro livre é o U2
+  b.click_enc();
+  b.menu_close();
+  CHECK(b.hal.store_writes() == writes + 1);
+  const uint8_t* st = b.hal.store_data();
+  CHECK(st[4] == kStoreVersion && st[13] == kNumSoundParams);
+  CHECK_STR(e.user[1].name, "U2 NUVEM");
+  CHECK(e.user[1].v[kSpDrive] == 30 && e.user[0].v[kSpCutoff] == 1700);
+  // Um bloco da versão 1 com mais parâmetros do que ela tinha é inválido.
+  n = make_blob(blob, kNumSoundParamsV1 + 1, s, kSoundUser, 1);
+  CHECK(!store_decode(blob, n, bank));
 }
 
 static void test_voice_budget() {
@@ -2260,16 +2782,11 @@ static void test_voice_budget() {
   CHECK(b.dev.synth().active_voices(kLayerNote) == 0);
 }
 
-// Pior caso: 2 camadas × 8 vozes × 2 osciladores, todos FM (o motor mais caro), com LFO, chorus nas
-// duas camadas, filtro, reverb e o fone (estéreo). O menor de 5 tempos, para fugir do ruído da máquina.
-static void test_render_cost() {
-  printf("custo do áudio no host (pior caso: 8 + 8 vozes, 32 osciladores FM)\n");
-  Sound s = kFactory[1];
-  s.v[kSpWave2] = kWaveFm;
-  s.v[kSpLevel2] = 50;
-  s.v[kSpChorus] = 50;
-  s.v[kSpLfoDepth] = 30;
-  s.v[kSpSustain] = 100;
+// Pior caso: 2 camadas × 8 vozes × 2 osciladores, todos FM (o motor mais caro), com LFO, filtro,
+// reverb e o fone (estéreo). Duas medidas: só com o chorus nas duas camadas (o pior caso do PR 3a) e
+// com todos os efeitos ligados nas duas (drive, flanger com retorno, chorus, tape e o envio ao delay
+// no máximo). O menor de 5 tempos, para fugir do ruído da máquina.
+static double render_cost(const Sound& s) {
   syn_prep(s, kLayerChord);
   g_syn.post_sound(kLayerNote, s);
   for (int l = 0; l < kNumLayers; l++)
@@ -2285,9 +2802,27 @@ static void test_render_cost() {
     double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / blocks;
     best = us < best ? us : best;
   }
-  printf("  %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", best, best / 10.0);
   CHECK(g_syn.active_voices(kLayerChord) == 8 && g_syn.active_voices(kLayerNote) == 8);
-  CHECK(best < 100.0);  // orçamento no host: 10% de um núcleo (ver o plano do firmware, CPU)
+  return best;
+}
+
+static void test_render_cost() {
+  printf("custo do áudio no host (pior caso: 8 + 8 vozes, 32 osciladores FM)\n");
+  Sound s = kFactory[1];
+  s.v[kSpWave2] = kWaveFm;
+  s.v[kSpLevel2] = 50;
+  s.v[kSpChorus] = 50;
+  s.v[kSpLfoDepth] = 30;
+  s.v[kSpSustain] = 100;
+  s.v[kSpDelay] = 0;
+  double base = render_cost(s);
+  printf("  só chorus (o pior caso do PR 3a): %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", base, base / 10.0);
+  double all = render_cost(all_fx(s));
+  bool echoing = g_syn.delay_peak() > 0.f;
+  printf("  todos os efeitos: %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n", all, all / 10.0);
+  CHECK(echoing);  // o delay estava mesmo rodando na medida
+  // Orçamento no host: 10% de um núcleo (ver o plano do firmware, CPU).
+  CHECK(base < 100.0 && all < 100.0);
 }
 
 static void test_display() {
@@ -2348,6 +2883,14 @@ int main(int argc, char** argv) {
   test_sound_editor();
   test_user_slots();
   test_factory_presets();
+  test_delay();
+  test_delay_in_synth();
+  test_drive();
+  test_tape();
+  test_flanger();
+  test_fx_bypass_and_silence();
+  test_fx_menu();
+  test_store_v1();
   test_voice_budget();
   test_render_cost();
   test_display();

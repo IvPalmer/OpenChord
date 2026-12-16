@@ -38,8 +38,15 @@ const ParamDef kParams[kNumSoundParams] = {
     {"alvo", 0, kNumLfoDest - 1, kLfoPitch, kPkDest},
     {"glide", 0, 2000, 0, kPkTime},
     {"estereo", 0, 100, 50, kPkPct},
-    {"chorus", 0, 100, 0, kPkPct},
+    {"chorus", 0, 100, 0, kPkAmount},
     {"nivel", 0, 100, 80, kPkPct},
+    {"drive", 0, 100, 0, kPkAmount},
+    {"tape", 0, 100, 0, kPkAmount},
+    {"flanger", 0, 100, 0, kPkAmount},
+    {"flanger veloc", 1, 100, 3, kPkRate},
+    {"flanger prof", 0, 100, 50, kPkPct},
+    {"flanger retorno", 0, 80, 40, kPkPct},
+    {"delay", 0, 100, 0, kPkAmount},
 };
 
 // Passos do encoder nos parâmetros de faixa larga: valores redondos, mais densos onde o ouvido
@@ -79,7 +86,8 @@ int param_step(int p, int v, int d) {
     case kPkDest: return def.min + (((v - def.min + d) % n) + n) % n;
     case kPkSemi:
     case kPkCents: v += d; break;
-    case kPkPct: v += 5 * d; break;
+    case kPkPct:
+    case kPkAmount: v += 5 * d; break;
     case kPkTime: v = table_step(kTimes, v, d, def.min, def.max); break;
     case kPkHz: v = table_step(kCutoffs, v, d, def.min, def.max); break;
     case kPkRate: v = table_step(kRates, v, d, def.min, def.max); break;
@@ -109,6 +117,10 @@ void param_text(int p, int v, char* out, int max) {
       b.add(" ct");
       break;
     case kPkPct: b.add_int(v).add("%"); break;
+    case kPkAmount:
+      if (v == 0) b.add("deslig");
+      else b.add_int(v).add("%");
+      break;
     case kPkTime:
       if (v == 0) b.add("deslig");
       else if (v < 1000) b.add_int(v).add(" ms");
@@ -131,45 +143,58 @@ void sound_clamp(Sound& s) {
   s.name[kSoundName - 1] = 0;
 }
 
-// Sons próprios do projeto: nomes, formas e valores nossos (nada vem do HiChord). Sem efeitos, só
-// com o chorus da camada e o reverb geral; os efeitos do PR 3b entram como parâmetros novos.
+// Sons próprios do projeto: nomes, formas e valores nossos (nada vem do HiChord).
 // Linha de cima: osc 1 (onda, semitons, cents, nível), osc 2 (idem), desafinar, largura do pulso,
-// razão e índice do FM. Linha de baixo: ataque, decay, sustain, release (ms, %), corte e
-// ressonância, LFO (décimos de Hz, profundidade, alvo), glide, estéreo, chorus e nível.
+// razão e índice do FM. Linha do meio: ataque, decay, sustain, release (ms, %), corte e
+// ressonância, LFO (décimos de Hz, profundidade, alvo), glide, estéreo, chorus e nível. Linha de
+// baixo, os efeitos: drive, tape, flanger (mistura, décimos de Hz, profundidade, retorno) e o envio
+// ao delay (o tempo, o retorno e a cor do delay e o reverb são da página EFEITOS).
 const Sound kFactory[kNumFactory] = {
-    // Pad: duas serras abertas, ataque lento e o LFO lento no filtro.
+    // Pad: duas serras abertas, ataque lento e o LFO lento no filtro; ecos para dar espaço.
     {"NUVEM", {kWaveSaw, 0, 0, 80, kWaveSaw, 0, 0, 80, 12, 50, 100, 0,
-               400, 900, 85, 1500, 1500, 15, 3, 20, kLfoFilter, 0, 70, 50, 80}},
-    // Teclado de FM, vítreo: razão 1, índice médio, decaimento de piano elétrico.
+               400, 900, 85, 1500, 1500, 15, 3, 20, kLfoFilter, 0, 70, 50, 80,
+               0, 0, 0, 3, 50, 40, 25}},
+    // Teclado de FM, vítreo: razão 1, índice médio, decaimento de piano elétrico; um pouco de delay.
     {"VIDRO", {kWaveFm, 0, 0, 90, kWaveSine, 12, 0, 20, 3, 50, 100, 36,
-               3, 1200, 25, 500, 8000, 10, 40, 0, kLfoPitch, 0, 40, 40, 85}},
-    // Pluck: serra e pulso estreito uma oitava acima, sem sustain.
+               3, 1200, 25, 500, 8000, 10, 40, 0, kLfoPitch, 0, 40, 40, 85,
+               0, 0, 0, 3, 50, 40, 20}},
+    // Pluck: serra e pulso estreito uma oitava acima, sem sustain, com o delay bem presente.
     {"GOTA", {kWaveSaw, 0, 0, 80, kWavePulse, 12, 0, 40, 5, 30, 100, 0,
-              2, 400, 0, 300, 2500, 30, 50, 0, kLfoPitch, 0, 50, 0, 90}},
-    // Órgão: senos na fundamental e na 12ª (3º harmônico), vibrato leve e chorus.
+              2, 400, 0, 300, 2500, 30, 50, 0, kLfoPitch, 0, 50, 0, 90,
+              0, 0, 0, 3, 50, 40, 35}},
+    // Órgão: senos na fundamental e na 12ª (3º harmônico), vibrato leve, chorus e um pouco de drive.
     {"TUBO", {kWaveSine, 0, 0, 80, kWaveSine, 19, 0, 45, 2, 50, 100, 0,
-              5, 100, 100, 80, 8000, 0, 60, 8, kLfoPitch, 0, 60, 60, 80}},
-    // Sino de FM: razão 3,5 e decaimento longo.
+              5, 100, 100, 80, 8000, 0, 60, 8, kLfoPitch, 0, 60, 60, 80,
+              25, 0, 0, 3, 50, 40, 0}},
+    // Sino de FM: razão 3,5 e decaimento longo, com ecos.
     {"SINO", {kWaveFm, 0, 0, 90, kWaveSine, 24, 0, 15, 2, 50, 350, 44,
-              2, 2500, 0, 2000, 10000, 0, 50, 0, kLfoPitch, 0, 50, 0, 90}},
-    // Lead: serra e pulso, ressonância e vibrato.
+              2, 2500, 0, 2000, 10000, 0, 50, 0, kLfoPitch, 0, 50, 0, 90,
+              0, 0, 0, 3, 50, 40, 25}},
+    // Lead: serra e pulso, ressonância e vibrato, com drive e delay.
     {"RAIO", {kWaveSaw, 0, 0, 80, kWavePulse, 0, 0, 60, 8, 40, 100, 0,
-              5, 300, 85, 200, 3000, 35, 55, 15, kLfoPitch, 0, 40, 0, 80}},
-    // Baixo: serra e seno uma oitava abaixo, filtro fechado; no NOTA, glide de lead mono.
+              5, 300, 85, 200, 3000, 35, 55, 15, kLfoPitch, 0, 40, 0, 80,
+              30, 0, 0, 3, 50, 40, 20}},
+    // Baixo: serra e seno uma oitava abaixo, filtro fechado e um pouco de drive; no NOTA, glide de
+    // lead mono. Sem delay, para o grave não embolar.
     {"GRAVE", {kWaveSaw, -12, 0, 80, kWaveSine, -12, 0, 70, 4, 50, 100, 0,
-               2, 350, 60, 120, 900, 40, 55, 0, kLfoPitch, 40, 10, 0, 90}},
-    // Pad de pulso: a largura anda com o LFO (PWM) e um triângulo uma oitava acima.
+               2, 350, 60, 120, 900, 40, 55, 0, kLfoPitch, 40, 10, 0, 90,
+               20, 0, 0, 3, 50, 40, 0}},
+    // Pad de pulso: a largura anda com o LFO (PWM), um triângulo uma oitava acima e o flanger lento.
     {"BRUMA", {kWavePulse, 0, 0, 75, kWaveTri, 12, 0, 40, 6, 50, 100, 0,
-               600, 1000, 80, 2000, 2200, 10, 5, 60, kLfoPw, 0, 80, 40, 80}},
-    // Teclado macio: triângulo e seno, decaimento curto.
+               600, 1000, 80, 2000, 2200, 10, 5, 60, kLfoPw, 0, 80, 40, 80,
+               0, 0, 45, 2, 70, 50, 0}},
+    // Teclado macio: triângulo e seno, decaimento curto, na fita (wow e agudos gastos).
     {"FELTRO", {kWaveTri, 0, 0, 80, kWaveSine, 12, 0, 30, 3, 50, 100, 0,
-                3, 1000, 30, 350, 3000, 5, 55, 0, kLfoPitch, 0, 40, 30, 90}},
-    // Harmônio: a onda em loop duas vezes, desafinada, como palhetas.
+                3, 1000, 30, 350, 3000, 5, 55, 0, kLfoPitch, 0, 40, 30, 90,
+                0, 45, 0, 3, 50, 40, 15}},
+    // Harmônio: a onda em loop duas vezes, desafinada, como palhetas, com um pouco de fita.
     {"FOLE", {kWaveLoop, 0, 0, 75, kWaveLoop, 0, 0, 75, 8, 50, 100, 0,
-              60, 200, 90, 150, 3500, 10, 50, 6, kLfoPitch, 0, 50, 30, 80}},
-    // Apito: seno com vibrato e glide; no NOTA é um lead mono.
+              60, 200, 90, 150, 3500, 10, 50, 6, kLfoPitch, 0, 50, 30, 80,
+              0, 20, 0, 3, 50, 40, 0}},
+    // Apito: seno com vibrato e glide; no NOTA é um lead mono, com ecos.
     {"APITO", {kWaveSine, 0, 0, 80, kWaveTri, 12, 0, 25, 0, 50, 100, 0,
-               15, 200, 90, 200, 6000, 0, 55, 20, kLfoPitch, 80, 20, 0, 85}},
+               15, 200, 90, 200, 6000, 0, 55, 20, kLfoPitch, 80, 20, 0, 85,
+               0, 0, 0, 3, 50, 40, 30}},
 };
 
 // ------------------------------------------------------------------ formato gravado
@@ -211,7 +236,8 @@ int store_encode(const UserBank& b, uint8_t* out, int max) {
 
 bool store_decode(const uint8_t* in, int n, UserBank& b) {
   if (!in || n < kStoreHeader + 4) return false;
-  if (get32(in) != kStoreMagic || (uint16_t)get16(in + 4) != kStoreVersion) return false;
+  uint16_t version = (uint16_t)get16(in + 4);
+  if (get32(in) != kStoreMagic || version < kStoreVersionMin || version > kStoreVersion) return false;
   int len = (uint16_t)get16(in + 6);
   if (len != n - kStoreHeader || fnv1a(in + kStoreHeader, len) != get32(in + 8)) return false;
   const uint8_t* p = in + kStoreHeader;
@@ -220,6 +246,7 @@ bool store_decode(const uint8_t* in, int n, UserBank& b) {
   p += 4;
   int slot_len = 1 + kSoundName + 2 * params;
   if (slots > kNumUserSlots || params > kNumSoundParams || favs > kStoreFavs) return false;
+  if (version == 1 && params > kNumSoundParamsV1) return false;  // a versão 1 não tinha efeitos
   if (p + favs + slots * slot_len != end) return false;
   UserBank r = b;  // só muda b se tudo foi lido
   for (int i = 0; i < favs; i++) r.fav[i] = *p++;

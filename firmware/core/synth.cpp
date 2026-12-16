@@ -158,6 +158,11 @@ void Synth::cook(Layer& ly) {
   c.width = (float)v[kSpWidth] / 100.f;
   c.chorus = (float)v[kSpChorus] / 100.f;
   c.gain = (float)v[kSpLevel] / 80.f;
+  c.send = (float)v[kSpDelay] / 100.f;
+  c.tails = v[kSpChorus] > 0 || v[kSpTape] > 0 || v[kSpFlanger] > 0;
+  ly.drive.set(v[kSpDrive]);
+  ly.tape.set(v[kSpTape]);
+  ly.flanger.set(v[kSpFlgRate], v[kSpFlgDepth], v[kSpFlgFb], v[kSpFlanger]);
   if (c.glide <= 0.f) ly.stack_n = 0;  // saiu do lead mono
   for (auto& nv : ly.v)
     if (nv.active) gains(ly, nv);
@@ -207,6 +212,12 @@ void Synth::init() {
     ly.vib_depth = 0;
     ly.jph = ly.lph = 0;
     for (auto& d : ly.chorus.d) zero(d);
+    ly.drive.reset();
+    ly.tape.reset();
+    ly.flanger.reset();
+    ly.chorus_ramp = FxRamp();
+    ly.chorus_amt = 0;
+    ly.send = 0;
     cook(ly);
     active_[l].store(0);
   }
@@ -214,8 +225,21 @@ void Synth::init() {
   memset(reverb_.y, 0, sizeof reverb_.y);
   memset(reverb_.lpz, 0, sizeof reverb_.lpz);
   reverb_.init();
-  reverb_.mix = 0.25f;
   reverb_.fb = 0.82f;
+  // Ajustes gerais dos efeitos: os mesmos de EngineState, que a lógica manda de novo no init.
+  fx_on_ = true;
+  fx_ramp_.g = 1.f;
+  rev_mix_ = 0.25f;
+  reverb_.mix = rev_mix_;
+  bpm_ = 120;
+  dly_div_ = kDelayDivDefault;
+  dly_fb_ = 40;
+  dly_tone_ = 60;
+  delay_.alloc();  // a linha do delay: alocada uma vez, nunca no áudio
+  delay_.set(dly_fb_, dly_tone_);
+  delay_.set_time(delay_samples(bpm_, dly_div_));
+  delay_.clear();
+  dly_peak_.store(0);
   volume_ = 0.8f;
   stereo_ = false;
   peak_[0].store(0);
@@ -333,9 +357,29 @@ void Synth::note_off(Layer& ly, uint8_t note) {
     }
 }
 
+void Synth::set_fx(int p, int v) {
+  switch (p) {
+    case kFxOn: fx_on_ = v != 0; break;
+    case kFxDelayDiv:
+      dly_div_ = clampi(v, 0, kNumDelayDivs - 1);
+      delay_.set_time(delay_samples(bpm_, dly_div_));
+      break;
+    case kFxDelayFb: dly_fb_ = v; delay_.set(dly_fb_, dly_tone_); break;
+    case kFxDelayTone: dly_tone_ = v; delay_.set(dly_fb_, dly_tone_); break;
+    case kFxReverb: rev_mix_ = (float)clampi(v, 0, 100) / 100.f; break;
+    default: break;
+  }
+}
+
 void Synth::apply(const SynthCmd& c) {
   if (c.type == kCmdVolume) { volume_ = (float)c.value / 100.f; return; }
   if (c.type == kCmdJack) { stereo_ = c.value != 0; return; }
+  if (c.type == kCmdTempo) {
+    bpm_ = clampi(c.value, kDelayBpmMin, kDelayBpmMax);
+    delay_.set_time(delay_samples(bpm_, dly_div_));
+    return;
+  }
+  if (c.type == kCmdFx) { set_fx(c.note, c.value); return; }
   if (c.layer >= kNumLayers) return;
   Layer& ly = layers_[c.layer];
   switch (c.type) {
@@ -415,8 +459,43 @@ void Synth::render_voice(Layer& ly, NoteVoice& v, float mod, float pw, float* bl
   }
 }
 
+// Os inserts da camada, na ordem drive → flanger → chorus → tape, e o envio dela ao delay. Cada efeito
+// liga e desliga numa rampa de 5 ms; o envio anda em linha reta dentro do bloco.
+void Synth::render_fx(Layer& ly, float* bl, float* br, int n, bool& sent, float g1) {
+  const Cooked& c = ly.c;
+  ly.drive.process(bl, br, n, fx_on_);
+  ly.flanger.process(bl, br, n, fx_on_);
+  float cg0, cg1;
+  if (c.chorus > 0.f) ly.chorus_amt = c.chorus;
+  if (ly.chorus_ramp.run(c.chorus > 0.f && fx_on_, n, cg0, cg1)) {
+    ly.chorus.mix = ly.chorus_amt * cg1;
+    ly.chorus.process(bl, br, n);
+    if (cg1 == 0.f)  // parou: a linha não guarda o que tocou para a próxima vez que ligar
+      for (auto& d : ly.chorus.d) zero(d);
+  }
+  ly.tape.process(bl, br, n, fx_on_);
+  float s0 = ly.send, s1 = c.send * g1;
+  ly.send = s1;
+  if (s0 <= 0.f && s1 <= 0.f) return;
+  if (!sent) {
+    for (int i = 0; i < n; i++) { bus_[0][i] = 0; bus_[1][i] = 0; }
+    sent = true;
+  }
+  float ds = (s1 - s0) / (float)n, s = s0;
+  for (int i = 0; i < n; i++) {
+    s += ds;
+    bus_[0][i] += s * bl[i];
+    bus_[1][i] += s * br[i];
+  }
+}
+
 void Synth::render_block(float* L, float* R, int n) {
   for (int i = 0; i < n; i++) { L[i] = 0; R[i] = 0; }
+  // Liga e desliga geral dos efeitos (EFEITOS > efeitos): o retorno do delay, os envios e o reverb
+  // seguem esta rampa; cada insert tem a sua.
+  float g0, g1;
+  fx_ramp_.run(fx_on_, n, g0, g1);
+  bool sent = false;
   for (int l = 0; l < kNumLayers; l++) {
     Layer& ly = layers_[l];
     if (ly.dirty) cook(ly);
@@ -446,17 +525,23 @@ void Synth::render_block(float* L, float* R, int n) {
       else active++;
     }
     active_[l].store(active, std::memory_order_relaxed);
-    if (!active && c.chorus <= 0.f) continue;  // camada muda e sem cauda de chorus
+    // Camada muda e sem cauda de efeito (chorus, tape ou flanger ainda soando): pula.
+    if (!active && !c.tails && !ly.tape.running() && !ly.flanger.running() && ly.chorus_ramp.g == 0.f) continue;
     cut *= 0.25f + 1.5f * ly.bright;
     ly.filt.cutoff = clampf(cut, 20.f, 12000.f);
     ly.filt.q = c.q;
     ly.filt.process(bl, br, n);
-    if (c.chorus > 0.f) {
-      ly.chorus.mix = c.chorus;
-      ly.chorus.process(bl, br, n);
+    for (int ch = 0; ch < 2; ch++) {  // estado do filtro em silêncio: zero, não subnormal
+      if (fabsf(ly.filt.ic1[ch]) < 1e-15f) ly.filt.ic1[ch] = 0.f;
+      if (fabsf(ly.filt.ic2[ch]) < 1e-15f) ly.filt.ic2[ch] = 0.f;
     }
+    render_fx(ly, bl, br, n, sent, g1);
     for (int i = 0; i < n; i++) { L[i] += bl[i]; R[i] += br[i]; }
   }
+  // O delay soma os ecos à mistura; o reverb vem depois, por cima dos dois.
+  delay_.process(sent ? bus_[0] : nullptr, sent ? bus_[1] : nullptr, L, R, n, g0, g1);
+  dly_peak_.store(delay_.peak(), std::memory_order_relaxed);
+  reverb_.mix = rev_mix_ * g1;
   reverb_.process(L, R, n);
   // Alto-falante (sem fone): a soma mono, pela metade, para não passar do que cada canal teria.
   if (!stereo_)
@@ -483,6 +568,21 @@ void Synth::render_block(float* L, float* R, int n) {
     peak_[c].store(pk[c] > old ? pk[c] : old, std::memory_order_relaxed);
   }
   if (clipped) clipped_.fetch_add(clipped, std::memory_order_relaxed);
+}
+
+int Synth::subnormals() const {
+  auto sub = [](float x) { return x != 0.f && fabsf(x) < 1.17549435e-38f ? 1 : 0; };
+  int k = delay_.subnormals();
+  for (const auto& d : reverb_.d)
+    for (float x : d.buf) k += sub(x);
+  for (int i = 0; i < dsp::Reverb::kLines; i++) k += sub(reverb_.y[i]) + sub(reverb_.lpz[i]);
+  for (const auto& ly : layers_) {
+    k += ly.tape.subnormals() + ly.flanger.subnormals();
+    for (const auto& d : ly.chorus.d)
+      for (float x : d.buf) k += sub(x);
+    for (int c = 0; c < 2; c++) k += sub(ly.filt.ic1[c]) + sub(ly.filt.ic2[c]);
+  }
+  return k;
 }
 
 }  // namespace openchord

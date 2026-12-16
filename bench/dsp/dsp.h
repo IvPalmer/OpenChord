@@ -318,7 +318,10 @@ struct Reverb {
         d[l].write(((l & 1) ? inR : inL) + sum - y[l]);
         pos[l] += dpos[l];
         float v = d[l].read_cubic(pos[l]) * fb;
-        lpz[l] = v + (lpz[l] - v) * damp;
+        // Somar e tirar 1e-18 zera o que desce abaixo de ~1e-25: em silêncio, a realimentação chega a
+        // zero em vez de ficar nos subnormais (lentos em alguns processadores).
+        float z = v + (lpz[l] - v) * damp + 1e-18f;
+        lpz[l] = z - 1e-18f;
         y[l] = lpz[l];
         if (l & 1) oR += y[l]; else oL += y[l];
       }
