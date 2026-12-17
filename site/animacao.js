@@ -18,6 +18,10 @@ const layoutSecoes=[],layoutTextos=[];
 const ordemRotulos=Array.from(rotulos), ordenarRotulos=(a,b)=>a[1].p.y-b[1].p.y;
 const etiquetasDesktop=new Map(),etiquetasCelular=new Map();
 for(const c of OpenChordMontagem.CENAS){etiquetasDesktop.set(c.id,OpenChordMontagem.etiquetas(c.id));etiquetasCelular.set(c.id,OpenChordMontagem.etiquetas(c.id,true));}
+const anotacoesQuadro=[...chamadas,...rotulos.values()];
+for(const r of anotacoesQuadro)r.caixa={left:0,right:0,top:0,bottom:0};
+const textoColisao={left:0,right:0,top:0,bottom:0};
+let etiquetasAnimando=false;
 const semEtiquetas=[];
 function nomesEtiquetas(e,pequeno=false){return e.aberto<.5 || (e.indice===5 && e.mistura>0)?semEtiquetas:(pequeno?etiquetasCelular:etiquetasDesktop).get(e.id);}
 let layoutPronto=true,scrollSuave=scrollY,scrollAlvo=scrollY,rolando=false,ultimoQuadro=0,transparente=false;
@@ -25,7 +29,7 @@ const estadoAnimado=OpenChordMontagem.interpolar(0);
 function medirLayout(){
   layoutSecoes.length=0;layoutTextos.length=0;
   for(const el of secoesCenas){const r=el.getBoundingClientRect();layoutSecoes.push({id:el.id,absoluto:r.top+scrollY,top:r.top,height:r.height});}
-  for(const el of document.querySelectorAll('.capitulo h2,.capitulo p,.etiquetas-mobile')){const r=el.getBoundingClientRect();if(r.height)layoutTextos.push({top:r.top+scrollY,bottom:r.bottom+scrollY,right:r.right});}
+  for(const el of document.querySelectorAll('.capitulo h2,.capitulo p,#inicio h1,#inicio > p,#inicio nav,.mobile-controls,.etiquetas-mobile,.comandos-tocar,#msg,#cores-painel,footer')){const r=el.getBoundingClientRect();if(r.height)layoutTextos.push({el,lista:el.matches?.('.etiquetas-mobile')||false,secundario:el.matches?.('.mobile-controls,.etiquetas-mobile,.footnote,#acorde-inicio')||false,left:r.left,top:r.top+scrollY,bottom:r.bottom+scrollY,right:r.right});}
   for(const r of [...rotulos.values(),...chamadas]){
     const display=r.el.style.display,visibility=r.el.style.visibility;
     const transform=r.label.style.transform;r.label.style.transform='';
@@ -35,22 +39,25 @@ function medirLayout(){
   }
 
 }
+const retanguloAparelho={left:0,top:0,right:0,bottom:0};
 const areaQuadro={left:0,top:0,right:0,bottom:0};
 function areaAtual(w,h,celular){
-  let direita=0;
-  for(const r of layoutTextos)if(r.bottom-scrollY>0 && r.top-scrollY<h)direita=Math.max(direita,r.right);
-  areaQuadro.left=celular?0:direita?Math.min(w,direita+24):0;areaQuadro.right=w;areaQuadro.top=0;areaQuadro.bottom=h;
-  if(celular){
-    let inicio=0,melhor=0,melhorInicio=0;
-    while(inicio<h){
-      let proximo=h,fim=inicio;
-      for(const r of layoutTextos){const a=Math.max(0,r.top-scrollY-24),b=Math.min(h,r.bottom-scrollY+24);if(b<=inicio)continue;if(a<=inicio)fim=Math.max(fim,b);else proximo=Math.min(proximo,a);}
-      if(fim>inicio){inicio=fim;continue;}
-      if(proximo-inicio>melhor){melhor=proximo-inicio;melhorInicio=inicio;}inicio=proximo;
-    }
-    areaQuadro.top=melhorInicio;areaQuadro.bottom=melhorInicio+melhor;
+  // Corta o maior retângulo restante; usa o scroll nativo, pois é ele que move o DOM.
+  const a=areaQuadro;a.left=8;a.right=w-8;a.top=8;a.bottom=h-8;
+  for(const r of layoutTextos){
+    if(r.secundario)continue;
+    const top=r.top-scrollY-8,bottom=r.bottom-scrollY+8,left=r.left-8,right=r.right+8;
+    if(bottom<=a.top||top>=a.bottom||right<=a.left||left>=a.right)continue;
+    const largura=a.right-a.left,altura=a.bottom-a.top;
+    const l=Math.max(0,left-a.left)*altura,rr=Math.max(0,a.right-right)*altura;
+    const t=Math.max(0,top-a.top)*largura,bb=Math.max(0,a.bottom-bottom)*largura;
+    const maior=Math.max(l,rr,t,bb);
+    if(maior===l)a.right=Math.max(a.left+1,left);
+    else if(maior===rr)a.left=Math.min(a.right-1,right);
+    else if(maior===t)a.bottom=Math.max(a.top+1,top);
+    else a.top=Math.min(a.bottom-1,bottom);
   }
-  if(!celular && nomesEtiquetas(estadoAnimado).length && !tocarVisivel())areaQuadro.right-=w<1000?180:230;
+  if(!celular && nomesEtiquetas(estadoAnimado).length && !tocarVisivel())a.right=Math.max(a.left+16,a.right-(w<1000?180:230));
 }
 function caixaCena(indice,destino){
   destino.makeEmpty();const pecas=OpenChordMontagem.CENAS[indice].pecas;
@@ -110,7 +117,14 @@ function desenhar(agora){
   scrollSuave=movimentoReduzido.matches?scrollAlvo:scrollSuave+(scrollAlvo-scrollSuave)*(1-Math.exp(-dt/120));
   if(Math.abs(scrollSuave-scrollAlvo)<.15)scrollSuave=scrollAlvo;
   for(const s of layoutSecoes)s.top=s.absoluto-scrollSuave;
-  OpenChordMontagem.interpolar(OpenChordMontagem.posicaoRolagem(layoutSecoes,h),estadoAnimado);
+  let posicao=OpenChordMontagem.posicaoRolagem(layoutSecoes,h);
+  const fimHero=layoutSecoes[0].absoluto+layoutSecoes[0].height;
+  if(posicao<2){
+    const d=(scrollSuave-fimHero)/h;
+    const fim=(layoutSecoes[2].absoluto+layoutSecoes[2].height/2-h/2-fimHero)/h;
+    posicao=d<=.5?Math.max(0,Math.min(1,(d-.25)/.25)):1+Math.min(1,(d-.5)/(fim-.5));
+  }
+  OpenChordMontagem.interpolar(posicao,estadoAnimado);
   const e=estadoAnimado;atualizarExplosao(agora);
   const interativo=tocarVisivel(),final=layoutSecoes[6].top<h/2;
   orbita.enabled=interativo&&!grosseiro.matches;canvas.style.pointerEvents=interativo?'auto':'none';
@@ -140,9 +154,9 @@ function desenhar(agora){
   caixaCena(e.indice,caixaA);caixaCena(e.indice+1,caixaB);caixaCamera.copy(caixaA);caixaCamera.min.lerp(caixaB.min,e.mistura);caixaCamera.max.lerp(caixaB.max,e.mistura);caixaCamera.getCenter(centroCamera);
   const aberto=e.aberto>0||(final&&eUsuario>0);if(!aberto)centroCamera.z=caixaCamera.max.z;
   const el=(e.elevacao+(final?-47*eUsuario:0))*Math.PI/180,az=(e.azimute+(final?18*eUsuario:0))*Math.PI/180;
-  direcaoCamera.set(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));if(interativo&&direcaoOrbita)direcaoCamera.copy(direcaoOrbita);
+  direcaoCamera.set(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));if(interativo&&direcaoOrbita&&final)direcaoCamera.copy(direcaoOrbita);
   camera.position.copy(centroCamera).add(direcaoCamera);camera.lookAt(centroCamera);camera.aspect=w/h;
-  inversaCamera.copy(camera.quaternion).invert();const b=aberto?caixaTotal:caixaCamera;
+  inversaCamera.copy(camera.quaternion).invert();const b=caixaTotal;
   let k=0,maxZ=-Infinity;
   for(let ix=0;ix<2;ix++)for(let iy=0;iy<2;iy++)for(let iz=0;iz<2;iz++){
     auxiliar.set(ix?b.max.x:b.min.x,iy?b.max.y:b.min.y,iz?b.max.z:b.min.z).sub(centroCamera).applyQuaternion(inversaCamera);
@@ -160,12 +174,62 @@ function desenhar(agora){
   ajustandoOrbita=true;orbita.target.copy(centroCamera);ajustandoOrbita=false;
   sombra.material.opacity=1-e.aberto*.55;sombra.scale.setScalar(1+e.aberto*.15);
   renderer.setScissorTest(false);renderer.clear();renderer.setScissor(a.left,h-a.bottom,Math.max(0,a.right-a.left),Math.max(0,a.bottom-a.top));renderer.setScissorTest(restrito);renderer.render(cena,camera);renderer.setScissorTest(false);
-  atualizarEtiquetas(e);registrarQuadro(inicio,agora);
+  atualizarEtiquetas(e);
+  // Textos secundários cedem lugar ao aparelho; os principais já limitaram a câmera.
+  projetarLimites(max,tan,w/h);
+  const px0=(limites.x0-camera.projectionMatrix.elements[8]+1)*w/2;
+  const px1=(limites.x1-camera.projectionMatrix.elements[8]+1)*w/2;
+  const py0=(1-limites.y1+camera.projectionMatrix.elements[9])*h/2;
+  const py1=(1-limites.y0+camera.projectionMatrix.elements[9])*h/2;
+  retanguloAparelho.left=px0;retanguloAparelho.right=px1;retanguloAparelho.top=py0;retanguloAparelho.bottom=py1;
+  for(const r of layoutTextos)if(r.secundario){const colide=px0<r.right+8&&px1>r.left-8&&py0<r.bottom-scrollY+8&&py1>r.top-scrollY-8;if(colide)r.el.style.visibility='hidden';else if(!r.lista)r.el.style.visibility='';}
+  etiquetasAnimando=false;
+  for(let i=0;i<anotacoesQuadro.length;i++){
+    const r=anotacoesQuadro[i],b=r.medida;if(r.el.hidden||!b){r.alfa=0;continue;}
+    const c=r.caixa;c.left=b.left+r.lx;c.top=b.top+r.ly;c.right=c.left+b.width;c.bottom=c.top+b.height;
+    let conflito=OpenChordMontagem.cruzaRetangulo(c,retanguloAparelho),perto=false;
+    if(typeof dica!=='undefined'&&!dica.hidden)conflito ||= OpenChordMontagem.cruzaRetangulo(c,caixaDica)||OpenChordMontagem.fioCruza(r.linha,r.trechos,caixaDica);
+    for(const t of layoutTextos){
+      if(t.el.style.visibility==='hidden')continue;
+      const q=textoColisao;q.left=t.left;q.right=t.right;q.top=t.top-scrollY;q.bottom=t.bottom-scrollY;
+      if(q.bottom<=0||q.top>=h)continue;
+      conflito ||= OpenChordMontagem.cruzaRetangulo(c,q)||OpenChordMontagem.fioCruza(r.linha,r.trechos,q);
+      perto ||= OpenChordMontagem.cruzaRetangulo(c,q,40)||OpenChordMontagem.fioCruza(r.linha,r.trechos,q,40);
+    }
+    for(let j=0;j<i;j++){
+      const o=anotacoesQuadro[j];if(o.el.hidden||o.alfa<=.05)continue;
+      conflito ||= OpenChordMontagem.cruzaRetangulo(c,o.caixa)||OpenChordMontagem.fioCruza(r.linha,r.trechos,o.caixa)||OpenChordMontagem.fioCruza(o.linha,o.trechos,c);
+      for(let k=0;k<o.trechos*4;k+=4){const q=textoColisao;q.left=Math.min(o.linha[k],o.linha[k+2]);q.right=Math.max(o.linha[k],o.linha[k+2]);q.top=Math.min(o.linha[k+1],o.linha[k+3]);q.bottom=Math.max(o.linha[k+1],o.linha[k+3]);conflito ||= OpenChordMontagem.fioCruza(r.linha,r.trechos,q,2);}
+    }
+    const alvo=perto||conflito?0:1;
+    // Antecipar o fade evita atravessar texto; saltos de scroll exigem ocultação imediata.
+    r.alfa=conflito||movimentoReduzido.matches?alvo:r.alfa+(alvo-r.alfa)*Math.min(1,dt/100);
+    if(Math.abs(r.alfa-alvo)<.01)r.alfa=alvo;else etiquetasAnimando=true;
+    r.el.style.opacity=r.alfa;
+    r.el.style.visibility=r.alfa>.05?'visible':'hidden';
+    if(!r.alfa)mostrarAnotacao(r,false);
+  }
+  registrarQuadro(inicio,agora);
   ajustarDpr(performance.now()-inicio);
-  if(animacaoExplosao||scrollSuave!==scrollAlvo)solicitar();else ultimoGap=0;
+  if(etiquetasAnimando||animacaoExplosao||scrollSuave!==scrollAlvo)solicitar();else ultimoGap=0;
 }
 document.getElementById('transparent').addEventListener('click',e=>{transparente=!transparente;e.currentTarget.setAttribute('aria-pressed',transparente);solicitar();});
 redimensionar();document.fonts.ready.then(()=>{medirLayout();solicitar();});
 
 iniciarTelaSilenciosa();
 aquecerRender().catch(e=>{document.getElementById('msg').textContent='Graphics warm-up failed: '+e.message;});
+
+// Diagnóstico sob demanda: as leituras DOM ficam fora do rAF.
+if(perfLigado)window.__layout=()=>{
+  const visible=el=>{
+    if(!el.getClientRects().length)return false;
+    let alfa=1;for(let n=el;n&&n.nodeType===1;n=n.parentElement){const s=getComputedStyle(n);alfa*=Number(s.opacity);if(s.display==='none'||s.visibility==='hidden'||alfa<=.05)return false;}
+    return true;
+  };
+  const rectangle=el=>{const b=el.getBoundingClientRect();return {x:b.left,y:b.top,w:b.width,h:b.height};};
+  // linha contém segmentos independentes: [x1,y1,x2,y2], incluindo os colchetes.
+  const etiquetas=anotacoesQuadro.filter(r=>!r.el.hidden&&visible(r.label)).map(r=>({texto:r.label.textContent,...rectangle(r.label),linha:Array.from(r.linha.subarray(0,r.trechos*4))})).filter(r=>r.x+r.w>0&&r.x<innerWidth&&r.y+r.h>0&&r.y<innerHeight);
+  const textos=Array.from(document.querySelectorAll('h1,h2,h3,p,nav,.mobile-controls,.etiquetas-mobile,#dica-controle,.comandos-tocar,footer small,#cores-painel')).filter(el=>visible(el)&&el.textContent.trim()).map(el=>({texto:el.textContent.trim(),...rectangle(el)})).filter(r=>r.w>0&&r.h>0&&r.y+r.h>0&&r.y<innerHeight&&r.x+r.w>0&&r.x<innerWidth);
+  const b=retanguloAparelho;
+  return {aparelho:{x:b.left,y:b.top,w:b.right-b.left,h:b.bottom-b.top},etiquetas,textos};
+};

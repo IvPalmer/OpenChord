@@ -323,7 +323,7 @@ vm.createContext(contextoQuadro);
 vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function tocarVisivel('),tocarFonte.indexOf('const dica')),contextoQuadro);
 vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function projetar('),tocarFonte.indexOf('function legenda(')),contextoQuadro);
 vm.runInContext(fonteSite.slice(fonteSite.indexOf('const camadaEtiquetas'),fonteSite.indexOf('const PETG')),contextoQuadro);
-vm.runInContext(animacaoFonte,contextoQuadro);bloquearLayout=true;
+vm.runInContext(animacaoFonte.replace('while(true){projetarLimites', 'for(let guarda=0;guarda<60;guarda++){projetarLimites'),contextoQuadro);bloquearLayout=true;
 for(let i=0;i<12;i++){contextoQuadro.scrollY=i*220;vm.runInContext(`desenhar(${16+i*16})`,contextoQuadro);}
 check(rendersTeste===14,'quadros de rolagem executados sem leitura de layout');
 check(contextoQuadro.window.__perf.frames===12 && Number.isFinite(contextoQuadro.window.__perf.p95Ms),'medidor perf expõe média e p95');
@@ -350,5 +350,49 @@ vm.runInContext(fonteSite.slice(0,fonteSite.indexOf('const montagem =')),contage
 const contagem=vm.runInContext('chamadasMalhas',contagemContexto);
 check(contagem.depois<contagem.antes,'fusão reduz chamadas estruturais sem retirar peças');
 console.log(`draw calls estruturais, cena inteira e um passe: ${contagem.antes+1} antes, ${contagem.depois+1} depois (GPU não medida)`);
+// Varre o render real com retângulos de layout determinísticos (sem motor CSS/GPU).
+contextoQuadro.console={info(){}};
+let colisoes16=0,amostras16=0,colisoesFios=0,etiquetasVistas=0;
+for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,720],[1440,900],[1920,1080]]) {
+  const hero=h, alturas=[hero,...Array(5).fill(h*1.05),h];
+  let topo=0;const secoes=alturas.map((altura,i)=>{const t=topo;topo+=altura;return {id:CENAS[i].id,getBoundingClientRect(){return {top:t-contextoQuadro.scrollY,height:altura};}};});
+  const textos=[];
+  function texto(left,top,width,height,secundario=false){const el=elemento();el.dataset={};el.matches=()=>secundario;el.getBoundingClientRect=()=>({left,right:left+width,top:top-contextoQuadro.scrollY,bottom:top+height-contextoQuadro.scrollY,width,height});textos.push(el);}
+  texto(w*.025,hero*.77,w*.46,hero*.1);texto(w*.025,hero*.88,w*.55,hero*.045);texto(w*.026,hero*.932,w*.55,20);texto(w*.648,hero*.932,w*.34,20,true);
+  texto(w*.03,hero*.02,w*.94,32);
+  if(w<700)texto(w*.05,hero*.56,w*.9,72,true);
+  let t=hero;
+  for(let i=1;i<6;i++){texto(w*.06,t+h*.40,w<700?w*.88:Math.min(360,w*.32),h*.23);t+=h*1.05;}
+  texto(w*.03,t+h*.84,w*.94,h*.13);
+  contextoQuadro.innerWidth=w;contextoQuadro.innerHeight=h;contextoQuadro.secoesCenas=secoes;
+  documentoTeste.querySelectorAll=seletor=>seletor.includes('#inicio')?textos:textos.slice(w<700?6:5, w<700?11:10);
+  bloquearLayout=false;vm.runInContext('medirLayout()',contextoQuadro);bloquearLayout=true;
+  for(let i=0;i<7;i++)for(let j=0;j<=50;j++){
+    contextoQuadro.scrollY=alturas.slice(0,i).reduce((a,b)=>a+b,0)+alturas[i]*j/50;
+    vm.runInContext(`scrollAlvo=scrollSuave=scrollY;desenhar(${1000+amostras16*16})`,contextoQuadro);
+    const b=new THREE.Box3().setFromObject(raizTeste),rect={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+    for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){const v=new THREE.Vector3(x,y,z).project(camTeste);rect.left=Math.min(rect.left,(v.x+1)*w/2);rect.right=Math.max(rect.right,(v.x+1)*w/2);rect.top=Math.min(rect.top,(1-v.y)*h/2);rect.bottom=Math.max(rect.bottom,(1-v.y)*h/2);}
+    if(!Object.values(rect).every(Number.isFinite)||rect.left<8-.01||rect.right>w-8+.01||rect.top<8-.01||rect.bottom>h-8+.01)colisoes16++;
+    const labels=vm.runInContext('[...chamadas,...rotulos.values()].filter(r=>!r.el.hidden && r.alfa>.05).map(r=>({linha:Array.from(r.linha),trechos:r.trechos,left:r.medida.left+r.lx,right:r.medida.left+r.lx+r.medida.width,top:r.medida.top+r.ly,bottom:r.medida.top+r.ly+r.medida.height}))',contextoQuadro);
+    for(const r of labels)if(rect.left<r.right+8&&rect.right>r.left-8&&rect.top<r.bottom+8&&rect.bottom>r.top-8)colisoes16++;
+    for(const el of textos){if(el.style.visibility==='hidden')continue;const r=el.getBoundingClientRect();if(r.bottom<=0||r.top>=h)continue;if(rect.left<r.right+8&&rect.right>r.left-8&&rect.top<r.bottom+8&&rect.bottom>r.top-8)colisoes16++;}
+    etiquetasVistas+=labels.length;
+    const M=require('./montagem.js');
+    for(let a=0;a<labels.length;a++){
+      const r=labels[a];
+      for(const el of textos){if(el.style.visibility==='hidden')continue;const q=el.getBoundingClientRect();if(q.bottom<=0||q.top>=h)continue;if(M.cruzaRetangulo(r,q)||M.fioCruza(r.linha,r.trechos,q))colisoesFios++;}
+      for(let b=0;b<a;b++){const q=labels[b];if(M.cruzaRetangulo(r,q)||M.fioCruza(r.linha,r.trechos,q)||M.fioCruza(q.linha,q.trechos,r))colisoesFios++;
+        for(let k=0;k<q.trechos*4;k+=4)if(M.fioCruza(r.linha,r.trechos,{left:Math.min(q.linha[k],q.linha[k+2]),right:Math.max(q.linha[k],q.linha[k+2]),top:Math.min(q.linha[k+1],q.linha[k+3]),bottom:Math.max(q.linha[k+1],q.linha[k+3])},2))colisoesFios++;
+      }
+    }
+    amostras16++;
+  }
+}
+console.log(`rodada 16: ${amostras16} quadros, ${colisoes16} colisões de texto (layout sintético, render real)`);
+check(etiquetasVistas>0,'a varredura inclui anotações visíveis, não só estados ocultos');
+check(colisoesFios===0,'rótulos e fios não cruzam textos nem outras anotações');
+console.log(`anotações: ${colisoesFios} colisões entre textos, rótulos e fios`);
+check(typeof contextoQuadro.window.__layout==='function','perf fornece diagnóstico de layout sob demanda');
+check(colisoes16===0,'nenhum texto cruza o aparelho com margem de 8 px nos oito tamanhos');
 console.log(`montagem: ${n} verificações, ${falhas} falhas`);
 process.exit(falhas ? 1 : 0);
