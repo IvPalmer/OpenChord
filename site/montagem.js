@@ -27,15 +27,15 @@ const OpenChordMontagem = (() => {
       const prontas = pendentes.filter(n=>!pendentes.some(m=>m!==n && abaixo(caixas.get(m),caixas.get(n))));
       prontas.sort((a,b)=>ordem.get(a)-ordem.get(b));
       const nome=prontas[0], c=caixas.get(nome);
-      let fundo=casco[5]+12;
+      let fundo=casco[5]+10;
       const passo=PASSOS.findIndex(p=>p.pecas.includes(nome));
       // Mesmo sem sobreposição em XY, o próximo passo fica acima do anterior.
       for(const anterior of colocadas)if(PASSOS.findIndex(p=>p.pecas.includes(anterior))<passo) {
-        const b=caixas.get(anterior);fundo=Math.max(fundo,b[5]+TRAJETORIAS[anterior].z+12);
+        const b=caixas.get(anterior);fundo=Math.max(fundo,b[5]+TRAJETORIAS[anterior].z+10);
       }
       for(const anterior of colocadas) {
         const b=caixas.get(anterior);
-        if(sobrepoeXY(c,b))fundo=Math.max(fundo,b[5]+TRAJETORIAS[anterior].z+12);
+        if(sobrepoeXY(c,b) || ['pcm5102','tda1308'].includes(nome) || ['pcm5102','tda1308'].includes(anterior))fundo=Math.max(fundo,b[5]+TRAJETORIAS[anterior].z+10);
       }
       TRAJETORIAS[nome].z=fundo-c[2];
       colocadas.push(nome);
@@ -158,7 +158,7 @@ const OpenChordMontagem = (() => {
     return { left: 0, top: Math.ceil(melhor[0]), right: largura, bottom: Math.floor(melhor[1]) };
   }
   // A fronteira entre capítulos atravessa o centro da janela. Os patamares
-  // mantêm a câmera parada enquanto se leem as anotações de cada peça.
+  // organizam o texto e suas anotações; a órbita deriva durante a leitura.
   const unidade = v => Math.max(0, Math.min(1, v));
   function posicaoRolagem(secoes, altura, reduzir = false) {
     for (let i = 1; i < secoes.length; i++) {
@@ -192,8 +192,10 @@ const OpenChordMontagem = (() => {
     }
     const p = posicaoRolagem(secoes, h, reduzir);
     interpolar(p, estado);
-    // A órbita usa apenas a pose interpolada: nos patamares, câmera e
-    // peças permanecem paradas mesmo enquanto o texto continua rolando.
+    // Deriva contínua pelo mesmo scrollY que posiciona o documento.
+    if(!reduzir){let j=0;while(j<fim && y>=secoes[j+1].absoluto)j++;
+      cameraNoPercurso(j===fim?fim:j+unidade((y-secoes[j].absoluto)/(secoes[j+1].absoluto-secoes[j].absoluto)),estado);
+    }
     estado.posicao = p;
     const i = Math.round(p), atual = secoes[i];
     // A câmera troca de coluna entre a saída do hero e a entrada de Inside.

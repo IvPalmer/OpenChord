@@ -93,3 +93,42 @@ zero falhas. `make site` passou: 1558422 verificações, zero falhas; 5667 quadr
 1947 etiquetas, zero colisões de layout. Áudio e OLED passaram. `git diff --check`
 passou. Sem navegador nesta rodada; execução do verificador no Chrome pendente.
 Sem commit, conforme instrução anterior do operador.
+
+## Polimento após aprovação da direção do PR #43 (2026-12-17)
+
+Palmer mediu Chrome 1440×900 em DPR 1 e 2, sem quadros acima de 33 ms e p95 de
+14 ms: a queixa é movimento, não desempenho. Nova orientação substitui a regra
+de imobilidade nos patamares. Câmera deriva por toda a seção a partir do mesmo
+scrollY nativo; texto conserva a composição existente. Mantido giro monotônico
+interno de 140 graus. Verificador e teste Node agora limitam deslocamento por
+scroll e variação da velocidade, em vez de exigir imobilidade.
+
+`site/rolagem.js` implementa wheel com alvo acumulado e amortecimento exponencial
+(110 ms) aplicado ao próprio documento. Sem dependência/CDN. Shift/zoom/eventos
+consumidos são preservados; teclado, pointer/toque, resize, pagehide e rolagens
+externas cancelam o alvo. Movimento reduzido mantém o comportamento nativo.
+Testes cobrem FPS independente, convergência, cancelamento, encoder, zoom e
+restauração/rolagem externa. O mecanismo de reload existente continua coberto.
+
+Cenas de foco enquadram a união das peças selecionadas com 8 mm de contexto.
+O diagnóstico `aparelho` representa essa caixa; Inside e vistas fechadas usam a
+caixa completa. Renderização sem scissor; máscara CSS em gradiente mantém o
+canvas transparente junto ao texto e às etiquetas. Inside ocupa 86% da área,
+contra 80% das demais vistas. Folga vertical reduzida de 12 para 10 mm. As duas
+placas de áudio têm níveis próprios para permitir deslize superior a 50 mm sem
+bloqueio conservador por vizinhas no mesmo andar. Colisões continuam testadas.
+
+Validação final:
+- make test: 1698 núcleo, 171 alinhamento, 52 cores, 236 USB, 7 atualização;
+  zero falhas.
+- make site: 1554701 verificações, zero falhas; OLED/áudio passaram.
+- 5667 quadros sintéticos, 2044 etiquetas, zero colisões de layout; 2400 pares
+  próximos sem saltos. Amostra fina nas fronteiras: máximo de 0,287 px por pixel
+  rolado e variação de 0,004 px/px².
+- make artefato: arquivos, abas, recursos locais, apresentação e encerramento
+  de áudio passaram.
+- Sintaxe do verificador Python e git diff --check passaram.
+
+Sem navegador/GPU nesta rodada. Máscara, zoom e sensação da roda ainda precisam
+ser conferidos no Chrome real. Alterações locais sem commit, conforme instrução
+anterior; este registro acompanha o trabalho do PR #43.

@@ -325,3 +325,5 @@ document.getElementById('cores-abrir').addEventListener('click', (e) => {
   e.currentTarget.setAttribute('aria-expanded', !painel.hidden); sincronizarCampos(); redimensionar();
 });
 document.getElementById('cores-padrao').addEventListener('click', () => { aplicarCores({ tipo: 'openchord.cores', padrao: true }); sincronizarCampos(); });
+
+OpenChordRolagem.iniciar(window,movimentoReduzido);

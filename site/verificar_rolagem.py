@@ -22,7 +22,7 @@ SONDA = r"""() => {
   const secoes=[...document.querySelectorAll('main section')];
   const anotacoes=[...document.querySelectorAll('#etiquetas .anotacao')];
   const reduzir=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let anterior, ultimoY, atraso=0;
+  let anterior, ultimaVelocidade, ultimoY, atraso=0;
   const gesto=()=>{rel.ultimoGesto=performance.now();};
   gesto();
   addEventListener('wheel',gesto,{passive:true});
@@ -62,7 +62,7 @@ SONDA = r"""() => {
       }
     }
     const a=q.area;
-    const mx=a?(a.right-a.left)*.09:0,my=a?(a.bottom-a.top)*.09:0;
+    const mx=a?(a.right-a.left)*.065:0,my=a?(a.bottom-a.top)*.065:0;
     if(!a || b.x<a.left+mx-1 || b.y<a.top+my-1 || b.x+b.w>a.right-mx+1 || b.y+b.h>a.bottom-my+1) falha('modelo sem margem em areaQuadro');
     for(const t of textos) if(colide(b,t,1)) falha('aparelho / '+t.texto);
     for(const [i,r] of etiquetas.entries()){
@@ -93,12 +93,14 @@ SONDA = r"""() => {
     rel.etiquetas+=q.etiquetas.length;
     if(anterior && anterior.y!==q.y){
       rel.movimentos++;
-      if(q.posicao===anterior.posicao && q.posicao>0 && q.posicao<secoes.length-1){
-        const caixa=q.aparelho, velha=anterior.aparelho;
-        if(Math.abs(caixa.x-velha.x)+Math.abs(caixa.y-velha.y)>1) falha('salto de câmera');
-        if(q.etiquetas.length && anterior.etiquetas.length &&
-           q.etiquetas.map(r=>r.texto).join()!==anterior.etiquetas.map(r=>r.texto).join()) falha('troca de etiquetas');
-      }
+      const passo=Math.abs(q.y-anterior.y)/q.altura;
+      if(!reduzir && passo>0 && passo<.05){
+        const caixa=q.aparelho,velha=anterior.aparelho,dy=q.y-anterior.y;
+        const velocidade=[(caixa.x-velha.x)/dy,(caixa.y-velha.y)/dy];
+        if(Math.abs(velocidade[0])+Math.abs(velocidade[1])>6) falha('salto de câmera');
+        if(ultimaVelocidade && Math.abs(velocidade[0]-ultimaVelocidade[0])+Math.abs(velocidade[1]-ultimaVelocidade[1])>2) falha('pico de velocidade da câmera');
+        ultimaVelocidade=velocidade;
+      }else ultimaVelocidade=null;
     }
     anterior=q;
   };
