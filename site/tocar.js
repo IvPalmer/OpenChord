@@ -1,11 +1,7 @@
 const tocar = document.getElementById('tocar');
 const grosseiro = matchMedia('(pointer: coarse)');
-function tocarVisivel(minimo = .5) {
-  for(const s of layoutSecoes) if(s.id==='inicio' || s.id==='tocar') {
-    const top=s.absoluto-scrollSuave, bottom=top+s.height;
-    if(Math.max(0,Math.min(innerHeight,bottom)-Math.max(0,top))>=innerHeight*minimo) return true;
-  }
-  return false;
+function tocarVisivel() {
+  return estadoAnimado.posicao===0 || estadoAnimado.posicao===OpenChordMontagem.CENAS.length-1;
 }
 const dica = document.getElementById('dica-controle');
 const caixaDica={left:0,right:0,top:0,bottom:0};
@@ -38,7 +34,7 @@ document.getElementById('explodir').addEventListener('click', () => {
 });
 function atualizarExplosao(agora) {
   if (!animacaoExplosao) return;
-  const a = animacaoExplosao, t = Math.min(1, (agora - a.inicio) / 500);
+  const a = animacaoExplosao, t = movimentoReduzido.matches ? 1 : limitar((agora - a.inicio) / 500);
   valorExplosao(a.de + (a.para - a.de) * (t * t * (3 - 2 * t)));
   if (t === 1) animacaoExplosao = null;
 }
@@ -92,7 +88,7 @@ function clickJoy() {
 const raio = new THREE.Raycaster();
 function atingir(x, y) {
   if (!tocarVisivel()) return null;
-  raio.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera);
+  raio.setFromCamera(new THREE.Vector2(x / janela.w * 2 - 1, 1 - y / janela.h * 2), camera);
   const hit = raio.intersectObject(pivo, true)[0];
   if (!hit) return null;
   const nome = hit.object.userData.nome;
@@ -104,12 +100,12 @@ function projetar(nome, dx = 0, saida = {x:0,y:0}) {
   if(c) vetorProjecao.set((c[0]+c[3])/2+dx,(c[1]+c[4])/2,c[5]);
   else { o.caixaLocal.getCenter(vetorProjecao);vetorProjecao.x+=dx;vetorProjecao.z=o.caixaLocal.max.z; }
   o.grupo.localToWorld(vetorProjecao);vetorProjecao.project(camera);
-  saida.x=(vetorProjecao.x+1)*innerWidth/2;saida.y=(1-vetorProjecao.y)*innerHeight/2;return saida;
+  saida.x=(vetorProjecao.x+1)*janela.w/2;saida.y=(1-vetorProjecao.y)*janela.h/2;return saida;
 }
 function legenda(c) {
-  if (!info) return c.t === 'key' ? `key ${c.i + 1}` : c.t === 'fn' ? ['HOLD', 'SOUND', 'MODE'][c.i] : c.t === 'enc' ? 'encoder' : 'joystick';
+  if (!info) return c.t === 'key' ? `key ${c.i + 1}` : c.t === 'fn' ? ['HOLD', 'SOUND', 'MODE'][c.i] : c.t === 'enc' ? 'encoder · Shift + wheel to turn' : 'joystick';
   if (c.t === 'key') return `degree ${c.i + 1}`;
-  if (c.t === 'enc') return 'KEY; hold and turn: scale; click: menu';
+  if (c.t === 'enc') return 'KEY; Shift + wheel to turn; hold and turn: scale; click: menu';
   if (c.t === 'fn') return ['tap: HOLD; + turn: volume', 'tap: next sound; + turn: brightness', OpenChordMontagem.traduzir(info.hints?.[d[38] || 0]?.[1]) || 'MODE'][c.i];
   const setas = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
   return [...(info.joymaps?.[d[80] || 0] || []).map((t, i) => t ? `${setas[i]} ${OpenChordMontagem.traduzir(t)}` : '').filter(Boolean), OpenChordMontagem.traduzir(info.hints?.[d[38] || 0]?.[0]) || ''].join('; ');
@@ -123,12 +119,12 @@ function mostrarDica(c, x, y) {
   const medida=dica.getBoundingClientRect(),b=retanguloAparelho;
   const posicoes=[[x+14,y+18],[b.right+12,y],[b.left-medida.width-12,y],[x,b.bottom+12],[x,b.top-medida.height-12]];
   for(const [px,py] of posicoes){
-    const left=Math.max(8,Math.min(px,innerWidth-medida.width-8)),top=Math.max(8,Math.min(py,innerHeight-medida.height-8));
+    const left=Math.max(8,Math.min(px,janela.w-medida.width-8)),top=Math.max(8,Math.min(py,janela.h-medida.height-8));
     const right=left+medida.width,bottom=top+medida.height;
     if(left<b.right+8&&right>b.left-8&&top<b.bottom+8&&bottom>b.top-8)continue;
-    if(layoutTextos.some(r=>r.el.style.visibility!=='hidden'&&left<r.right+8&&right>r.left-8&&top<r.bottom-scrollY+8&&bottom>r.top-scrollY-8))continue;
+    if(layoutTextos.some(r=>r.visivel&&left<r.right+8&&right>r.left-8&&top<r.bottom+8&&bottom>r.top-8))continue;
     const q={left,right,top,bottom};
-    if(anotacoesQuadro.some(r=>!r.el.hidden&&r.alfa>.05&&(OpenChordMontagem.cruzaRetangulo(r.caixa,q)||OpenChordMontagem.fioCruza(r.linha,r.trechos,q))))continue;
+    if(anotacoesQuadro.some(r=>r.alfa>0&&(OpenChordMontagem.cruzaRetangulo(r.caixa,q)||OpenChordMontagem.fioCruza(r.linha,r.trechos,q))))continue;
     Object.assign(caixaDica,q);
     dica.style.transform=`translate3d(${left}px,${top}px,0)`;dica.style.left='0';dica.style.top='0';return;
   }
@@ -181,7 +177,9 @@ for (const tipo of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.
 canvas.addEventListener('pointerleave', () => { if (!dedos.size) mostrarDica(null); });
 let roda = 0;
 canvas.addEventListener('wheel', (e) => {
-  if (atingir(e.clientX, e.clientY)?.t !== 'enc') return;
+  // Só o gesto explícito com Shift gira o encoder. A roda livre e o
+  // pinch de zoom devem continuar mesmo quando o knob passa sob o cursor.
+  if (!e.shiftKey || e.ctrlKey || atingir(e.clientX, e.clientY)?.t !== 'enc') return;
   e.preventDefault(); roda += e.deltaY;
   while (Math.abs(roda) >= 40) { turn(roda < 0 ? 1 : -1); roda -= Math.sign(roda) * 40; }
 }, { passive: false });
@@ -202,7 +200,7 @@ const setas = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: 
 const teclado = new Set();
 let esperaSetas;
 function onKey(e, down) {
-  if (down && (!tocarVisivel(.5) || /INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey)) return;
+  if (down && (!tocarVisivel() || /INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey)) return;
   if (!down && !teclado.has(e.code)) return;
   const c = e.code, i = /^Digit([1-7])$/.exec(c), fn = { KeyZ: 0, KeyX: 1, KeyC: 2 }[c];
   if (!(i || fn !== undefined || c in setas || ['KeyA', 'KeyS', 'KeyD', 'Enter', 'Space'].includes(c))) return;

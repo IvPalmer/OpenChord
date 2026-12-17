@@ -193,12 +193,11 @@ function solicitar() {
   if (!pendente) { pendente = true; requestAnimationFrame(desenhar); }
 }
 function redimensionar() {
-  dprAtual=Math.min(dprAtual,devicePixelRatio,1.5);renderer.setPixelRatio(dprAtual);
-  renderer.setSize(innerWidth, innerHeight, false);
-  if (typeof layoutPronto !== 'undefined' && layoutPronto) medirLayout();
+  medir=true;
+  dica.hidden=true;
   solicitar();
 }
-function rolar() { scrollAlvo = scrollY; document.getElementById('dica-controle').hidden=true; solicitar(); }
+function rolar() { dica.hidden=true; solicitar(); }
 addEventListener('scroll', rolar, { passive: true });
 addEventListener('resize', redimensionar);
 addEventListener('message', (e) => aplicarCores(e.data));
@@ -213,16 +212,22 @@ const secoesCenas = OpenChordMontagem.CENAS.map((c) => document.getElementById(c
 function estadoScroll() { return estadoAnimado; }
 const camadaEtiquetas = document.getElementById('etiquetas');
 function anotacao(texto) {
-  const el = document.createElement('div'); el.className = 'anotacao'; el.hidden = true; el.style.display = 'none';
+  const el = document.createElement('div'); el.className = 'anotacao'; el.style.visibility = 'hidden'; el.style.opacity = '0';
   const label = document.createElement('span'); label.textContent = texto; el.appendChild(label);
   const fios = Array.from({ length: 3 }, () => { const f = document.createElement('i'); f.className = 'fio'; el.appendChild(f); return f; });
   const ponto = document.createElement('i'); ponto.className = 'ponto'; el.appendChild(ponto);
   const colchete = document.createElement('i'); colchete.className = 'colchete'; el.appendChild(colchete);
   camadaEtiquetas.appendChild(el); return { el, label, fios, ponto, colchete, p: {x:0,y:0}, lx:0, ly:0, medida:null, linha:new Float64Array(24), trechos:0, alfa:0 };
 }
-function mostrarAnotacao(r, visivel) {
-  if(r.el.hidden === !visivel && r.el.style.display === (visivel ? 'block' : 'none')) return;
-  r.el.hidden = !visivel; r.el.style.display = visivel ? 'block' : 'none';
+function mostrarAnotacao(r, cena) {
+  r.ativa=Boolean(cena);
+  if(r.ativa){
+    if(r.el.dataset.cena!==cena)r.el.dataset.cena=cena;
+  }else{
+    r.alfa=0;
+    r.el.style.opacity='0';
+    r.el.style.visibility='hidden';
+  }
 }
 function segmento(el, x, y, xx, yy) {
   el.style.transform = `translate3d(${x}px,${y}px,0) rotate(${Math.atan2(yy-y,xx-x)}rad) scaleX(${Math.hypot(xx-x,yy-y)})`;
@@ -246,39 +251,41 @@ const chamadas = [
 chamadas.forEach((r) => r.label.classList.add('callout-' + r.id));
 const listasMobile = new Map();
 for (const cena of OpenChordMontagem.CENAS.slice(1, -1)) {
-  const ul = document.createElement('ul'); ul.className = 'etiquetas-mobile'; ul.style.visibility = 'hidden';
+  const ul = document.createElement('ul'); ul.className = 'etiquetas-mobile';
   for (const nome of OpenChordMontagem.etiquetas(cena.id, true)) {
     const li = document.createElement('li'); li.textContent = OpenChordMontagem.ETIQUETAS[nome]; ul.appendChild(li);
   }
-  document.getElementById(cena.id).prepend(ul); listasMobile.set(cena.id, ul);
+  document.getElementById(cena.id).firstElementChild.prepend(ul); listasMobile.set(cena.id, ul);
 }
 function atualizarEtiquetas(estado) {
-  const pequeno = innerWidth < 700, jogando = tocarVisivel();
+  const {w,h,celular:pequeno}=janela, jogando=tocarVisivel();
   for (const r of chamadas) {
-    mostrarAnotacao(r,jogando && !pequeno); if(r.el.hidden) continue;
+    mostrarAnotacao(r,jogando && !pequeno && estado.rotulos>0 && estado.id); if(!r.ativa) continue;
     projetar(r.nome,0,r.p); ligar(r,r.p,r.lado);
     r.colchete.style.display='none';
     if(r.id==='buttons' || r.id==='keys') {
       projetar(r.id==='buttons'?'funcao_1':'tecla_6',0,pontoA);
       projetar(r.id==='buttons'?'funcao_3':'tecla_7',0,pontoB);
       const s=r.colchete.style;s.display='block';
-      s.transform=`translate3d(${r.id==='buttons'?pontoA.x:pontoB.x+38*innerWidth/1536}px,${r.id==='buttons'?Math.min(pontoA.y,pontoB.y)-45*innerHeight/1024:pontoA.y}px,0)`;
+      s.transform=`translate3d(${r.id==='buttons'?pontoA.x:pontoB.x+38*w/1536}px,${r.id==='buttons'?Math.min(pontoA.y,pontoB.y)-45*h/1024:pontoA.y}px,0)`;
       s.width=r.id==='buttons'?`${pontoB.x-pontoA.x}px`:'18px';s.height=r.id==='buttons'?'16px':`${Math.max(1,pontoB.y-pontoA.y)}px`;
-      const bx=r.id==='buttons'?pontoA.x:pontoB.x+38*innerWidth/1536,by=r.id==='buttons'?Math.min(pontoA.y,pontoB.y)-45*innerHeight/1024:pontoA.y;
+      const bx=r.id==='buttons'?pontoA.x:pontoB.x+38*w/1536,by=r.id==='buttons'?Math.min(pontoA.y,pontoB.y)-45*h/1024:pontoA.y;
       const bw=parseFloat(s.width),bh=parseFloat(s.height);
       r.linha.set(r.id==='buttons'?[bx,by+bh,bx,by,bx,by,bx+bw,by,bx+bw,by,bx+bw,by+bh]:[bx,by,bx+bw,by,bx+bw,by,bx+bw,by+bh,bx+bw,by+bh,bx,by+bh],12);r.trechos=6;
       s.borderWidth=r.id==='buttons'?'1px 1px 0':'1px 1px 1px 0';
     }
   }
-  const nomes=nomesEtiquetas(estado,pequeno);
-  for(const [id,ul] of listasMobile) ul.style.visibility=id===estado.id && nomes.length && !jogando?'visible':'hidden';
-  for(const [nome,r] of rotulos) { mostrarAnotacao(r,!pequeno && !jogando && nomes.includes(nome)); if(!r.el.hidden) projetar(nome,0,r.p); }
+  const nomes=etiquetasDesktop.get(estado.id);
+  for(const [nome,r] of rotulos) {
+    mostrarAnotacao(r,!pequeno && !jogando && estado.rotulos>0 && nomes.includes(nome) && estado.id);
+    if(r.ativa)projetar(nome,0,r.p);
+  }
   ordemRotulos.sort(ordenarRotulos);
-  let y=innerHeight*.12,faltam=nomes.length;
+  let y=h*.08,faltam=nomes.length;
   for(const [nome,r] of ordemRotulos) {
-    if(r.el.hidden) continue;
-    const x=innerWidth-(innerWidth<1000?164:210);
-    y=Math.max(y,Math.min(r.p.y,innerHeight*.9-faltam*48));faltam--;
+    if(!r.ativa)continue;
+    const x=w-(w<1000?164:210);
+    y=Math.max(y,Math.min(r.p.y,h*.95-faltam*48));faltam--;
     r.lx=x;r.ly=y;r.label.style.transform=`translate3d(${x}px,${y}px,0)`;y+=r.medida.height+18;
     ligar(r,r.p,'right');r.colchete.style.display='none';
   }
@@ -315,6 +322,6 @@ for (const [alvo, texto] of [['tampa', 'Lid'], ['laterais', 'Sides'], ['b0', 'HO
 }
 document.getElementById('cores-abrir').addEventListener('click', (e) => {
   const painel = document.getElementById('cores-painel'); painel.hidden = !painel.hidden;
-  e.currentTarget.setAttribute('aria-expanded', !painel.hidden); sincronizarCampos(); medirLayout(); solicitar();
+  e.currentTarget.setAttribute('aria-expanded', !painel.hidden); sincronizarCampos(); redimensionar();
 });
 document.getElementById('cores-padrao').addEventListener('click', () => { aplicarCores({ tipo: 'openchord.cores', padrao: true }); sincronizarCampos(); });

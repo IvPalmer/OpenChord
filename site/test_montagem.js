@@ -241,7 +241,7 @@ check(acabamento('metal','parafusos_tampa').roughness === .62 && cfg.objetos.som
 // O teste anterior de projeção não executava este caminho, que falhava em casco e tampa.
 const nos = new Map();
 function elemento() {
-  return { style: {}, hidden: false, children: [], classList: { add() {} },
+  return { style: {setProperty(){}}, dataset:{}, toggleAttribute(){}, hidden: false, children: [], firstElementChild:{prepend(){}}, classList: { add() {} },
     appendChild(el) { this.children.push(el); }, prepend(el) { this.children.unshift(el); },
     get offsetHeight() { return 24; },
     getBoundingClientRect() { const left=parseFloat(this.style.left)||0, top=parseFloat(this.style.top)||0; return { left,top,right:left+140,bottom:top+24,width:140,height:24 }; },
@@ -261,7 +261,8 @@ const ambienteEtiquetas = {
   OpenChordMontagem:require('./montagem.js'), tocando:false,
   document:{ createElement:elemento, getElementById(id){ if(!nos.has(id)) nos.set(id,elemento());return nos.get(id); } },
 };
-ambienteEtiquetas.nomesEtiquetas=require('./montagem.js').etiquetasDoEstado;
+ambienteEtiquetas.janela={w:1440,h:960,celular:false};
+ambienteEtiquetas.etiquetasDesktop=new Map(CENAS.map(c=>[c.id,etiquetas(c.id)]));
 ambienteEtiquetas.ordenarRotulos=(a,b)=>a[1].p.y-b[1].p.y;
 ambienteEtiquetas.tocarVisivel=()=>ambienteEtiquetas.tocando;
 vm.createContext(ambienteEtiquetas);
@@ -269,19 +270,19 @@ const tocarFonte=fs.readFileSync(path.join(__dirname,'tocar.js'),'utf8');
 vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function projetar('),tocarFonte.indexOf('function legenda(')),ambienteEtiquetas);
 vm.runInContext(fonteSite.slice(fonteSite.indexOf('const camadaEtiquetas'),fonteSite.indexOf('const PETG')),ambienteEtiquetas);
 vm.runInContext('var ordemRotulos=Array.from(rotulos);for(const r of [...rotulos.values(),...chamadas]) r.medida={left:0,top:0,width:140,height:24};',ambienteEtiquetas);
-check(vm.runInContext('[...rotulos.values(),...chamadas].every(r=>r.el.hidden && r.el.style.display === "none")',ambienteEtiquetas), 'anotações nascem ocultas antes do primeiro quadro');
+check(vm.runInContext('[...rotulos.values(),...chamadas].every(r=>r.el.style.visibility === "hidden")',ambienteEtiquetas), 'anotações nascem ocultas antes do primeiro quadro');
 for(const nome of ['casco','tampa']) check(vm.runInContext(`Number.isFinite(projetar('${nome}').x) && Number.isFinite(projetar('${nome}').y)`,ambienteEtiquetas), 'projeção de peça sem caixa não lança erro');
 for (const largura of [1440,390]) {
-  ambienteEtiquetas.innerWidth=largura;
+  Object.assign(ambienteEtiquetas.janela,{w:largura,celular:largura<700});
   for(let i=0;i<CENAS.length;i++) {
     ambienteEtiquetas.tocando=i===0 || i===CENAS.length-1;
-    vm.runInContext(`atualizarEtiquetas(OpenChordMontagem.interpolar(${i}))`,ambienteEtiquetas);
-    check(vm.runInContext('[...rotulos.values(),...chamadas].every(r=>r.el.hidden ? r.el.style.display === "none" : r.el.style.display === "block")',ambienteEtiquetas), 'visibilidade real de todas as anotações');
+    vm.runInContext(`atualizarEtiquetas({...OpenChordMontagem.interpolar(${i}),rotulos:1})`,ambienteEtiquetas);
+    check(vm.runInContext('[...rotulos.values(),...chamadas].every(r=>r.ativa || r.el.style.visibility === "hidden")',ambienteEtiquetas), 'visibilidade real de todas as anotações');
     if(i>0 && i<CENAS.length-1 && largura===1440) {
-      const visiveis=vm.runInContext('[...rotulos.values()].filter(r=>!r.el.hidden)',ambienteEtiquetas);
+      const visiveis=vm.runInContext('[...rotulos.values()].filter(r=>r.ativa)',ambienteEtiquetas);
       check(visiveis.length===etiquetas(CENAS[i].id).length && visiveis.every((r)=>r.label.style.transform.startsWith('translate3d(')), 'cada passo mostra rótulos posicionados fora da origem');
     }
-    if(largura===390) check(vm.runInContext('[...rotulos.values()].every(r=>r.el.hidden)',ambienteEtiquetas), 'celular não desenha etiquetas flutuantes');
+    if(largura===390) check(vm.runInContext('[...rotulos.values()].every(r=>!r.ativa)',ambienteEtiquetas), 'celular não desenha etiquetas flutuantes');
   }
 }
 const {separacaoPeca}=require('./montagem.js');
@@ -304,29 +305,114 @@ for(const [nome,o] of objetosTeste){
   o.grupo.traverse(m=>{if(m.isMesh){m.material=new THREE.MeshPhysicalMaterial({color:'#83443b'});m.userData={corNome:'detalhe',corEscolhida:new THREE.Color('#83443b'),alfaCAD:1};}});
 }
 let bloquearLayout=false,rendersTeste=0;
+function secaoTeste(id){
+  const el=elemento(),pagina=elemento();
+  el.id=id;el.firstElementChild=pagina;
+  pagina.getBoundingClientRect=()=>{
+    if(bloquearLayout)throw Error('medição na rolagem');
+    return {height:pagina.altura??960,top:0};
+  };
+  el.querySelectorAll=pagina.querySelectorAll=()=>pagina.textos??[];
+  return el;
+}
+const footerTeste=secaoTeste('rodape');
 const documentoTeste={
+  documentElement:elemento(),querySelector(){return footerTeste;},
   createElement:elemento,
   getElementById(id){const el=elemento();el.id=id;el.addEventListener=()=>{};el.setAttribute=()=>{};return el;},
   querySelectorAll(){if(bloquearLayout)throw Error('layout dentro do quadro');return [];},fonts:{ready:{then(fn){fn();}}},
 };
-const secoesTeste=CENAS.map((c,i)=>({id:c.id,getBoundingClientRect(){if(bloquearLayout)throw Error('layout dentro do quadro');return {top:i*960,height:960};}}));
+const secoesTeste=CENAS.map(c=>secaoTeste(c.id));
+// Usa o valor parcial observado no iframe e atrasa a liberação das fontes.
+const eventos={},salvos=new Map([['openchord.rolagem:/artefato/presentation.html','2665']]);
+let fontesProntas,restauracoes=0;
+documentoTeste.fonts.ready.then=fn=>{fontesProntas=fn;};
 const contextoQuadro={
   THREE,cfg,objetos:objetosTeste,nomes,pivo:raizTeste,camera:camTeste,cena:new THREE.Scene(),
   OpenChordMontagem:require('./montagem.js'),document:documentoTeste,secoesCenas:secoesTeste,innerWidth:1440,innerHeight:960,scrollY:0,
-  devicePixelRatio:1,window:{},location:{search:'?perf=1'},URLSearchParams,performance,console,
+  ResizeObserver:class{observe(){}},addEventListener(tipo,fn){eventos[tipo]=fn;},
+  history:{scrollRestoration:'auto'},
+  sessionStorage:{getItem:k=>salvos.get(k)??null,setItem:(k,v)=>salvos.set(k,v)},
+  scrollTo({top,behavior}){
+    restauracoes++;
+    check(!bloquearLayout && behavior==='instant','restauração ou compensação apenas ao medir');
+    contextoQuadro.scrollY=top;
+  },
+  getComputedStyle(){return {display:contextoQuadro.largura<700?'flex':'none'};},
+  devicePixelRatio:1,window:{},location:{pathname:'/artefato/presentation.html',search:'?perf=1'},URLSearchParams,console,
+  performance:{now:()=>performance.now(),getEntriesByType:()=>[{type:'reload'}]},
   pressionados:new Map(),anguloEncoder:0,joyX:0,joyY:0,direcaoOrbita:null,ajustandoOrbita:false,orbita:{target:new THREE.Vector3()},
   grosseiro:{matches:false},movimentoReduzido:{matches:false},canvas:{style:{},setAttribute(){},removeAttribute(){}},sombra:{material:{},scale:{setScalar(){}}},pendente:false,animacaoExplosao:null,eUsuario:0,
   solicitar(){},redimensionar(){},atualizarExplosao(){},atualizarPivos(){},iniciarTelaSilenciosa(){},
   renderer:{info:{render:{calls:35}},shadowMap:{},setSize(){},setPixelRatio(){},compile(){},setScissorTest(){},clear(){},setScissor(){},render(){rendersTeste++;}},
 };
+contextoQuadro.canvas.getBoundingClientRect=()=>({width:contextoQuadro.largura??1440,height:contextoQuadro.altura??960});
 vm.createContext(contextoQuadro);
+vm.runInContext(modelo.split('</head>')[0].match(/<script>(.*?)<\/script>/s)[1],contextoQuadro);
+check(contextoQuadro.history.scrollRestoration==='manual' && Number(documentoTeste.documentElement.dataset.retorno)===2665,
+  'o head marca a posição antes do primeiro conteúdo visível');
 vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function tocarVisivel('),tocarFonte.indexOf('const dica')),contextoQuadro);
 vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function projetar('),tocarFonte.indexOf('function legenda(')),contextoQuadro);
 vm.runInContext(fonteSite.slice(fonteSite.indexOf('const camadaEtiquetas'),fonteSite.indexOf('const PETG')),contextoQuadro);
-vm.runInContext(animacaoFonte.replace('while(true){projetarLimites', 'for(let guarda=0;guarda<60;guarda++){projetarLimites'),contextoQuadro);bloquearLayout=true;
+contextoQuadro.scrollY=2199;
+contextoQuadro.devicePixelRatio=1.25;
+contextoQuadro.movimentoReduzido.matches=true;
+vm.runInContext(animacaoFonte,contextoQuadro);
+vm.runInContext('desenhar(0)',contextoQuadro);
+eventos.pageshow();
+vm.runInContext('desenhar(1)',contextoQuadro);
+check(contextoQuadro.history.scrollRestoration==='manual' && !restauracoes && !contextoQuadro.window.__perf.frames,
+  'reload aguarda pageshow e fontes sem mostrar a posição parcial');
+fontesProntas();
+vm.runInContext('desenhar(2)',contextoQuadro);
+check(contextoQuadro.window.__perf.primeiroY===2665 && vm.runInContext("yQuadro===2665 && estadoAnimado.id==='som'",contextoQuadro)
+  && contextoQuadro.history.scrollRestoration==='manual' && !documentoTeste.documentElement.dataset.retorno,
+  'primeiro quadro recupera som sem reativar a restauração nativa');
+bloquearLayout=true;
 for(let i=0;i<12;i++){contextoQuadro.scrollY=i*220;vm.runInContext(`desenhar(${16+i*16})`,contextoQuadro);}
-check(rendersTeste===14,'quadros de rolagem executados sem leitura de layout');
-check(contextoQuadro.window.__perf.frames===12 && Number.isFinite(contextoQuadro.window.__perf.p95Ms),'medidor perf expõe média e p95');
+eventos.pagehide();
+check(restauracoes===1 && salvos.get('openchord.rolagem:/artefato/presentation.html')==='2420',
+  'restauração única, pagehide salva a posição atual do iframe');
+check(rendersTeste===15,'quadros de rolagem executados sem leitura de layout');
+check(contextoQuadro.window.__perf.frames===13 && Number.isFinite(contextoQuadro.window.__perf.p95Ms),'medidor perf expõe média e p95');
+// Trocar a escala do framebuffer depois do render apagaria o último quadro.
+const operacoes=[];
+contextoQuadro.devicePixelRatio=2;
+contextoQuadro.renderer.setPixelRatio=v=>operacoes.push(v);
+contextoQuadro.renderer.render=()=>operacoes.push('render');
+vm.runInContext('desenhar(220);ajustarDpr(20);desenhar(236)',contextoQuadro);
+check(operacoes.join() === '1.5,render,1,render','DPR adaptativo aplicado antes de desenhar');
+let rodaTeste,cancelamentos=0,giros=0;
+vm.runInNewContext(tocarFonte.slice(tocarFonte.indexOf('let roda ='),tocarFonte.indexOf("canvas.addEventListener('touchstart'")),{
+  canvas:{addEventListener(tipo,fn){rodaTeste=fn;}},atingir:()=>({t:'enc'}),turn(){giros++;},
+});
+const eventoRoda={deltaY:40,preventDefault(){cancelamentos++;}};
+rodaTeste(eventoRoda);
+rodaTeste({...eventoRoda,ctrlKey:true,shiftKey:true});
+check(cancelamentos===0 && giros===0,'roda normal e zoom passam pelo encoder');
+rodaTeste({...eventoRoda,shiftKey:true});
+check(cancelamentos===1 && giros===1,'Shift com roda gira o encoder');
+// Uma mudança acima da janela preserva o ponto da transição. Notificações
+// repetidas com as mesmas dimensões não podem escrever scroll novamente.
+bloquearLayout=false;
+contextoQuadro.scrollY=2400;
+const medirNovamente=vm.runInContext('()=>{medir=true;desenhar(260);return estadoAnimado.posicao;}',contextoQuadro);
+contextoQuadro.movimentoReduzido.matches=false;
+const posicaoAntes=medirNovamente(), ajustesAntes=restauracoes;
+secoesTeste[1].firstElementChild.altura=1260;
+check(medirNovamente()===posicaoAntes && contextoQuadro.scrollY===2700,'compensa +300 px acima da transição');
+for(let i=0;i<60;i++)medirNovamente();
+check(restauracoes===ajustesAntes+1 && contextoQuadro.scrollY===2700,'sem deriva com medidas estáveis');
+contextoQuadro.altura=640;
+for(const s of secoesTeste)s.firstElementChild.altura=640;
+check(medirNovamente()===posicaoAntes && contextoQuadro.scrollY===1600,'resize preserva a transição');
+let focos=0;
+const alvo={closest:()=>({parentElement:{scrollIntoView(){focos++;}}}),matches:()=>false};
+eventos.focusin({target:alvo});
+check(!focos,'foco sem indicação de teclado não rola a página');
+alvo.matches=()=>true;
+eventos.focusin({target:alvo});
+check(focos===1,'foco visível alcança a página inativa');
 const {TRAJETORIAS,posePeca}=require('./montagem.js');
 for(const nome of nomes){
   const t=TRAJETORIAS[nome];check(t.duracao>0 && t.atraso+t.duracao<=1,'trajetória termina antes do fim');
@@ -350,49 +436,100 @@ vm.runInContext(fonteSite.slice(0,fonteSite.indexOf('const montagem =')),contage
 const contagem=vm.runInContext('chamadasMalhas',contagemContexto);
 check(contagem.depois<contagem.antes,'fusão reduz chamadas estruturais sem retirar peças');
 console.log(`draw calls estruturais, cena inteira e um passe: ${contagem.antes+1} antes, ${contagem.depois+1} depois (GPU não medida)`);
-// Varre o render real com retângulos de layout determinísticos (sem motor CSS/GPU).
+// Exercita o quadro real com tamanhos CSS sintéticos. O teste só muda o
+// scroll nativo, inclusive nos saltos, reversões e restaurações após resize.
 contextoQuadro.console={info(){}};
-let colisoes16=0,amostras16=0,colisoesFios=0,etiquetasVistas=0;
+const M=require('./montagem.js');
+let quadrosContinuos=0,colisoes=0,etiquetasVistas=0;
+function texto(i,left,top,width,height,tagName='P'){
+  const el=elemento();
+  el.tagName=tagName;
+  el.getBoundingClientRect=()=>{
+    if(bloquearLayout)throw Error('texto medido na rolagem');
+    return {left,right:left+width,top,bottom:top+height,width,height};
+  };
+  secoesTeste[i].firstElementChild.textos.push(el);
+}
 for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,720],[1440,900],[1920,1080]]) {
-  const hero=h, alturas=[hero,...Array(5).fill(h*1.05),h];
-  let topo=0;const secoes=alturas.map((altura,i)=>{const t=topo;topo+=altura;return {id:CENAS[i].id,getBoundingClientRect(){return {top:t-contextoQuadro.scrollY,height:altura};}};});
-  const textos=[];
-  function texto(left,top,width,height,secundario=false){const el=elemento();el.dataset={};el.matches=()=>secundario;el.getBoundingClientRect=()=>({left,right:left+width,top:top-contextoQuadro.scrollY,bottom:top+height-contextoQuadro.scrollY,width,height});textos.push(el);}
-  texto(w*.025,hero*.77,w*.46,hero*.1);texto(w*.025,hero*.88,w*.55,hero*.045);texto(w*.026,hero*.932,w*.55,20);texto(w*.648,hero*.932,w*.34,20,true);
-  texto(w*.03,hero*.02,w*.94,32);
-  if(w<700)texto(w*.05,hero*.56,w*.9,72,true);
-  let t=hero;
-  for(let i=1;i<6;i++){texto(w*.06,t+h*.40,w<700?w*.88:Math.min(360,w*.32),h*.23);t+=h*1.05;}
-  texto(w*.03,t+h*.84,w*.94,h*.13);
-  contextoQuadro.innerWidth=w;contextoQuadro.innerHeight=h;contextoQuadro.secoesCenas=secoes;
-  documentoTeste.querySelectorAll=seletor=>seletor.includes('#inicio')?textos:textos.slice(w<700?6:5, w<700?11:10);
+  const alturas=[h,...Array(5).fill(h*(w<700?1.24:1.05)),h];
+  const limite=alturas.reduce((a,b)=>a+b)-h+120;
+  const inicios=alturas.map((v,i)=>alturas.slice(0,i).reduce((a,b)=>a+b,0));
+  for(const [i,el] of secoesTeste.entries())Object.assign(el.firstElementChild,{altura:alturas[i],textos:[]});
+  footerTeste.firstElementChild.altura=120;
+  texto(0,0,0,w,h*.09,'NAV');
+  texto(0,w*.025,h*.72,w*.46,h*.1);
+  texto(0,w*.025,h*.88,w*.55,h*.045);
+  if(w<700)texto(0,w*.05,h*.56,w*.9,72);
+  for(let i=1;i<6;i++)texto(i,w*.06,h*(w<700?.53:.4),w<700?w*.88:Math.min(360,w*.32),h*(w<700?.64:.23));
+  texto(6,w*.03,h*.84,w*.94,h*.13);
+  Object.assign(contextoQuadro,{largura:w,altura:h,innerWidth:w+15,innerHeight:h,devicePixelRatio:2});
   bloquearLayout=false;vm.runInContext('medirLayout()',contextoQuadro);bloquearLayout=true;
-  for(let i=0;i<7;i++)for(let j=0;j<=50;j++){
-    contextoQuadro.scrollY=alturas.slice(0,i).reduce((a,b)=>a+b,0)+alturas[i]*j/50;
-    vm.runInContext(`scrollAlvo=scrollSuave=scrollY;desenhar(${1000+amostras16*16})`,contextoQuadro);
-    const b=new THREE.Box3().setFromObject(raizTeste),rect={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
-    for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){const v=new THREE.Vector3(x,y,z).project(camTeste);rect.left=Math.min(rect.left,(v.x+1)*w/2);rect.right=Math.max(rect.right,(v.x+1)*w/2);rect.top=Math.min(rect.top,(1-v.y)*h/2);rect.bottom=Math.max(rect.bottom,(1-v.y)*h/2);}
-    if(!Object.values(rect).every(Number.isFinite)||rect.left<8-.01||rect.right>w-8+.01||rect.top<8-.01||rect.bottom>h-8+.01)colisoes16++;
-    const labels=vm.runInContext('[...chamadas,...rotulos.values()].filter(r=>!r.el.hidden && r.alfa>.05).map(r=>({linha:Array.from(r.linha),trechos:r.trechos,left:r.medida.left+r.lx,right:r.medida.left+r.lx+r.medida.width,top:r.medida.top+r.ly,bottom:r.medida.top+r.ly+r.medida.height}))',contextoQuadro);
-    for(const r of labels)if(rect.left<r.right+8&&rect.right>r.left-8&&rect.top<r.bottom+8&&rect.bottom>r.top-8)colisoes16++;
-    for(const el of textos){if(el.style.visibility==='hidden')continue;const r=el.getBoundingClientRect();if(r.bottom<=0||r.top>=h)continue;if(rect.left<r.right+8&&rect.right>r.left-8&&rect.top<r.bottom+8&&rect.bottom>r.top-8)colisoes16++;}
-    etiquetasVistas+=labels.length;
-    const M=require('./montagem.js');
-    for(let a=0;a<labels.length;a++){
-      const r=labels[a];
-      for(const el of textos){if(el.style.visibility==='hidden')continue;const q=el.getBoundingClientRect();if(q.bottom<=0||q.top>=h)continue;if(M.cruzaRetangulo(r,q)||M.fioCruza(r.linha,r.trechos,q))colisoesFios++;}
-      for(let b=0;b<a;b++){const q=labels[b];if(M.cruzaRetangulo(r,q)||M.fioCruza(r.linha,r.trechos,q)||M.fioCruza(q.linha,q.trechos,r))colisoesFios++;
-        for(let k=0;k<q.trechos*4;k+=4)if(M.fioCruza(r.linha,r.trechos,{left:Math.min(q.linha[k],q.linha[k+2]),right:Math.max(q.linha[k],q.linha[k+2]),top:Math.min(q.linha[k+1],q.linha[k+3]),bottom:Math.max(q.linha[k+1],q.linha[k+3])},2))colisoesFios++;
+  const amostrar=vm.runInContext(`agora=>{
+    desenhar(agora);
+    return {y:yQuadro,p:estadoAnimado.posicao,alfa:estadoAnimado.rotulos,
+      paginas:layoutSecoes.filter(s=>s.alfa>0),textos:layoutTextos.filter(t=>t.visivel),
+      anotacoes:anotacoesQuadro,labels:anotacoesQuadro.filter(r=>r.alfa>0)};
+  }`,contextoQuadro);
+  if(w===1024 && h===640){
+    contextoQuadro.movimentoReduzido.matches=false;
+    const hero=y=>{contextoQuadro.scrollY=y;return amostrar(++quadrosContinuos*16);};
+    // Posições de .callout-speaker e .callout-encoder em site.css.
+    const chamadas=vm.runInContext("chamadas.filter(r=>['speaker','encoder'].includes(r.id))",contextoQuadro);
+    for(const r of chamadas)r.medida={left:w*.117,top:h*(r.id==='speaker'?.264:.419),width:70,height:20};
+    hero(32);
+    check(chamadas.length===2 && chamadas.every(r=>Number(r.el.style.opacity)>0),
+      'speaker e encoder presentes no hero em 1024 × 640');
+    const dentro=hero(321);
+    check(dentro.paginas[0]?.el.id==='por-dentro' && chamadas.every(r=>Number(r.el.style.opacity)===0),
+      'speaker e encoder com opacidade zero na entrada de Inside');
+    hero(96);
+    check(chamadas.every(r=>Number(r.el.style.opacity)===0),'etiquetas saem antes do fim do texto do hero');
+  }
+  const descida=Array.from({length:301},(_,i)=>limite*i/300);
+  for(const reduzir of [false,true]){
+    contextoQuadro.movimentoReduzido.matches=reduzir;
+    const pontos=[inicios[3],0,limite,...inicios,...descida,...descida.slice().reverse().filter((v,i)=>i%7===0)];
+    for(const y of pontos){
+      contextoQuadro.scrollY=y;
+      const q=amostrar(++quadrosContinuos*16);
+      check(Math.abs(q.y-y)<.01 && q.paginas.length<=1,'uma só posição e no máximo um capítulo por quadro');
+      const indice=inicios.filter(v=>v<=y+h/2).length-1;
+      check(Math.abs(q.p-indice)<=.50001 && (!reduzir || q.p===indice),'progresso acompanha o centro da janela sem atraso');
+      if(!reduzir){
+        const fronteira=inicios.findIndex((v,i)=>i && v>y+h*.2);
+        const esperado=fronteira<0?6:fronteira-1+Math.max(0,(y+h*.8-inicios[fronteira])/(h*.6));
+        check(Math.abs(q.p-esperado)<1e-6,'pose exata sem histórico, inclusive na inversão');
+      }
+      if(inicios.includes(y))check(q.p===inicios.indexOf(y)&&q.paginas.length===1,'âncora abre a cena certa');
+      const b=new THREE.Box3().setFromObject(raizTeste),rect={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+      for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){
+        const v=new THREE.Vector3(x,y,z).project(camTeste);
+        rect.left=Math.min(rect.left,(v.x+1)*w/2);rect.right=Math.max(rect.right,(v.x+1)*w/2);
+        rect.top=Math.min(rect.top,(1-v.y)*h/2);rect.bottom=Math.max(rect.bottom,(1-v.y)*h/2);
+      }
+      if(!Object.values(rect).every(Number.isFinite)||rect.left<7.99||rect.right>w-7.99||rect.top<7.99||rect.bottom>h-7.99)colisoes++;
+      for(const t of q.textos)if(M.cruzaRetangulo(rect,t))colisoes++;
+      // Verifica a opacidade escrita no DOM mesmo quando visibility já a esconde.
+      const pagina=q.paginas[0]?.el.id;
+      check(q.anotacoes.every(r=>Number(r.el.style.opacity)===0 ||
+        (r.ativa && r.el.dataset.cena===pagina && Number(r.el.style.opacity)===r.alfa)),
+        'a opacidade só pode ser positiva na página que exibe o texto');
+      etiquetasVistas+=q.labels.length;
+      for(const [i,r] of q.labels.entries()){
+        check(q.alfa===r.alfa && Number.isInteger(q.p),'rótulos só aparecem com câmera estável');
+        if(M.cruzaRetangulo(rect,r.caixa))colisoes++;
+        for(const t of q.textos)if(M.cruzaRetangulo(r.caixa,t)||M.fioCruza(r.linha,r.trechos,t))colisoes++;
+        for(const o of q.labels.slice(0,i)){
+          if(M.cruzaRetangulo(r.caixa,o.caixa)||M.fioCruza(r.linha,r.trechos,o.caixa)||M.fioCruza(o.linha,o.trechos,r.caixa))colisoes++;
+          for(let k=0;k<o.trechos*4;k+=4)if(M.fioCruza(r.linha,r.trechos,{left:Math.min(o.linha[k],o.linha[k+2]),right:Math.max(o.linha[k],o.linha[k+2]),top:Math.min(o.linha[k+1],o.linha[k+3]),bottom:Math.max(o.linha[k+1],o.linha[k+3])},2))colisoes++;
+        }
       }
     }
-    amostras16++;
   }
 }
-console.log(`rodada 16: ${amostras16} quadros, ${colisoes16} colisões de texto (layout sintético, render real)`);
-check(etiquetasVistas>0,'a varredura inclui anotações visíveis, não só estados ocultos');
-check(colisoesFios===0,'rótulos e fios não cruzam textos nem outras anotações');
-console.log(`anotações: ${colisoesFios} colisões entre textos, rótulos e fios`);
+console.log(`rolagem contínua: ${quadrosContinuos} quadros, ${etiquetasVistas} etiquetas, ${colisoes} colisões (DOM sintético, sem GPU)`);
+check(etiquetasVistas>0 && colisoes===0,'aparelho, fios, rótulos e texto separados');
 check(typeof contextoQuadro.window.__layout==='function','perf fornece diagnóstico de layout sob demanda');
-check(colisoes16===0,'nenhum texto cruza o aparelho com margem de 8 px nos oito tamanhos');
+
 console.log(`montagem: ${n} verificações, ${falhas} falhas`);
 process.exit(falhas ? 1 : 0);

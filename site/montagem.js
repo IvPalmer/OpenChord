@@ -98,11 +98,61 @@ const OpenChordMontagem = (() => {
     }
     return { left: 0, top: Math.ceil(melhor[0]), right: largura, bottom: Math.floor(melhor[1]) };
   }
-  function posicaoRolagem(secoes, altura) {
-    const meio=altura/2;let i=0;
-    while(i<secoes.length-2 && secoes[i+1].top+secoes[i+1].height/2<meio)i++;
-    const a=secoes[i].top+secoes[i].height/2,b=secoes[i+1].top+secoes[i+1].height/2;
-    return i+Math.max(0,Math.min(1,(meio-a)/(b-a)));
+  // A fronteira entre capítulos atravessa o centro da janela. Os patamares
+  // mantêm a câmera parada enquanto se leem as anotações de cada peça.
+  const unidade = v => Math.max(0, Math.min(1, v));
+  function posicaoRolagem(secoes, altura, reduzir = false) {
+    for (let i = 1; i < secoes.length; i++) {
+      const t = secoes[i].top / altura;
+      if (t > .2) return i - 1 + (reduzir ? Number(t <= .5) : unidade((.8 - t) / .6));
+    }
+    return secoes.length - 1;
+  }
+
+  // Nos últimos 80% de uma janela antes de cada fronteira a câmera depende
+  // da distância até ela. No restante, preserva a fração já lida do capítulo.
+  function remapearRolagem(y, antes, hAntes, totalAntes, depois, h, total) {
+    let i = 0;
+    while (i + 1 < antes.length && y >= antes[i + 1].absoluto) i++;
+    const a = antes[i], b = depois[i], local = y - a.absoluto;
+    const fim = i === antes.length - 1;
+    const leitura = fim ? totalAntes - hAntes - a.absoluto : a.height - .8 * hAntes;
+    const nova = fim ? total - h - b.absoluto : b.height - .8 * h;
+    if (fim || local <= leitura) return b.absoluto + unidade(local / Math.max(1, leitura)) * nova;
+    return b.absoluto + b.height - (a.height - local) * h / hAntes;
+  }
+
+  function comporRolagem(secoes, y, h, reduzir, estado) {
+    const fim = secoes.length - 1;
+    for (const s of secoes) {
+      s.top = s.absoluto - y;
+      s.alfa = 0;
+      // Desloca apenas o excedente de capítulos altos e o final com rodapé.
+      s.deslocamento = s === secoes[fim] ? Math.min(0, s.top)
+        : Math.min(0, Math.max(s.top, h - s.height));
+    }
+    const p = posicaoRolagem(secoes, h, reduzir);
+    interpolar(p, estado);
+    estado.posicao = p;
+    const i = Math.round(p), atual = secoes[i];
+    // A câmera troca de coluna entre a saída do hero e a entrada de Inside.
+    // No fechamento percorre o mesmo caminho de volta.
+    estado.coluna = unidade(Math.min(p, fim - p) * 2);
+    const topo = atual.top / h, fundo = (atual.top + atual.height) / h;
+    if (reduzir) {
+      atual.alfa = 1;
+      estado.rotulos = Number(topo < .4 && (i === fim || fundo > .6));
+    } else if (i === 0 || i === fim) {
+      const distancia = i === 0 ? 1 - fundo : topo;
+      atual.alfa = unidade(1 - distancia / .2);
+      // As chamadas saem antes do texto e só voltam depois dele na volta.
+      estado.rotulos = unidade(1 - distancia / .12);
+    } else {
+      atual.alfa = unidade(1 - 2 * Math.abs(p - i));
+      // Sem trocar a ordem vertical dos fios enquanto ainda estão visíveis.
+      estado.rotulos = unidade(Math.min(.2 - topo, fundo - .8) / .15);
+    }
+    return estado;
   }
   function enquadrarTransicao(pontos, tangente, aspecto, area, largura, altura, preferido = null) {
     // Resolve o quadro atual inteiro; interpolar distâncias prontas não garante os limites.
@@ -162,6 +212,6 @@ const OpenChordMontagem = (() => {
       if(Math.min(linha[i],linha[i+2])<b.right+m&&Math.max(linha[i],linha[i+2])>b.left-m&&Math.min(linha[i+1],linha[i+3])<b.bottom+m&&Math.max(linha[i+1],linha[i+3])>b.top-m)return true;
     }return false;
   }
-  return { cruzaRetangulo, fioCruza, PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca, TRAJETORIAS, posePeca };
+  return { remapearRolagem, comporRolagem, cruzaRetangulo, fioCruza, PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca, TRAJETORIAS, posePeca };
 })();
 if (typeof module === 'object' && module.exports) module.exports = OpenChordMontagem;
