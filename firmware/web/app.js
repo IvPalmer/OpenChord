@@ -83,12 +83,14 @@
   // tempos do SISTEMA; área 2: os padrões do SEQ. O núcleo confere cada bloco e ignora o que estiver
   // corrompido.
   const BLOCOS = ['openchord.sons', 'openchord.presets', 'openchord.seq'];
+  let restaurando = false;  // "Restaurar padrão": nada mais se grava até a página recarregar
   function lerBlocos() {
     return BLOCOS.map((k) => {
       try { const s = localStorage.getItem(k); return s ? b64(s) : null; } catch (e) { return null; }
     });
   }
   function gravarBloco(area, bytes) {
+    if (restaurando) return;
     let s = '';
     for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
     try { localStorage.setItem(BLOCOS[area], btoa(s)); } catch (e) { /* sem localStorage */ }
@@ -772,6 +774,25 @@
     cores = { ...cores, ...c };
     aplicarCores();
     try { localStorage.setItem(CORES, JSON.stringify({ tipo: CORES, ...cores })); } catch (err) { /* sem localStorage */ }
+  });
+
+  // ------------------------------------------------------------------ restaurar padrão
+  // Apaga a memória do usuário neste navegador (os blocos da NVS e as cores) e recarrega: o aparelho
+  // liga de fábrica. Com o 3D já aberto, o visualizador recebe o mesmo {padrao: true} do "Cores do
+  // modelo" e volta às cores dele.
+  $('#restaurar').addEventListener('click', () => {
+    if (!confirm('Restaurar o padrão de fábrica?\n\nApaga o que este navegador guardou: os sons dos slots, '
+      + 'os favoritos, os presets P1–P4, os padrões A–D do SEQ, os tempos do SISTEMA e as cores do 3D. '
+      + 'O que estiver no LOOP também se perde. A página recarrega e o aparelho liga do zero.')) return;
+    restaurando = true;
+    for (const k of [...BLOCOS, CORES]) {
+      try { localStorage.removeItem(k); } catch (e) { /* sem localStorage */ }
+    }
+    const vis = $('#vis3d');
+    if (vis && vis.getAttribute('src') && vis.contentWindow) {
+      try { vis.contentWindow.postMessage({ tipo: CORES, padrao: true }, '*'); } catch (e) { /* sem iframe */ }
+    }
+    setTimeout(() => location.reload(), 100);  // dá tempo de o iframe receber a mensagem
   });
 
   buildKeys();
