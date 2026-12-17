@@ -4,6 +4,14 @@ const path = require('node:path');
 const { PASSOS, explodir, linhaDoTempo } = require('./montagem.js');
 const html = fs.readFileSync(path.join(__dirname, '../build/sim/visualizador.html'), 'utf8');
 const cfg = JSON.parse(html.match(/<script type="application\/json" id="dados">(.*?)<\/script>/s)[1]).configs[0];
+// Os envelopes ausentes (casco e tampa) são recuperados dos vértices exportados.
+const caixasFisicas = cfg.objetos.map(o => {
+  if(o.caixa)return {nome:o.nome,caixa:o.caixa};
+  const c=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
+  for(const m of o.malhas){const b=Buffer.from(m.p,'base64');for(let i=0;i<b.length;i+=2){const eixo=(i/2)%3,v=b.readInt16LE(i)/cfg.escala;c[eixo]=Math.min(c[eixo],v);c[eixo+3]=Math.max(c[eixo+3],v);}}
+  return {nome:o.nome,caixa:c};
+});
+require('./montagem.js').configurarExplosao(caixasFisicas);
 let n = 0, falhas = 0;
 const check = (ok, msg) => { n++; if (!ok) { falhas++; console.log('  FALHOU ' + msg); } };
 const nomes = PASSOS.flatMap((p) => p.pecas);
@@ -13,9 +21,25 @@ for (const o of cfg.objetos) {
   const vetor = explodir(o, indice);
   check(vetor.length === 3 && vetor.every(Number.isFinite), `${o.nome}: vetor finito`);
   if (o.nome === 'casco') check(vetor.every((v) => v === 0), 'casco parado');
-  else check(vetor[2] === 16 + 18 * indice, `${o.nome}: altura por capítulo`);
+  else check(vetor[2] > 0, `${o.nome}: sai inteira para cima`);
 }
 for (const nome of nomes) check(cfg.objetos.some((o) => o.nome === nome), `${nome}: existe no CAD`);
+const fisicas=caixasFisicas.filter(o=>o.nome!=='casco');
+const intersecao=(a,b)=>[0,1,2].reduce((v,i)=>v*Math.max(0,Math.min(a[i+3],b[i+3])-Math.max(a[i],b[i])),1);
+const caixaPosada=(o,p,volta)=>{const pose=require('./montagem.js').posePeca(p,o.nome,volta);return o.caixa.map((v,i)=>v+(i%3===2?pose.z:0));};
+let paresAmostrados=0;
+for(let i=0;i<fisicas.length;i++)for(let j=0;j<i;j++){
+  const a=fisicas[i],b=fisicas[j],montada=intersecao(a.caixa,b.caixa);
+  check(intersecao(caixaPosada(a,1,false),caixaPosada(b,1,false))<1e-7,`explodida sem interseção: ${a.nome}/${b.nome}`);
+  for(const volta of [false,true])for(let k=0;k<=1000;k++){
+    const p=volta?1-k/1000:k/1000;
+    check(intersecao(caixaPosada(a,p,volta),caixaPosada(b,p,volta))<=montada+1e-7,`interseção não cresce: ${a.nome}/${b.nome} p=${p} volta=${volta}`);
+    paresAmostrados++;
+  }
+}
+for(const o of fisicas){const pose=require('./montagem.js').posePeca(1,o.nome);check(['x','y','rx','ry','rz'].every(k=>pose[k]===0),'aberta alinhada sem rotação');}
+console.log(`explosão: ${fisicas.length} peças, ${paresAmostrados} pares/poses (1001 amostras por sentido)`);
+
 for (const p of [-1, 0, 1, 2]) check(linhaDoTempo(p, nomes.length).every((t) => t === (p <= 0 ? 0 : 1)), `extremo ${p}`);
 for (const sobreposicao of [1, 3, 5]) {
   let anterior = linhaDoTempo(0, nomes.length, sobreposicao);
@@ -42,6 +66,23 @@ for (const t of [0, .25, .5, 1]) for (const e of [0, .3, 1]) {
   check(v >= e && v >= 1 - t && (v === e || v === 1 - t), 'máximo do scroll e do usuário');
 }
 const { CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar } = require('./montagem.js');
+let comparacoesFoco=0;
+for(let k=0;k<=600;k++){
+  const e=require('./montagem.js').interpolar(k/100);
+  const atuais=fisicas.map(o=>{const p=require('./montagem.js').poseCena(e,o.nome);return o.caixa.map((v,i)=>v+[p.x,p.y,p.z][i%3]);});
+  for(let i=0;i<fisicas.length;i++)for(let j=0;j<i;j++){
+    check(intersecao(atuais[i],atuais[j])<=intersecao(fisicas[i].caixa,fisicas[j].caixa)+1e-7,`curso lateral sem colisão: ${fisicas[i].nome}/${fisicas[j].nome} cena=${k/100}`);comparacoesFoco++;
+  }
+}
+console.log(`focos: ${comparacoesFoco} comparações de pares em 601 posições de cena (mesmo caminho na volta)`);
+const internas=CENAS.slice(1,6);
+let menorAngulo=180;
+for(let i=0;i<internas.length;i++)for(let j=0;j<i;j++){
+  const dir=c=>{const a=c.azimute*Math.PI/180,e=c.elevacao*Math.PI/180;return [Math.sin(a)*Math.cos(e),-Math.cos(a)*Math.cos(e),Math.sin(e)];};
+  const a=dir(internas[i]),b=dir(internas[j]),angulo=Math.acos(Math.min(1,a.reduce((v,x,k)=>v+x*b[k],0)))*180/Math.PI;
+  menorAngulo=Math.min(menorAngulo,angulo);check(angulo>=15,'direções das cenas separadas por pelo menos 15 graus');
+}
+console.log(`câmera: menor ângulo entre cenas ${menorAngulo.toFixed(2)} graus`);
 const modelo = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const ids = [...modelo.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
 check(new Set(ids).size === ids.length, 'ids únicos em todo o HTML');
@@ -207,18 +248,18 @@ for (const [w,h] of [[1440,900],[390,844]]) {
     const direcao=new THREE.Vector3(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));
     cam.position.copy(centro).add(direcao);cam.lookAt(centro);
     const inversa=cam.quaternion.clone().invert(), cantos=[];
-    for(const x of [inteira.min.x,inteira.max.x]) for(const y of [inteira.min.y,inteira.max.y]) for(const z of [inteira.min.z,inteira.max.z]) cantos.push(new THREE.Vector3(x,y,z).sub(centro).applyQuaternion(inversa).toArray());
+    for(const x of [a.min.x,a.max.x]) for(const y of [a.min.y,a.max.y]) for(const z of [a.min.z,a.max.z]) cantos.push(new THREE.Vector3(x,y,z).sub(centro).applyQuaternion(inversa).toArray());
     // Uma proposta intermediária muito próxima precisa ser corrigida pelo mesmo solver do site.
     const ajuste=enquadrarTransicao(cantos,Math.tan(35*Math.PI/360),w/h,area,w,h,{distancia:1,x:.087,y:.102});
     cam.position.copy(centro).addScaledVector(direcao,ajuste.distancia);
     cam.projectionMatrix.elements[8]=ajuste.deslocamentoX;cam.projectionMatrix.elements[9]=ajuste.deslocamentoY;cam.updateMatrixWorld(true);
     const margemX=(area.right-area.left)*.125,margemY=(area.bottom-area.top)*.125;
     let cabe=true;
-    for(const caixa of caixas.values()) for(const x of [caixa.min.x,caixa.max.x]) for(const y of [caixa.min.y,caixa.max.y]) for(const z of [caixa.min.z,caixa.max.z]) {
+    for(const caixa of [a]) for(const x of [caixa.min.x,caixa.max.x]) for(const y of [caixa.min.y,caixa.max.y]) for(const z of [caixa.min.z,caixa.max.z]) {
       const v=new THREE.Vector3(x,y,z).project(cam), px=(v.x+1)*w/2,py=(1-v.y)*h/2;
       cabe &&= px>=area.left+margemX-.01 && px<=area.right-margemX+.01 && py>=area.top+margemY-.01 && py<=area.bottom-margemY+.01 && v.z>=-1 && v.z<=1;
     }
-    check(cabe, `rolagem ${secao.id} ${passo*5}% em ${w}×${h}: todas as peças dentro da área livre`);
+    check(cabe, `rolagem ${secao.id} ${passo*5}% em ${w}×${h}: foco dentro da área livre`);
     amostras++;
   }
 }
@@ -508,6 +549,9 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
         rect.top=Math.min(rect.top,(1-v.y)*h/2);rect.bottom=Math.max(rect.bottom,(1-v.y)*h/2);
       }
       if(!Object.values(rect).every(Number.isFinite)||rect.left<7.99||rect.right>w-7.99||rect.top<7.99||rect.bottom>h-7.99)colisoes++;
+      const area=vm.runInContext('({...areaQuadro})',contextoQuadro);
+      const mx=(area.right-area.left)*.09,my=(area.bottom-area.top)*.09;
+      check(rect.left>=area.left+mx-.01 && rect.right<=area.right-mx+.01 && rect.top>=area.top+my-.01 && rect.bottom<=area.bottom-my+.01,'todas as peças dentro de areaQuadro com margem');
       for(const t of q.textos)if(M.cruzaRetangulo(rect,t))colisoes++;
       // Verifica a opacidade escrita no DOM mesmo quando visibility já a esconde.
       const pagina=q.paginas[0]?.el.id;

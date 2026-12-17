@@ -61,6 +61,9 @@ SONDA = r"""() => {
         falha('etiqueta fora de cena: '+el.textContent+' / '+ativas.map(s=>s.id).join());
       }
     }
+    const a=q.area;
+    const mx=a?(a.right-a.left)*.09:0,my=a?(a.bottom-a.top)*.09:0;
+    if(!a || b.x<a.left+mx-1 || b.y<a.top+my-1 || b.x+b.w>a.right-mx+1 || b.y+b.h>a.bottom-my+1) falha('modelo sem margem em areaQuadro');
     for(const t of textos) if(colide(b,t,1)) falha('aparelho / '+t.texto);
     for(const [i,r] of etiquetas.entries()){
       if(colide(b,r,1)) falha('aparelho / '+r.texto);
