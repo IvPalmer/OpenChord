@@ -4,6 +4,14 @@ const path = require('node:path');
 const { PASSOS, explodir, linhaDoTempo } = require('./montagem.js');
 const html = fs.readFileSync(path.join(__dirname, '../build/sim/visualizador.html'), 'utf8');
 const cfg = JSON.parse(html.match(/<script type="application\/json" id="dados">(.*?)<\/script>/s)[1]).configs[0];
+// Os envelopes ausentes (casco e tampa) são recuperados dos vértices exportados.
+const caixasFisicas = cfg.objetos.map(o => {
+  if(o.caixa)return {nome:o.nome,caixa:o.caixa};
+  const c=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
+  for(const m of o.malhas){const b=Buffer.from(m.p,'base64');for(let i=0;i<b.length;i+=2){const eixo=(i/2)%3,v=b.readInt16LE(i)/cfg.escala;c[eixo]=Math.min(c[eixo],v);c[eixo+3]=Math.max(c[eixo+3],v);}}
+  return {nome:o.nome,caixa:c};
+});
+require('./montagem.js').configurarExplosao(caixasFisicas);
 let n = 0, falhas = 0;
 const check = (ok, msg) => { n++; if (!ok) { falhas++; console.log('  FALHOU ' + msg); } };
 const nomes = PASSOS.flatMap((p) => p.pecas);
@@ -13,9 +21,25 @@ for (const o of cfg.objetos) {
   const vetor = explodir(o, indice);
   check(vetor.length === 3 && vetor.every(Number.isFinite), `${o.nome}: vetor finito`);
   if (o.nome === 'casco') check(vetor.every((v) => v === 0), 'casco parado');
-  else check(vetor[2] === 16 + 18 * indice, `${o.nome}: altura por capítulo`);
+  else check(vetor[2] > 0, `${o.nome}: sai inteira para cima`);
 }
 for (const nome of nomes) check(cfg.objetos.some((o) => o.nome === nome), `${nome}: existe no CAD`);
+const fisicas=caixasFisicas.filter(o=>o.nome!=='casco');
+const intersecao=(a,b)=>[0,1,2].reduce((v,i)=>v*Math.max(0,Math.min(a[i+3],b[i+3])-Math.max(a[i],b[i])),1);
+const caixaPosada=(o,p,volta)=>{const pose=require('./montagem.js').posePeca(p,o.nome,volta);return o.caixa.map((v,i)=>v+(i%3===2?pose.z:0));};
+let paresAmostrados=0;
+for(let i=0;i<fisicas.length;i++)for(let j=0;j<i;j++){
+  const a=fisicas[i],b=fisicas[j],montada=intersecao(a.caixa,b.caixa);
+  check(intersecao(caixaPosada(a,1,false),caixaPosada(b,1,false))<1e-7,`explodida sem interseção: ${a.nome}/${b.nome}`);
+  for(const volta of [false,true])for(let k=0;k<=1000;k++){
+    const p=volta?1-k/1000:k/1000;
+    check(intersecao(caixaPosada(a,p,volta),caixaPosada(b,p,volta))<=montada+1e-7,`interseção não cresce: ${a.nome}/${b.nome} p=${p} volta=${volta}`);
+    paresAmostrados++;
+  }
+}
+for(const o of fisicas){const pose=require('./montagem.js').posePeca(1,o.nome);check(['x','y','rx','ry','rz'].every(k=>pose[k]===0),'aberta alinhada sem rotação');}
+console.log(`explosão: ${fisicas.length} peças, ${paresAmostrados} pares/poses (1001 amostras por sentido)`);
+
 for (const p of [-1, 0, 1, 2]) check(linhaDoTempo(p, nomes.length).every((t) => t === (p <= 0 ? 0 : 1)), `extremo ${p}`);
 for (const sobreposicao of [1, 3, 5]) {
   let anterior = linhaDoTempo(0, nomes.length, sobreposicao);
@@ -42,6 +66,60 @@ for (const t of [0, .25, .5, 1]) for (const e of [0, .3, 1]) {
   check(v >= e && v >= 1 - t && (v === e || v === 1 - t), 'máximo do scroll e do usuário');
 }
 const { CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar } = require('./montagem.js');
+let comparacoesFoco=0;
+for(let k=0;k<=600;k++){
+  const e=require('./montagem.js').interpolar(k/100);
+  const atuais=fisicas.map(o=>{const p=require('./montagem.js').poseCena(e,o.nome);return o.caixa.map((v,i)=>v+[p.x,p.y,p.z][i%3]);});
+  for(let i=0;i<fisicas.length;i++)for(let j=0;j<i;j++){
+    check(intersecao(atuais[i],atuais[j])<=intersecao(fisicas[i].caixa,fisicas[j].caixa)+1e-7,`curso lateral sem colisão: ${fisicas[i].nome}/${fisicas[j].nome} cena=${k/100}`);comparacoesFoco++;
+  }
+}
+console.log(`focos: ${comparacoesFoco} comparações de pares em 601 posições de cena (mesmo caminho na volta)`);
+let azAnterior=interpolar(1).azimute,menorVelocidade=Infinity;
+for(let k=1;k<=4000;k++){
+  const p=1+k/1000,e=interpolar(p),velocidade=(e.azimute-azAnterior)*1000;
+  check(velocidade>0,'azimute cresce sem inversões nem parada nos pontos internos');
+  menorVelocidade=Math.min(menorVelocidade,velocidade);azAnterior=e.azimute;
+  for(const nome of CENAS[Math.round(p)].pecas){
+    const pose=require('./montagem.js').poseCena(e,nome),a=e.azimute*Math.PI/180;
+    check(pose.x*Math.cos(a)+pose.y*Math.sin(a)>=-1e-8 && Math.abs(-pose.x*Math.sin(a)+pose.y*Math.cos(a))<1e-8,'deslize acompanha a direita da tela');
+  }
+}
+const arco=interpolar(5).azimute-interpolar(1).azimute;
+check(arco>=120,'giro total mínimo de 120 graus');
+for(let i=1;i<6;i++)for(const k of ['azimute','elevacao']){
+  const h=1e-4,c=interpolar(i)[k],antes=(c-interpolar(i-h)[k])/h,depois=(interpolar(i+h)[k]-c)/h;
+  check(Math.abs(antes-depois)<.05,'tangentes contínuas nos pontos da câmera');
+}
+console.log(`órbita: ${arco} graus, 4000 amostras monotônicas, velocidade mínima ${menorVelocidade.toFixed(2)} graus/capítulo`);
+for(const nome of ['pcm5102','tda1308']){
+  const deslocamento=require('./montagem.js').cursoFoco(nome,70);
+  check(Math.hypot(...deslocamento)>50,'placa de áudio sai mais de 50 mm da pilha');
+}
+const rolagem=require('./rolagem.js');
+check(Math.abs(rolagem.amortecer(0,120,100)-rolagem.amortecer(rolagem.amortecer(0,120,40),120,60))<1e-10,'amortecimento independente do FPS');
+const eventosScroll={},framesScroll=new Map();let idFrame=0,scrollAplicado=0;
+const navegador={scrollY:0,innerHeight:900,document:{documentElement:{scrollHeight:6000}},addEventListener(t,f){eventosScroll[t]=f;},requestAnimationFrame(f){framesScroll.set(++idFrame,f);return idFrame;},cancelAnimationFrame(i){framesScroll.delete(i);},scrollTo({top}){this.scrollY=top;scrollAplicado++;}};
+const reduzScroll={matches:false,addEventListener(t,f){this.change=f;}};
+rolagem.iniciar(navegador,reduzScroll);
+let impedidos=0;const rodaScroll={deltaY:120,preventDefault(){impedidos++;}};
+eventosScroll.wheel(rodaScroll);
+check(impedidos===1 && navegador.scrollY===0 && framesScroll.size===1,'roda acumula alvo sem saltar o documento');
+for(let t=16;t<1500 && framesScroll.size;t+=16){const [i,f]=framesScroll.entries().next().value;framesScroll.delete(i);f(t);eventosScroll.scroll();}
+check(navegador.scrollY===120 && scrollAplicado>10 && !framesScroll.size,'posição real converge e encerra os quadros');
+for(const e of [{shiftKey:true},{ctrlKey:true},{defaultPrevented:true}])eventosScroll.wheel({...rodaScroll,...e});
+check(impedidos===1,'encoder, zoom e eventos consumidos preservados');
+reduzScroll.matches=true;eventosScroll.wheel(rodaScroll);check(impedidos===1,'movimento reduzido mantém roda nativa');
+reduzScroll.matches=false;eventosScroll.wheel(rodaScroll);eventosScroll.pointerdown();check(!framesScroll.size,'barra, âncoras e toque cancelam a inércia');
+eventosScroll.wheel(rodaScroll);navegador.scrollY=700;eventosScroll.scroll();check(!framesScroll.size,'rolagem externa e restauração vencem o alvo pendente');
+const internas=CENAS.slice(1,6);
+let menorAngulo=180;
+for(let i=0;i<internas.length;i++)for(let j=0;j<i;j++){
+  const dir=c=>{const a=c.azimute*Math.PI/180,e=c.elevacao*Math.PI/180;return [Math.sin(a)*Math.cos(e),-Math.cos(a)*Math.cos(e),Math.sin(e)];};
+  const a=dir(internas[i]),b=dir(internas[j]),angulo=Math.acos(Math.min(1,a.reduce((v,x,k)=>v+x*b[k],0)))*180/Math.PI;
+  menorAngulo=Math.min(menorAngulo,angulo);check(angulo>=15,'direções das cenas separadas por pelo menos 15 graus');
+}
+console.log(`câmera: menor ângulo entre cenas ${menorAngulo.toFixed(2)} graus`);
 const modelo = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const ids = [...modelo.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
 check(new Set(ids).size === ids.length, 'ids únicos em todo o HTML');
@@ -53,7 +131,7 @@ for (const nome of Object.keys(ETIQUETAS)) check(cfg.objetos.some((o) => o.nome 
 for (let i = 1; i < CENAS.length - 1; i++) {
   const antes = interpolar(i - 1e-6), limite = interpolar(i), depois = interpolar(i + 1e-6);
   for (const chave of ['aberto', 'casco', 'azimute', 'elevacao']) {
-    check(Math.abs(antes[chave] - limite[chave]) < 1e-6 && Math.abs(depois[chave] - limite[chave]) < 1e-6, `${chave}: continuidade no limite ${i}`);
+    check(Math.abs(antes[chave] - limite[chave]) < .001 && Math.abs(depois[chave] - limite[chave]) < .001, `${chave}: continuidade no limite ${i}`);
   }
   for (const nome of nomes) check(Math.abs(antes.foco[nome] - depois.foco[nome]) < 1e-6, `${nome}: foco contínuo`);
 }
@@ -207,18 +285,18 @@ for (const [w,h] of [[1440,900],[390,844]]) {
     const direcao=new THREE.Vector3(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));
     cam.position.copy(centro).add(direcao);cam.lookAt(centro);
     const inversa=cam.quaternion.clone().invert(), cantos=[];
-    for(const x of [inteira.min.x,inteira.max.x]) for(const y of [inteira.min.y,inteira.max.y]) for(const z of [inteira.min.z,inteira.max.z]) cantos.push(new THREE.Vector3(x,y,z).sub(centro).applyQuaternion(inversa).toArray());
+    for(const x of [a.min.x,a.max.x]) for(const y of [a.min.y,a.max.y]) for(const z of [a.min.z,a.max.z]) cantos.push(new THREE.Vector3(x,y,z).sub(centro).applyQuaternion(inversa).toArray());
     // Uma proposta intermediária muito próxima precisa ser corrigida pelo mesmo solver do site.
     const ajuste=enquadrarTransicao(cantos,Math.tan(35*Math.PI/360),w/h,area,w,h,{distancia:1,x:.087,y:.102});
     cam.position.copy(centro).addScaledVector(direcao,ajuste.distancia);
     cam.projectionMatrix.elements[8]=ajuste.deslocamentoX;cam.projectionMatrix.elements[9]=ajuste.deslocamentoY;cam.updateMatrixWorld(true);
     const margemX=(area.right-area.left)*.125,margemY=(area.bottom-area.top)*.125;
     let cabe=true;
-    for(const caixa of caixas.values()) for(const x of [caixa.min.x,caixa.max.x]) for(const y of [caixa.min.y,caixa.max.y]) for(const z of [caixa.min.z,caixa.max.z]) {
+    for(const caixa of [a]) for(const x of [caixa.min.x,caixa.max.x]) for(const y of [caixa.min.y,caixa.max.y]) for(const z of [caixa.min.z,caixa.max.z]) {
       const v=new THREE.Vector3(x,y,z).project(cam), px=(v.x+1)*w/2,py=(1-v.y)*h/2;
       cabe &&= px>=area.left+margemX-.01 && px<=area.right-margemX+.01 && py>=area.top+margemY-.01 && py<=area.bottom-margemY+.01 && v.z>=-1 && v.z<=1;
     }
-    check(cabe, `rolagem ${secao.id} ${passo*5}% em ${w}×${h}: todas as peças dentro da área livre`);
+    check(cabe, `rolagem ${secao.id} ${passo*5}% em ${w}×${h}: foco dentro da área livre`);
     amostras++;
   }
 }
@@ -440,7 +518,7 @@ console.log(`draw calls estruturais, cena inteira e um passe: ${contagem.antes+1
 // scroll nativo, inclusive nos saltos, reversões e restaurações após resize.
 contextoQuadro.console={info(){}};
 const M=require('./montagem.js');
-let quadrosContinuos=0,colisoes=0,etiquetasVistas=0;
+let quadrosContinuos=0,colisoes=0,etiquetasVistas=0,paresPatamar=0;
 function texto(i,left,top,width,height,tagName='P'){
   const el=elemento();
   el.tagName=tagName;
@@ -467,6 +545,9 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
   const amostrar=vm.runInContext(`agora=>{
     desenhar(agora);
     return {y:yQuadro,p:estadoAnimado.posicao,alfa:estadoAnimado.rotulos,
+      geometria:JSON.stringify([estadoAnimado.azimute,estadoAnimado.elevacao,
+        camera.position.toArray(),camera.quaternion.toArray(),camera.projectionMatrix.toArray(),
+        entradas.map(e=>e.o.grupo.matrixWorld.toArray())]),
       paginas:layoutSecoes.filter(s=>s.alfa>0),textos:layoutTextos.filter(t=>t.visivel),
       anotacoes:anotacoesQuadro,labels:anotacoesQuadro.filter(r=>r.alfa>0)};
   }`,contextoQuadro);
@@ -489,6 +570,7 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
   for(const reduzir of [false,true]){
     contextoQuadro.movimentoReduzido.matches=reduzir;
     const pontos=[inicios[3],0,limite,...inicios,...descida,...descida.slice().reverse().filter((v,i)=>i%7===0)];
+    let anterior=null;
     for(const y of pontos){
       contextoQuadro.scrollY=y;
       const q=amostrar(++quadrosContinuos*16);
@@ -501,13 +583,27 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
         check(Math.abs(q.p-esperado)<1e-6,'pose exata sem histórico, inclusive na inversão');
       }
       if(inicios.includes(y))check(q.p===inicios.indexOf(y)&&q.paginas.length===1,'âncora abre a cena certa');
-      const b=new THREE.Box3().setFromObject(raizTeste),rect={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
+      const angulo=vm.runInContext('estadoAnimado.azimute',contextoQuadro);
+      if(reduzir)check(angulo===CENAS[indice].azimute,'movimento reduzido usa cortes entre poses');
+      check(Number.isFinite(angulo),'órbita contínua finita');
+
+      const b=vm.runInContext('caixaCamera.clone()',contextoQuadro),rect={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
       for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){
         const v=new THREE.Vector3(x,y,z).project(camTeste);
         rect.left=Math.min(rect.left,(v.x+1)*w/2);rect.right=Math.max(rect.right,(v.x+1)*w/2);
         rect.top=Math.min(rect.top,(1-v.y)*h/2);rect.bottom=Math.max(rect.bottom,(1-v.y)*h/2);
       }
+      // Limita velocidade normalizada pelo scroll: saltos de âncora são nativos.
+      if(!reduzir && anterior && Math.abs(q.y-anterior.y)>0 && Math.abs(q.y-anterior.y)<h/20){
+        const passo=Math.abs(q.y-anterior.y)/h;
+        check((Math.abs(rect.left-anterior.rect.left)+Math.abs(rect.top-anterior.rect.top))/Math.abs(q.y-anterior.y)<6,'sem pico de deslocamento da caixa entre quadros próximos');
+        paresPatamar++;
+      }
+      anterior={y:q.y,p:q.p,rect,geometria:q.geometria};
       if(!Object.values(rect).every(Number.isFinite)||rect.left<7.99||rect.right>w-7.99||rect.top<7.99||rect.bottom>h-7.99)colisoes++;
+      const area=vm.runInContext('({...areaQuadro})',contextoQuadro);
+      const mx=(area.right-area.left)*.065,my=(area.bottom-area.top)*.065;
+      check(rect.left>=area.left+mx-.01 && rect.right<=area.right-mx+.01 && rect.top>=area.top+my-.01 && rect.bottom<=area.bottom-my+.01,'todas as peças dentro de areaQuadro com margem');
       for(const t of q.textos)if(M.cruzaRetangulo(rect,t))colisoes++;
       // Verifica a opacidade escrita no DOM mesmo quando visibility já a esconde.
       const pagina=q.paginas[0]?.el.id;
@@ -527,6 +623,34 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
     }
   }
 }
+let velocidadeMax=0,variacaoMax=0;
+contextoQuadro.movimentoReduzido.matches=false;
+for(const centro of vm.runInContext('layoutSecoes.slice(1,6).map(s=>s.absoluto-.2*janela.h)',contextoQuadro)){
+  let anterior=null,velhaVelocidade=null;
+  for(let delta=-8;delta<=8;delta++){
+    contextoQuadro.scrollY=centro+delta;vm.runInContext('desenhar(999998)',contextoQuadro);
+    const rect=vm.runInContext('[retanguloAparelho.left,retanguloAparelho.top]',contextoQuadro);
+    if(anterior){const v=rect.map((x,i)=>x-anterior[i]);velocidadeMax=Math.max(velocidadeMax,Math.abs(v[0])+Math.abs(v[1]));
+      if(velhaVelocidade)variacaoMax=Math.max(variacaoMax,Math.abs(v[0]-velhaVelocidade[0])+Math.abs(v[1]-velhaVelocidade[1]));velhaVelocidade=v;}
+    anterior=rect;
+  }
+}
+check(velocidadeMax<6 && variacaoMax<2,'caixa contínua sem picos de velocidade ou aceleração nas fronteiras');
+console.log(`continuidade: máximo ${velocidadeMax.toFixed(3)} px/px, variação ${variacaoMax.toFixed(3)} px/px²`);
+// Verifica o raio resolvido pelo renderizador real dos dois lados de cada capítulo.
+contextoQuadro.movimentoReduzido.matches=false;
+const fronteirasCamera=vm.runInContext('layoutSecoes.slice(1,6).map(s=>s.absoluto)',contextoQuadro);
+for(const y of fronteirasCamera){
+  const raios=[];
+  for(const delta of [-.01,.01]){
+    contextoQuadro.scrollY=y+delta;
+    vm.runInContext('desenhar(999999)',contextoQuadro);
+    raios.push(vm.runInContext('camera.position.distanceTo(centroCamera)',contextoQuadro));
+  }
+  check(Math.abs(raios[1]-raios[0])<.1,'distância da câmera sem salto nos limites dos capítulos');
+}
+check(paresPatamar>0,'regressão exercita deslocamentos próximos durante a rolagem');
+console.log(`patamares: ${paresPatamar} pares de quadros próximos sem saltos`);
 console.log(`rolagem contínua: ${quadrosContinuos} quadros, ${etiquetasVistas} etiquetas, ${colisoes} colisões (DOM sintético, sem GPU)`);
 check(etiquetasVistas>0 && colisoes===0,'aparelho, fios, rótulos e texto separados');
 check(typeof contextoQuadro.window.__layout==='function','perf fornece diagnóstico de layout sob demanda');

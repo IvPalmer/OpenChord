@@ -649,16 +649,17 @@
   let phone = phoneMQ.matches;
   function fit() {
     const box = $('#device-fit');
-    const W = box.parentElement.clientWidth;
-    const H = (window.visualViewport ? visualViewport.height : innerHeight) - $('.top').offsetHeight - 16;
+    const palco = document.documentElement.classList.contains('sim-palco');
+    const W = palco ? innerWidth * .96 : box.parentElement.clientWidth;
+    const H = (window.visualViewport ? visualViewport.height : innerHeight) * (palco ? .96 : 1) - (palco ? 0 : $('.top').offsetHeight + 16);
     const T = TAMPA[info ? info.keymap.length : variant], ww = T.w * MM, wh = T.h * MM;
     const sTall = Math.min(W / 400, H / 760), sWide = Math.min(W / ww, H / wh);
     // Toque: o desenho que deixa os controles maiores na tela de agora (celular em pé ou deitado,
     // dobrável fechado ou aberto). Mouse: o largo, salvo em janela estreita em pé.
     const was = phone;
-    phone = touch ? sTall > sWide : phoneMQ.matches;
+    phone = palco ? innerHeight > innerWidth : touch ? sTall > sWide : phoneMQ.matches;
     if (phone !== was) buildKeys();
-    const s = Math.max(0.3, Math.min(phone ? sTall : sWide, touch ? 1.6 : 1.5));
+    const s = palco ? (phone ? sTall : sWide) : Math.max(0.3, Math.min(phone ? sTall : sWide, touch ? 1.6 : 1.5));
     $('#device').style.transform = `scale(${s})`;
     box.style.width = (phone ? 400 : ww) * s + 'px';
     box.style.height = (phone ? 760 : wh) * s + 'px';

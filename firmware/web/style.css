@@ -220,3 +220,15 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 #jack-fone { cursor: pointer; }
 #jack-fone.plugado { background: #c2c6cc; }
 .parafuso { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f4f5f7, #b5bac2); }
+
+/* Tela cheia de layout, mesmo quando o app recusa a Fullscreen API. */
+#sim-palco{display:none}
+html.sim-palco,html.sim-palco body{overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.sim-palco .top,.sim-palco .abas,.sim-palco #msg,.sim-palco #debug,.sim-palco #atalhos,.sim-palco #painel-3d,.sim-palco .dica{display:none!important}
+.sim-palco #painel-synth{position:fixed;inset:0;display:flex!important;align-items:center;justify-content:center;padding:0;gap:0;touch-action:none}
+.sim-palco .device-wrap{display:contents}
+.sim-palco #device{touch-action:none}
+.sim-palco #sim-palco{display:flex;position:fixed;z-index:30;right:max(8px,env(safe-area-inset-right,0px));bottom:max(8px,env(safe-area-inset-bottom,0px));border-radius:24px;padding:0 4px;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(8px)}
+#sim-palco button{min-width:44px;min-height:44px;border:0;background:none;color:var(--text);font:inherit;font-size:12px}
+@media(orientation:landscape){.sim-palco #sim-palco{top:max(8px,env(safe-area-inset-top,0px));bottom:auto}}
+@media(orientation:landscape){.sim-palco #sim-palco{flex-direction:column;padding:0;width:44px}.sim-palco #sim-palco button{width:44px;padding:2px;font-size:10px;overflow-wrap:anywhere}}

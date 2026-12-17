@@ -22,7 +22,7 @@ SONDA = r"""() => {
   const secoes=[...document.querySelectorAll('main section')];
   const anotacoes=[...document.querySelectorAll('#etiquetas .anotacao')];
   const reduzir=matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let anterior, ultimoY, atraso=0;
+  let anterior, ultimaVelocidade, ultimoY, atraso=0;
   const gesto=()=>{rel.ultimoGesto=performance.now();};
   gesto();
   addEventListener('wheel',gesto,{passive:true});
@@ -61,6 +61,9 @@ SONDA = r"""() => {
         falha('etiqueta fora de cena: '+el.textContent+' / '+ativas.map(s=>s.id).join());
       }
     }
+    const a=q.area;
+    const mx=a?(a.right-a.left)*.065:0,my=a?(a.bottom-a.top)*.065:0;
+    if(!a || b.x<a.left+mx-1 || b.y<a.top+my-1 || b.x+b.w>a.right-mx+1 || b.y+b.h>a.bottom-my+1) falha('modelo sem margem em areaQuadro');
     for(const t of textos) if(colide(b,t,1)) falha('aparelho / '+t.texto);
     for(const [i,r] of etiquetas.entries()){
       if(colide(b,r,1)) falha('aparelho / '+r.texto);
@@ -90,12 +93,14 @@ SONDA = r"""() => {
     rel.etiquetas+=q.etiquetas.length;
     if(anterior && anterior.y!==q.y){
       rel.movimentos++;
-      if(q.posicao===anterior.posicao && q.posicao>0 && q.posicao<secoes.length-1){
-        const caixa=q.aparelho, velha=anterior.aparelho;
-        if(Math.abs(caixa.x-velha.x)+Math.abs(caixa.y-velha.y)>1) falha('salto de câmera');
-        if(q.etiquetas.length && anterior.etiquetas.length &&
-           q.etiquetas.map(r=>r.texto).join()!==anterior.etiquetas.map(r=>r.texto).join()) falha('troca de etiquetas');
-      }
+      const passo=Math.abs(q.y-anterior.y)/q.altura;
+      if(!reduzir && passo>0 && passo<.05){
+        const caixa=q.aparelho,velha=anterior.aparelho,dy=q.y-anterior.y;
+        const velocidade=[(caixa.x-velha.x)/dy,(caixa.y-velha.y)/dy];
+        if(Math.abs(velocidade[0])+Math.abs(velocidade[1])>6) falha('salto de câmera');
+        if(ultimaVelocidade && Math.abs(velocidade[0]-ultimaVelocidade[0])+Math.abs(velocidade[1]-ultimaVelocidade[1])>2) falha('pico de velocidade da câmera');
+        ultimaVelocidade=velocidade;
+      }else ultimaVelocidade=null;
     }
     anterior=q;
   };
@@ -260,6 +265,107 @@ async def testar(browser, base, artefato, dpr, reduzir):
         await page.close()
 
 
+async def testar_palco(browser, base, artefato, largura, altura):
+    # Etapa de toque real, separada da varredura de rolagem do desktop.
+    contexto = await browser.new_context(viewport={'width': largura, 'height': altura},
+                                        device_scale_factor=2, is_mobile=True, has_touch=True)
+    # Exercita o fallback usado no app, onde fullscreen nativo é recusado.
+    await contexto.add_init_script("Element.prototype.requestFullscreen=()=>Promise.reject(new DOMException('Fullscreen blocked','NotAllowedError'))")
+    page = await contexto.new_page()
+    erros = []
+    page.on('pageerror', lambda e: erros.append(str(e)))
+    try:
+        pasta = 'artefato' if artefato else 'site'
+        await page.goto(f'{base}/{pasta}/index.html?perf=1')
+        frame = page.frame(url=re.compile(r'/presentation\.html\?perf=1')) if artefato else page.main_frame
+        assert frame, 'Iframe de apresentação ausente'
+        await pronto(frame)
+        if largura > altura:
+            await frame.evaluate("document.getElementById('tocar').scrollIntoView({behavior:'instant'})")
+            await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        salvo = await frame.evaluate('scrollY')
+        await frame.locator('.comandos-tocar [data-palco]' if largura > altura else '.palco-entrar').click()
+        await frame.wait_for_function('window.__palco?.().ativo && document.getElementById("cena").getAttribute("aria-busy")===null')
+        await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        await page.mouse.wheel(0, 240)
+        await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        assert await frame.evaluate('scrollY') == salvo, 'Palco alterou scrollY'
+        for seletor in ['main', 'nav', 'footer', '#etiquetas']:
+            assert not await frame.locator(seletor).first.is_visible(), f'{seletor} visível no palco'
+        q = await frame.evaluate('__palco()')
+        b, a = q['aparelho'], q['area']
+        assert b['x'] >= a['left'] and b['y'] >= a['top'], 'Aparelho fora da área livre'
+        assert b['x']+b['w'] <= a['right'] and b['y']+b['h'] <= a['bottom'], 'Aparelho cortado'
+        assert max(b['w']/q['largura'], b['h']/q['altura']) >= .92, 'Palco pequeno na viewport'
+        if artefato:
+            await page.wait_for_function("document.documentElement.classList.contains('palco-moldura')")
+            assert not await page.locator('nav').is_visible(), 'Abas da moldura visíveis'
+            caixa = await page.locator('iframe').bounding_box()
+            vw, vh = await page.evaluate('[innerWidth,innerHeight]')
+            assert abs(caixa['x']) <= 1 and abs(caixa['y']) <= 1, 'Iframe deslocado'
+            assert abs(caixa['width']-vw) <= 1 and abs(caixa['height']-vh) <= 1, 'Iframe não ocupa viewport'
+        tecla = q['teclas'][3]
+        canvas = await frame.locator('#cena').bounding_box()
+        await page.touchscreen.tap(canvas['x']+tecla['x'], canvas['y']+tecla['y'])
+        assert await frame.evaluate('__palco().ultimaTecla') == 3, 'Raycast acionou tecla errada'
+        await frame.locator('#palco-sair').click()
+        await frame.wait_for_function('!__palco().ativo')
+        await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        assert abs(await frame.evaluate('scrollY')-salvo) <= 1, 'Saída não restaurou scrollY'
+        assert not erros, erros
+        print('palco', pasta, largura, altura, 'passou', flush=True)
+    finally:
+        await contexto.close()
+
+
+async def testar_sim_palco(browser, base, artefato, largura, altura):
+    contexto = await browser.new_context(viewport={'width':largura,'height':altura}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    # Exercita o fallback usado no app, onde fullscreen nativo é recusado.
+    await contexto.add_init_script("Element.prototype.requestFullscreen=()=>Promise.reject(new DOMException('Fullscreen blocked','NotAllowedError'))")
+    page = await contexto.new_page()
+    try:
+        url = f'{base}/artefato/index.html?perf=1#simulator' if artefato else f'{base}/artefato/simulator.html?perf=1'
+        await page.goto(url)
+        if artefato:
+            await page.wait_for_selector('iframe')
+            frame = page.frame(url=re.compile(r'/simulator\.html\?perf=1'))
+        else:
+            frame = page.main_frame
+        assert frame, 'Iframe de simulador ausente'
+        await frame.wait_for_selector('#tela-cheia')
+        await frame.locator('#tela-cheia').click()
+        await frame.wait_for_function('window.__simPalco?.().ativo')
+        await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        for seletor in ['header','.top-actions','#debug','.abas']:
+            assert not await frame.locator(seletor).first.is_visible(), seletor+' visível'
+        b = await frame.locator('#device').bounding_box()
+        vw,vh = await frame.evaluate('[innerWidth,innerHeight]')
+        offset = await page.locator('iframe').bounding_box() if artefato else {'x':0,'y':0}
+        assert b['x'] >= offset['x']-1 and b['y'] >= offset['y']-1, 'Aparelho fora da tela'
+        assert b['x']+b['width'] <= offset['x']+vw+1 and b['y']+b['height'] <= offset['y']+vh+1, 'Aparelho cortado'
+        assert max(b['width']/vw,b['height']/vh)>=.90, 'Simulador pequeno'
+        await frame.wait_for_function("document.querySelector('#st b') && document.querySelector('#power').classList.contains('on')")
+        tecla = frame.locator('#keys .key').first
+        r = await tecla.bounding_box()
+        toque = await contexto.new_cdp_session(page)
+        await toque.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':r['x']+r['width']/2,'y':r['y']+r['height']/2}]})
+        try:
+            await frame.wait_for_function("[...document.querySelectorAll('#st b')].some(k=>k.textContent==='acorde' && k.nextElementSibling?.textContent.trim()!=='–')")
+            assert await frame.evaluate('__simPalco().ultimaTecla') == 0, 'Toque não alcançou a tecla'
+        finally:
+            await toque.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+        await frame.locator('#sim-palco-sair').click()
+        await frame.wait_for_function('!__simPalco().ativo')
+        assert await frame.locator('header').is_visible(), 'Saída não restaurou cabeçalho'
+        assert await frame.locator('#debug').is_visible(), 'Saída não restaurou debug'
+        if artefato:
+            await page.wait_for_function("!document.documentElement.classList.contains('palco-moldura')")
+            assert await page.locator('nav').is_visible(), 'Abas não restauradas'
+        print('simulador palco', artefato, largura, altura, 'passou', flush=True)
+    finally:
+        await contexto.close()
+
+
 async def executar(base, args):
     async with async_playwright() as p:
         browser = await p.chromium.launch(channel=args.channel, headless=not args.visivel)
@@ -267,6 +373,10 @@ async def executar(base, args):
             for dpr, reduzir in [(2, 'no-preference'), (1.25, 'reduce')]:
                 for artefato in (False, True):
                     await testar(browser, base, artefato, dpr, reduzir)
+            for artefato in (False, True):
+                for largura, altura in [(390, 844), (844, 390)]:
+                    await testar_palco(browser, base, artefato, largura, altura)
+                    await testar_sim_palco(browser, base, artefato, largura, altura)
         finally:
             await browser.close()
 

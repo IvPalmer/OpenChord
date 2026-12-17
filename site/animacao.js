@@ -1,7 +1,7 @@
 // Objetos temporários e medidas vivem fora do quadro para evitar coleta durante a rolagem.
 const vetorProjecao=new THREE.Vector3(), pontoA={x:0,y:0}, pontoB={x:0,y:0};
-const centroCamera=new THREE.Vector3(), direcaoCamera=new THREE.Vector3(), auxiliar=new THREE.Vector3(), inversaCamera=new THREE.Quaternion();
-const caixaCamera=new THREE.Box3(), caixaTotal=new THREE.Box3(), caixaA=new THREE.Box3(), caixaB=new THREE.Box3();
+const cimaCamera=new THREE.Vector3(0,1,0), centroCamera=new THREE.Vector3(), direcaoCamera=new THREE.Vector3(), auxiliar=new THREE.Vector3(), inversaCamera=new THREE.Quaternion();
+const caixaAjuste=new THREE.Box3(), caixaCamera=new THREE.Box3(), caixaTotal=new THREE.Box3();
 const rotacaoQuadro=new THREE.Quaternion(),eulerQuadro=new THREE.Euler(),centroRotacionado=new THREE.Vector3();
 const tomCinza=new THREE.Color(), tomTampa=new THREE.Color(1,.8,.75);
 const cantos=Array.from({length:8},()=>new Float64Array(3));
@@ -13,6 +13,8 @@ const entradas=Array.from(objetos,([nome,o],i)=>{
   const malhas=[];o.grupo.traverse(m=>{if(m.isMesh)malhas.push(m);});
   return {nome,o,i:nomes.indexOf(nome),malhas,pose:{},centro:o.caixaLocal.getCenter(new THREE.Vector3()),box:new THREE.Box3(),chave:OpenChordMontagem.controle(nome),cursoChave:null};
 });
+OpenChordMontagem.configurarExplosao(entradas.map(({nome,o})=>({nome,caixa:o.dados?.caixa??[...o.caixaLocal.min.toArray(),...o.caixaLocal.max.toArray()]})));
+for(const {o} of entradas)o.deslocamento=OpenChordMontagem.explodir(o.dados);
 for(const e of entradas) e.cursoChave=e.chave?`${e.chave.t}:${e.chave.i??''}`:'';
 const layoutSecoes=[],layoutTextos=[];
 const ordemRotulos=Array.from(rotulos), ordenarRotulos=(a,b)=>a[1].p.y-b[1].p.y;
@@ -36,6 +38,10 @@ let aguardandoFontes=retorno>0;
 
 function medirLayout(){
   medir=false;
+  if(typeof palco!=='undefined' && palco.ativo){
+    const b=canvas.getBoundingClientRect();Object.assign(janela,{w:b.width,h:b.height,celular:b.height>b.width});
+    renderer.setSize(b.width,b.height,false);Object.assign(areaQuadro,palco.area());return;
+  }
   const hAntes=janela.h, totalAntes=alturaTotal, anteriores=layoutSecoes.slice(), rodapeAntes=rodapeQuadro;
   const y=scrollY;
   // Coordenadas CSS da própria janela, sem a barra de rolagem nem o DPR do framebuffer.
@@ -129,10 +135,6 @@ function comporQuadro(y,h,celular){
     r.visivel=r.s.alfa>0 && r.bottom>r.top && r.top<h;
   }
 }
-function caixaCena(indice,destino){
-  destino.makeEmpty();const pecas=OpenChordMontagem.CENAS[indice].pecas;
-  for(const e of entradas)if(pecas.length?pecas.includes(e.nome):e.nome==='tampa')destino.union(e.box);
-}
 const limites={x0:0,x1:0,y0:0,y1:0};
 function projetarLimites(d,tan,aspecto){
   limites.x0=limites.y0=Infinity;limites.x1=limites.y1=-Infinity;
@@ -200,16 +202,19 @@ function desenhar(agora){
   // setPixelRatio recria o framebuffer. Só trocar antes de redesenhá-lo.
   const dpr=Math.min(devicePixelRatio,dprBaixo?1:1.5);
   if(dpr!==dprAtual){dprAtual=dpr;renderer.setPixelRatio(dpr);}
-  comporQuadro(y,h,celular);
-  const e=estadoAnimado;atualizarExplosao(agora);
+  const emPalco=typeof palco!=='undefined' && palco.ativo;
+  if(!emPalco)comporQuadro(y,h,celular);
+  const e=emPalco?OpenChordMontagem.interpolar(6):estadoAnimado;
+  if(!emPalco)atualizarExplosao(agora);
   const interativo=tocarVisivel();
   const fechamento=e.indice===layoutSecoes.length-2?e.mistura:0;
-  const aberturaManual=eUsuario*fechamento;
+  const aberturaManual=emPalco?0:eUsuario*fechamento;
   const progresso=e.aberto+aberturaManual;
-  orbita.enabled=interativo&&!grosseiro.matches;canvas.style.pointerEvents=interativo?'auto':'none';
+  orbita.enabled=!emPalco&&interativo&&!grosseiro.matches;canvas.style.pointerEvents=interativo?'auto':'none';
   for(const item of entradas){
     const {o,nome}=item;
-    OpenChordMontagem.posePeca(progresso,nome,fechamento>0,item.pose);
+    OpenChordMontagem.poseCena(e,nome,item.pose);
+    if(aberturaManual)OpenChordMontagem.posePeca(progresso,nome,true,item.pose);
     const pose=item.pose;
     const curso=pressionados.get(item.cursoChave)?.size?(item.chave.t==='key'?1.5:item.chave.t==='fn'?1:0):0;
     eulerQuadro.set(pose.rx,pose.ry,pose.rz);rotacaoQuadro.setFromEuler(eulerQuadro);
@@ -218,7 +223,7 @@ function desenhar(agora){
     o.grupo.position.set(pose.x+item.centro.x-centroRotacionado.x,pose.y+item.centro.y-centroRotacionado.y,pose.z-curso+item.centro.z-centroRotacionado.z);
     for(const mesh of item.malhas){
       const foco=e.foco[nome],casco=nome==='casco'||nome==='tampa';
-      const alfa=mesh.userData.alfaCAD*(casco ? (transparente && fechamento>0 ? .18 : e.casco) : foco);
+      const alfa=emPalco?mesh.userData.alfaCAD:mesh.userData.alfaCAD*(casco ? (transparente && fechamento>0 ? .18 : e.casco) : foco);
       mesh.material.opacity=alfa;mesh.material.transparent=alfa<.999;mesh.material.depthWrite=alfa>=.999;mesh.renderOrder=10+item.i;
       if(mesh.userData.corNome!=='screen'){
         const cor=mesh.material.color.copy(mesh.userData.corEscolhida),cinza=cor.r*.2126+cor.g*.7152+cor.b*.0722;
@@ -229,37 +234,54 @@ function desenhar(agora){
   }
   atualizarPivos();pivo.updateMatrixWorld(true);caixaTotal.makeEmpty();
   for(const item of entradas){item.box.copy(item.o.caixaLocal).applyMatrix4(item.o.grupo.matrixWorld);caixaTotal.union(item.box);}
-  caixaCena(e.indice,caixaA);caixaCena(e.indice+1,caixaB);caixaCamera.copy(caixaA);caixaCamera.min.lerp(caixaB.min,e.mistura);caixaCamera.max.lerp(caixaB.max,e.mistura);caixaCamera.getCenter(centroCamera);
-  centroCamera.z+=(caixaCamera.max.z-centroCamera.z)*(1-progresso);
+  const caixaFoco=indice=>{const c=OpenChordMontagem.CENAS[indice];caixaCamera.makeEmpty();
+    if(indice<2 || indice>5)caixaCamera.copy(caixaTotal);
+    else {for(const item of entradas)if(c.pecas.includes(item.nome))caixaCamera.union(item.box);caixaCamera.expandByScalar(8);}
+  };
+  caixaFoco(e.indice);caixaCamera.getCenter(centroCamera);
+  caixaAjuste.copy(caixaCamera);caixaFoco(e.indice+1);
+  caixaCamera.min.lerp(caixaAjuste.min,1-e.mistura);caixaCamera.max.lerp(caixaAjuste.max,1-e.mistura);
+  caixaCamera.getCenter(centroCamera);
+  if(!emPalco)centroCamera.z+=(caixaCamera.max.z-centroCamera.z)*(1-progresso);
   const el=(e.elevacao-47*aberturaManual)*Math.PI/180,az=(e.azimute+18*aberturaManual)*Math.PI/180;
-  direcaoCamera.set(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));if(direcaoOrbita && fechamento)direcaoCamera.lerp(direcaoOrbita,fechamento).normalize();
+  direcaoCamera.set(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));if(!emPalco && direcaoOrbita && fechamento)direcaoCamera.lerp(direcaoOrbita,fechamento).normalize();
+  // Base da tela acompanha a órbita; no fechamento retorna à orientação tocável.
+  camera.up.set(-Math.sin(az)*Math.sin(el),Math.cos(az)*Math.sin(el),Math.cos(el));
+  if(e.indice===0)camera.up.lerp(cimaCamera,1-e.aberto).normalize();
+  if(fechamento>.5)camera.up.lerp(cimaCamera,(fechamento-.5)*2).normalize();
+  if(emPalco){direcaoCamera.set(0,0,1);camera.up.set(h>w?1:0,h>w?0:1,0);}
   camera.position.copy(centroCamera).add(direcaoCamera);camera.lookAt(centroCamera);camera.aspect=w/h;
-  inversaCamera.copy(camera.quaternion).invert();const b=caixaTotal;
+  inversaCamera.copy(camera.quaternion).invert();const b=caixaCamera;
   let k=0,maxZ=-Infinity;
   for(let ix=0;ix<2;ix++)for(let iy=0;iy<2;iy++)for(let iz=0;iz<2;iz++){
     auxiliar.set(ix?b.max.x:b.min.x,iy?b.max.y:b.min.y,iz?b.max.z:b.min.z).sub(centroCamera).applyQuaternion(inversaCamera);
     const p=cantos[k++];p[0]=auxiliar.x;p[1]=auxiliar.y;p[2]=auxiliar.z;maxZ=Math.max(maxZ,p[2]);
   }
   const a=areaQuadro;
-  const fracaoX=Math.max(1,a.right-a.left)/w*.8,fracaoY=Math.max(1,a.bottom-a.top)/h*.8;
+  const dentro=(e.indice===1?1-e.mistura:0)+(e.indice+1===1?e.mistura:0);
+  const ocupacao=.8+.06*dentro;
+  const fracaoX=Math.max(1,a.right-a.left)/w*ocupacao,fracaoY=Math.max(1,a.bottom-a.top)/h*ocupacao;
   const tan=Math.tan(camera.fov*Math.PI/360);let min=maxZ+1,max=min+1;
   while(max<1e7){projetarLimites(max,tan,w/h);if(limites.x1-limites.x0<=2*fracaoX&&limites.y1-limites.y0<=2*fracaoY)break;max*=2;}
   for(let i=0;i<28;i++){const d=(min+max)/2;projetarLimites(d,tan,w/h);if(limites.x1-limites.x0<=2*fracaoX&&limites.y1-limites.y0<=2*fracaoY)max=d;else min=d;}
+  if(emPalco){const b=caixaCamera;max=OpenChordPalco.enquadrar([...b.min.toArray(),...b.max.toArray()],areaQuadro,w,h,tan).distancia;}
   projetarLimites(max,tan,w/h);camera.position.copy(centroCamera).addScaledVector(direcaoCamera,max);camera.far=Math.max(5000,max+1000);camera.updateProjectionMatrix();
   camera.projectionMatrix.elements[8]=(limites.x0+limites.x1)/2-((a.left+a.right)/w-1);
   camera.projectionMatrix.elements[9]=(limites.y0+limites.y1)/2-(1-(a.top+a.bottom)/h);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();camera.updateMatrixWorld(true);
   ajustandoOrbita=true;orbita.target.copy(centroCamera);ajustandoOrbita=false;
   sombra.material.opacity=1-e.aberto*.55;sombra.scale.setScalar(1+e.aberto*.15);
-  renderer.setScissorTest(false);renderer.clear();renderer.setScissor(a.left,h-a.bottom,Math.max(0,a.right-a.left),Math.max(0,a.bottom-a.top));renderer.setScissorTest(true);renderer.render(cena,camera);renderer.setScissorTest(false);
+  renderer.setScissorTest(false);renderer.clear();renderer.render(cena,camera);
+  // O canvas inteiro recebe uma máscara contínua; nenhum recorte retangular.
+  canvas.style.maskImage=celular?`linear-gradient(to bottom,transparent ${a.top}px,black ${a.top+96}px,black ${a.bottom-96}px,transparent ${a.bottom}px)`:`linear-gradient(to right,transparent ${a.left}px,black ${a.left+Math.min(220,(a.right-a.left)*.22)}px,black ${a.right-64}px,transparent ${a.right}px)`;
   canvas.style.visibility='';canvas.removeAttribute('aria-busy');
-  atualizarEtiquetas(e);
+  if(!emPalco)atualizarEtiquetas(e);
   const px0=(limites.x0-camera.projectionMatrix.elements[8]+1)*w/2;
   const px1=(limites.x1-camera.projectionMatrix.elements[8]+1)*w/2;
   const py0=(1-limites.y1+camera.projectionMatrix.elements[9])*h/2;
   const py1=(1-limites.y0+camera.projectionMatrix.elements[9])*h/2;
   retanguloAparelho.left=px0;retanguloAparelho.right=px1;retanguloAparelho.top=py0;retanguloAparelho.bottom=py1;
-  for(let i=0;i<anotacoesQuadro.length;i++){
+  for(let i=0;!emPalco && i<anotacoesQuadro.length;i++){
     const r=anotacoesQuadro[i],b=r.medida;if(!r.ativa||!b){r.alfa=0;continue;}
     const c=r.caixa;c.left=b.left+r.lx;c.top=b.top+r.ly;c.right=c.left+b.width;c.bottom=c.top+b.height;
     let conflito=c.left<0||c.right>w||c.top<0||c.bottom>h||OpenChordMontagem.cruzaRetangulo(c,retanguloAparelho);
@@ -279,7 +301,7 @@ function desenhar(agora){
   registrarQuadro(inicio,agora);
   ajustarDpr(performance.now()-inicio);
   if(animacaoExplosao)solicitar();
-  if(perfLigado)window.__verificarQuadro?.();
+  if(perfLigado && !emPalco)window.__verificarQuadro?.();
 }
 document.getElementById('transparent').addEventListener('click',e=>{transparente=!transparente;e.currentTarget.setAttribute('aria-pressed',transparente);solicitar();});
 const observador=new ResizeObserver(redimensionar);
@@ -320,6 +342,6 @@ if(perfLigado)window.__layout=()=>{
   const etiquetas=anotacoesQuadro.filter(r=>visible(r.label)).map(r=>({texto:r.label.textContent,...rectangle(r.label),linha:Array.from(r.linha.subarray(0,r.trechos*4))})).filter(r=>r.x+r.w>0&&r.x<innerWidth&&r.y+r.h>0&&r.y<innerHeight);
   const visiveis=Array.from(document.querySelectorAll(textos+',#dica-controle')).filter(el=>visible(el)&&el.textContent.trim()).map(el=>({texto:el.textContent.trim(),...rectangle(el)})).filter(r=>r.w>0&&r.h>0&&r.y+r.h>0&&r.y<innerHeight&&r.x+r.w>0&&r.x<innerWidth);
   const b=retanguloAparelho;
-  return {aparelho:{x:b.left,y:b.top,w:b.right-b.left,h:b.bottom-b.top},etiquetas,textos:visiveis,
+  return {area:{...areaQuadro},aparelho:{x:b.left,y:b.top,w:b.right-b.left,h:b.bottom-b.top},etiquetas,textos:visiveis,
     y:yQuadro,posicao:estadoAnimado.posicao,cena:estadoAnimado.id,largura:janela.w,altura:janela.h};
 };

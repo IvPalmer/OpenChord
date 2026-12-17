@@ -36,3 +36,7 @@ html.tema-artefato,.tema-artefato body { font-family:'Zalando Sans',sans-serif; 
 .tema-artefato #painel h2 { text-transform:none; letter-spacing:0; font:400 13px 'Overpass Mono',monospace; }
 .tema-artefato select,.tema-artefato .botoes button,.tema-artefato #cores-padrao,.tema-artefato #painel-bt { border-radius:0; background:var(--ground); color:var(--ink); }
 .tema-artefato .cor .amostras button { border-radius:50%; }
+
+html.palco-moldura,html.palco-moldura body{overflow:hidden;overscroll-behavior:none}
+.palco-moldura .artefato nav{display:none}
+.palco-moldura #view,.palco-moldura .artefato iframe{position:fixed;inset:0;width:100%;height:100dvh;border:0}
