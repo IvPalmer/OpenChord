@@ -18,5 +18,5 @@ sintetizador de bolso da Pocket Audio que toca acordes. Responda em português.
 - Clones de terceiros (`refs/`), toolchains e builds ficam fora do git. Instale toolchains em
   ambiente isolado e nada globalmente sem ele concordar.
 - Compras de componentes são decisão dele: liste com links e preços, mas não compre.
-- Versionamento: repo privado `IvPalmer/hichord` (este diretório), por branch + PR. Pesquisa em
+- Versionamento: repo privado `IvPalmer/OpenChord` (este diretório; chamava `IvPalmer/hichord` até 2026-12-16, e o GitHub redireciona o nome antigo), por branch + PR. Pesquisa em
   `docs/research/`, planos em `docs/plans/`, mapa em `index.md`.
