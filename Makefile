@@ -1,6 +1,7 @@
 # Firmware do sintetizador de acordes: o mesmo núcleo para o simulador web e para o ESP32-P4.
 #   make test    testes do núcleo no host (clang++), o alinhamento com o 3D e as cores do simulador (node)
 #   make sim     simulador: build/sim/index.html (abre direto no navegador), com o visualizador 3D ao lado
+#   make site    apresentação: build/site/index.html
 #   make serve   serve o simulador em http://localhost:8000
 #   make esp     compila o firmware da placa (ESP-IDF)
 #   make toolchains   instala emsdk e ESP-IDF em build/toolchains do checkout principal
@@ -17,7 +18,7 @@ SIM_SRC := $(FW)/sim/sim_hal.cpp
 INCLUDES := -I$(FW)/core -I$(FW)/sim -I$(ROOT)/bench/dsp -I$(FW)/esp32p4/main
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 
-.PHONY: test sim serve esp flash toolchains clean
+.PHONY: test sim site serve esp flash toolchains clean
 
 test: $(B)/tests/test_core
 	$(B)/tests/test_core
@@ -87,3 +88,11 @@ toolchains:
 
 clean:
 	rm -rf $(B)/tests $(B)/sim $(B)/esp32p4
+
+# A apresentação reutiliza os artefatos do simulador e a geometria já exportada.
+site: $(B)/site/index.html
+
+$(B)/site/index.html: $(B)/sim/index.html $(wildcard $(ROOT)/site/*)
+	python3 $(ROOT)/site/build_site.py $(B)/sim $(FW)/web/cores.js $(ROOT)/site $@
+	node $(ROOT)/site/test_montagem.js
+	node $(ROOT)/site/test_som.js

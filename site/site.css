@@ -1,0 +1,37 @@
+:root { color-scheme: dark; background: #12100e; color: #f3ead9; font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+#cena { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+main, footer { position: relative; }
+section { padding: 8vh 6vw; }
+.introducao { height: 100svh; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+h1 { font-size: clamp(48px, 6.5vw, 108px); line-height: 1; font-weight: 550; letter-spacing: -.055em; margin: 0 0 28px; }
+p { max-width: 360px; margin: 0; color: #c9bfaf; }
+.rolar { margin-top: 42px; font-size: 14px; color: #e0805f; text-decoration: none; }
+.capitulo { min-height: 90svh; display: flex; flex-direction: column; justify-content: center; }
+h2 { max-width: 380px; font-size: clamp(28px, 3.2vw, 40px); line-height: 1.05; font-weight: 550; letter-spacing: -.035em; margin: 0 0 24px; }
+#tocar { min-height: 100svh; display: flex; flex-direction: column; justify-content: center; }
+footer { padding: 32px 6vw; background: #12100e; font-size: 13px; }
+footer p { max-width: none; }
+footer small { color: #a59888; }
+@media (max-width: 699px) {
+  section { padding: 55svh 7vw 7svh; }
+  .introducao, .capitulo, #tocar { justify-content: flex-end; background: linear-gradient(transparent 40%, #12100ee8 58%, #12100e 100%); }
+  .introducao { padding-top: 55svh; }
+  h1 { font-size: clamp(44px, 12vw, 70px); margin-bottom: 18px; }
+  h2 { margin-bottom: 18px; }
+  p { max-width: 380px; }
+  .rolar { margin-top: 20px; }
+}
+#tocar { pointer-events: none; }
+#tocar button, #tocar input { pointer-events: auto; }
+#tocar button { font: inherit; color: #f3ead9; background: #33261e; border: 1px solid #79523f; border-radius: 24px; padding: 10px 20px; width: fit-content; cursor: pointer; margin: 16px 0; }
+#acorde { font-size: clamp(32px, 4vw, 56px); line-height: 1.1; min-height: 1.1em; }
+#modo, #ajuda-tocar, #msg, .explosao { font-size: 14px; }
+#msg { color: #e0805f; }
+.explosao { display: flex; flex-direction: column; max-width: 280px; }
+#explode { accent-color: #e0805f; width: 220px; }
+#dica-controle { position: fixed; z-index: 4; max-width: 280px; padding: 10px 14px; border-radius: 8px; background: #241d17f5; color: #f3ead9; font-size: 13px; pointer-events: none; }
+/* O conteúdo deixa passar o gesto até o canvas; os comandos mantêm o próprio alvo. */
+main { pointer-events: none; }
+a, button, input { pointer-events: auto; }

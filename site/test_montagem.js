@@ -1,0 +1,45 @@
+// A geometria exportada é a referência: uma peça nova exige um capítulo explícito.
+const fs = require('node:fs');
+const path = require('node:path');
+const { PASSOS, explodir, linhaDoTempo } = require('./montagem.js');
+const html = fs.readFileSync(path.join(__dirname, '../build/sim/visualizador.html'), 'utf8');
+const cfg = JSON.parse(html.match(/<script type="application\/json" id="dados">(.*?)<\/script>/s)[1]).configs[0];
+let n = 0, falhas = 0;
+const check = (ok, msg) => { n++; if (!ok) { falhas++; console.log('  FALHOU ' + msg); } };
+const nomes = PASSOS.flatMap((p) => p.pecas);
+for (const o of cfg.objetos) {
+  check(nomes.filter((nome) => nome === o.nome).length === 1, `${o.nome}: exatamente um capítulo`);
+  const indice = PASSOS.findIndex((p) => p.pecas.includes(o.nome));
+  const vetor = explodir(o, indice);
+  check(vetor.length === 3 && vetor.every(Number.isFinite), `${o.nome}: vetor finito`);
+  if (o.nome === 'casco') check(vetor.every((v) => v === 0), 'casco parado');
+  else check(vetor[2] === 16 + 18 * indice, `${o.nome}: altura por capítulo`);
+}
+for (const nome of nomes) check(cfg.objetos.some((o) => o.nome === nome), `${nome}: existe no CAD`);
+for (const p of [-1, 0, 1, 2]) check(linhaDoTempo(p, nomes.length).every((t) => t === (p <= 0 ? 0 : 1)), `extremo ${p}`);
+for (const sobreposicao of [1, 3, 5]) {
+  let anterior = linhaDoTempo(0, nomes.length, sobreposicao);
+  const entradas = Array(nomes.length).fill(null);
+  for (let k = 1; k <= 1000; k++) {
+    const tempos = linhaDoTempo(k / 1000, nomes.length, sobreposicao);
+    check(tempos.every((t, i) => Number.isFinite(t) && t >= anterior[i] && t >= 0 && t <= 1), 'progresso monotônico e limitado');
+    check(tempos.every((t, i) => i === 0 || tempos[i - 1] >= t), 'ordem dos PASSOS');
+    tempos.forEach((t, i) => { if (t > 0 && entradas[i] === null) entradas[i] = k; });
+    check(tempos.filter((t) => t > 0 && t < 1).length <= sobreposicao, 'janela de peças simultâneas');
+    anterior = tempos;
+  }
+  check(entradas.every((v, i) => v !== null && (i === 0 || v > entradas[i - 1])), 'ordem estrita de entrada');
+}
+check(Math.abs(linhaDoTempo(.25, 1)[0] - .0625) < 1e-9, 'easing cúbico');
+const { controle, explosao } = require('./montagem.js');
+for (let i = 1; i <= 7; i++) check(JSON.stringify(controle(`tecla_${i}`)) === JSON.stringify({ t: 'key', i: i - 1 }), 'tecla na ordem física');
+for (let i = 1; i <= 3; i++) check(JSON.stringify(controle(`funcao_${i}`)) === JSON.stringify({ t: 'fn', i: i - 1 }), 'função na ordem física');
+for (const nome of ['knob_encoder', 'ky040']) check(controle(nome).t === 'enc', 'encoder');
+check(controle('ky023').t === 'joy', 'joystick');
+for (const nome of ['casco', 'oled', 'tecla_0', 'tecla_8', 'funcao_4', 'tecla_1_extra']) check(controle(nome) === null, 'objeto sem controle');
+for (const t of [0, .25, .5, 1]) for (const e of [0, .3, 1]) {
+  const v = explosao(t, e);
+  check(v >= e && v >= 1 - t && (v === e || v === 1 - t), 'máximo do scroll e do usuário');
+}
+console.log(`montagem: ${n} verificações, ${falhas} falhas`);
+process.exit(falhas ? 1 : 0);
