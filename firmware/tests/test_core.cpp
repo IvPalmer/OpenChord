@@ -5998,7 +5998,8 @@ static void test_seq_hints_and_modes() {
   printf("seq: legendas no simulador e os outros modos com o SEQ (issue #8)\n");
   const char* click = control_hint(kHintJoyClick, kModeSeq);
   CHECK(strstr(click, "toca e para") && strstr(click, "segurar 0,5 s: tocando, grava ao vivo") &&
-        strstr(click, "HOLD + clique: liga") && strstr(click, "SOM + clique: pausa"));
+        strstr(click, "HOLD + clique: liga") && strstr(click, "SOM + clique: pausa") &&
+        strstr(click, "apaga o padrão") && strstr(click, "segurar ← →: o cursor"));
   CHECK(strstr(control_hint(kHintModo, kModeSeq), "passo do SEQ"));
   CHECK(!strstr(control_hint(kHintJoyClick, kModeChord), "SEQ"));
   Bench b;

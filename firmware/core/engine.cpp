@@ -76,12 +76,13 @@ const char* control_hint(int control, int m) {
     if (m == kModeLoop) return "clique (ao soltar): arma, fecha o loop, soma na trilha, toca; segurar 0,5 s: para";
     if (m == kModeSeq)
       return "clique (ao soltar): toca e para; segurar 0,5 s: tocando, grava ao vivo e volta a só tocar "
-             "(parado: passo a passo); HOLD + clique: liga; SOM + clique: pausa";
+             "(parado: passo a passo); HOLD + clique: liga; SOM + clique: pausa (segurar 0,5 s: apaga o padrão); "
+             "no passo a passo, segurar ← →: o cursor";
     return "clique: STOP; com tecla: trava o acorde";
   }
   if (control == kHintModo) {
     if (m == kModeLoop) return "toque: próximo modo; + girar: trilha do loop (T1–T4)";
-    if (m == kModeSeq) return "toque: próximo modo; + girar: passo do SEQ (o cursor)";
+    if (m == kModeSeq) return "toque: próximo modo; + girar: passo do SEQ (o cursor, até o passo novo)";
     return "toque: próximo modo; + girar: parâmetro do modo";
   }
   return "";
