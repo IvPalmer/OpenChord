@@ -3,3 +3,5 @@ dependencies:
   idf: ">=6.1"
   # Driver do codec ES8311 da placa (alto-falante, via NS4150B).
   espressif/esp_codec_dev: "^1.3"
+  # USB composta no OTG Full-Speed (issue #7): o TinyUSB e a camada da Espressif (PHY e tarefa).
+  espressif/esp_tinyusb: "^3.0.1"

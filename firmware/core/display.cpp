@@ -49,6 +49,14 @@ static void battery(Display& d, int x, int y, int pct) {
   d.fill(x + 2, y + 2, 10 * clampi(pct, 0, 100) / 100, 3);
 }
 
+// O símbolo da USB (o tridente), 7×7: um computador montou o aparelho (issue #7).
+static void usb_icon(Display& d, int x, int y) {
+  static const uint8_t rows[7] = {0x08, 0x1C, 0x49, 0x49, 0x2A, 0x1C, 0x08};
+  for (int r = 0; r < 7; r++)
+    for (int c = 0; c < 7; c++)
+      if (rows[r] & (0x40 >> c)) d.pixel(x + c, y + r);
+}
+
 // Marca de andamento no canto direito, como na partitura: semínima = 120. Devolve o x onde começa.
 int tempo_mark(Display& d, int y, int bpm) {
   char num[8];
@@ -468,18 +476,23 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
     return;
   }
   char buf[32];
-  // Cabeçalho: modo, modo do joystick (fora do PADRAO, nos modos de acorde), hold, fone, bateria. Sem
-  // espaço antes da bateria, o FONE sai (a troca do fone já tem aviso).
+  // Cabeçalho: modo, modo do joystick (fora do PADRAO, nos modos de acorde), hold, fone, USB, bateria.
+  // Sem espaço antes da bateria, o FONE sai (a troca do fone já tem aviso); a USB tem lugar fixo.
   int x = d.label(0, 0, mode_name(e.mode)) + 3;
   if (e.mode != kModeNote && e.joy_map != kMapDefault) x += d.label(x, 0, joy_map_tag(e.joy_map)) + 3;
   if (e.hold) x += d.label(x, 0, "HOLD") + 3;
-  if (in.jack_inserted && x + Display::text_width("FONE") <= 108) x += d.text(x, 1, "FONE") + 2;
+  int right = 108;  // até onde vai o texto antes da bateria
+  if (e.usb) {
+    usb_icon(d, 101, 1);
+    right = 99;
+  }
+  if (in.jack_inserted && x + Display::text_width("FONE") <= right) x += d.text(x, 1, "FONE") + 2;
   // Bateria baixa: o ícone pisca (meio segundo aceso, meio apagado).
   if (e.battery != kBatteryLow || e.blink) battery(d, 110, 1, in.battery_pct);
   {
     StrBuf b(buf, sizeof buf);
     b.add_int(in.battery_pct);
-    int bx = 108 - Display::text_width(buf);
+    int bx = right - Display::text_width(buf);
     if (bx >= x) d.text(bx, 1, buf);  // sem espaço (HOLD e FONE com um modo longo), só o ícone
   }
 
