@@ -3823,8 +3823,22 @@ static void test_power_blocks() {
     char v[16];
     Engine::menu_value(b.dev.engine(), kMiUsb, v, sizeof v);
     CHECK_STR(v, "conectado");
+    // No cabeçalho, o símbolo da USB em x 101–107 (o tridente: a ponta no meio, x 104, y 1), e o
+    // número da bateria encosta nele; sem a USB, a coluna fica vazia e o número volta para perto do ícone.
+    b.hal.set_battery_mv(4100);
+    b.run(1100);
+    auto column = [&](int x) { return b.dev.framebuffer()[x] & 0xFE; };  // page 0, linhas 1–7
+    auto lit = [&](int x0, int x1) {
+      int n = 0;
+      for (int x = x0; x <= x1; x++) n += column(x) != 0;
+      return n;
+    };
+    CHECK(column(104) == 0xFE && column(101) == 0x18 && column(107) == 0x18);
+    CHECK(column(100) == 0 && column(108) == 0 && lit(93, 99) > 0);
     b.hal.set_usb(false);
-    CHECK(!sleeps_after(b, 59000));
+    b.run(100);
+    CHECK(column(104) != 0xFE && lit(101, 107) > 0 && lit(110, 125) > 10);
+    CHECK(!sleeps_after(b, 58900));
     CHECK(sleeps_after(b, 2000));
   }
   {

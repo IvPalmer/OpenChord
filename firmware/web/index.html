@@ -92,7 +92,7 @@
 
       <div id="jack-fone" class="porta jack"><span class="dica placa">fone e linha (chave no GPIO46); clique: põe ou tira o plugue</span></div>
       <div class="porta jack"><span class="dica placa">MIDI out, TRS tipo A</span></div>
-      <div id="usbc" class="porta lado"><span class="dica placa">USB-C (HW-189): carga pelo MH-CD42 e dados no GPIO26/27 (USB OTG; o firmware ainda não usa)</span></div>
+      <div id="usbc" class="porta lado"><span class="dica placa">USB-C (HW-189): carga pelo MH-CD42 e dados no GPIO26/27 (USB OTG: serial, áudio e MIDI)</span></div>
       <div id="chave" class="porta lado"><span class="dica placa">chave liga/desliga</span></div>
       <i class="parafuso"></i><i class="parafuso"></i><i class="parafuso"></i><i class="parafuso"></i>
     </div>
@@ -140,7 +140,7 @@
     </section>
 
     <section>
-      <h3>USB <small>computador montou o aparelho (TinyUSB): não dorme</small></h3>
+      <h3>USB <small>computador montou o aparelho (TinyUSB): não dorme, e o MIDI sai também pela USB</small></h3>
       <label class="chk"><input type="checkbox" id="usb"> computador conectado</label>
     </section>
 
@@ -150,6 +150,7 @@
         <button id="midi-on">Ativar Web MIDI</button>
         <select id="midi-out" disabled><option>sem saída</option></select>
         <span id="midi-status"></span>
+        <span id="midi-port"></span>
         <span id="midi-clock"></span>
       </div>
       <ol class="midi-log" id="midi-log"></ol>

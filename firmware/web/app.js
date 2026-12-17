@@ -474,7 +474,17 @@
     $('#jack-fone').classList.toggle('plugado', e.target.checked);
   });
   $('#jack-fone').addEventListener('click', () => $('#jack').click());
-  $('#usb').addEventListener('change', (e) => send({ t: 'usb', v: e.target.checked ? 1 : 0 }));
+  // USB ligada: a saída Web MIDI faz o papel da porta USB-MIDI do aparelho (o navegador não tem como
+  // receber o áudio UAC2 nem abrir a serial). Os bytes são os mesmos do TRS, como na placa.
+  function usbView() {
+    const on = $('#usb').checked;
+    $('#midi-port').textContent = on ? 'Web MIDI = a porta USB-MIDI "OpenChord MIDI" (e o TRS)' : 'Web MIDI = o jack TRS';
+    if (gpioCells.usb) gpioCells.usb.rd.textContent = on ? 'montada: serial, áudio e MIDI' : 'sem computador';
+  }
+  $('#usb').addEventListener('change', (e) => {
+    send({ t: 'usb', v: e.target.checked ? 1 : 0 });
+    usbView();
+  });
   // Depois de mexer num controle do painel o foco volta para a página; senão as setas e os
   // números ficariam com ele e o aparelho pararia de responder ao teclado.
   ['#variant', '#bat', '#jack', '#usb', '#midi-out'].forEach((q) => $(q).addEventListener('change', (e) => e.target.blur()));
@@ -529,7 +539,7 @@
       gpioCells[id] = { lv: tr.querySelector('.lv'), rd: tr.querySelector('.rd') };
     }
     gpioCells.usb.lv.textContent = '–';
-    gpioCells.usb.rd.textContent = 'ainda sem uso (issue #7)';
+    usbView();
   }
   const lvl = (h) => (h ? '<span class="lvl-h">H</span>' : '<span class="lvl-l">L</span>');
   const kv = (pairs) => pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
