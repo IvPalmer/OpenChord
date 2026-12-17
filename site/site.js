@@ -1,13 +1,10 @@
 const canvas = document.getElementById('cena');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.75 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.setClearColor('#ece3d3', 0);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.autoUpdate = false;
-// VSM aplica o raio de desfoque; o PCFSoft ignora esse parâmetro.
-renderer.shadowMap.type = THREE.VSMShadowMap;
+renderer.shadowMap.enabled = false;
 const cena = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
 camera.up.set(0, 1, 0);
@@ -26,17 +23,10 @@ estudio.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
 cena.add(new THREE.HemisphereLight(0xffffff, 0xbfc2c8, .25));
 const principal = new THREE.DirectionalLight(0xffffff, 2.1);
 // +Y é o alto da tela nas vistas tocáveis: a sombra cai para baixo.
-principal.position.set(0, 100, 420); principal.castShadow = true;
+principal.position.set(0, 100, 420);
 principal.target.position.set(0, 0, 25); cena.add(principal.target);
-principal.shadow.radius = 4;
-principal.shadow.blurSamples = 16;
-principal.shadow.intensity = .5;
 const preenchimento = new THREE.DirectionalLight(0xfff8eb, .65); preenchimento.position.set(0, -40, 400); cena.add(preenchimento);
 const recorte = new THREE.DirectionalLight(0xffffff, .8); recorte.position.set(0, 180, 240); cena.add(recorte);
-const resolucao = matchMedia('(pointer: coarse)').matches ? 512 : 1024;
-principal.shadow.mapSize.set(resolucao, resolucao);
-Object.assign(principal.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 1, far: 700 });
-principal.shadow.bias = -.0004; principal.shadow.normalBias = .15;
 cena.add(principal);
 function acabamento(c, nome) {
   if (nome === 'parafusos_tampa') return { metalness: .65, roughness: .62, envMapIntensity: .25, clearcoat: 0 };
@@ -58,6 +48,7 @@ cena.add(aparelho);
 const { PASSOS, explodir } = OpenChordMontagem;
 const nomes = PASSOS.flatMap((p) => p.pecas);
 const objetos = new Map();
+const chamadasMalhas={antes:0,depois:0};
 const binario = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 for (const objeto of cfg.objetos) {
   const grupo = new THREE.Group();
@@ -85,15 +76,42 @@ for (const objeto of cfg.objetos) {
       : /^tecla_/.test(objeto.nome) ? new THREE.Color(malha.c === 'plastic_black' ? '#121211' : '#fff2d8') : cor.clone();
     const material = new THREE.MeshPhysicalMaterial({ color: corVisual, ...acabamento(malha.c, objeto.nome), opacity: malha.a, transparent: malha.a < 1, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geometria, material);
-    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.forceSinglePass = true;
     mesh.userData = { nome: objeto.nome, corCAD: cor.clone(), corApresentacao: corVisual.clone(), corEscolhida: corVisual.clone(), alfaCAD: malha.a, corNome: malha.c };
     grupo.add(mesh);
   }
   if (objeto.nome === 'ky023') detalharJoystick(grupo);
   if (objeto.nome === 'knob_encoder') marcarKnob(grupo, objeto.caixa);
+  chamadasMalhas.antes+=grupo.children.length;
+  fundirEstaticas(grupo);
+  chamadasMalhas.depois+=grupo.children.length;
   const passo = PASSOS.findIndex((p) => p.pecas.includes(objeto.nome));
   objetos.set(objeto.nome, { dados: objeto, grupo, deslocamento: explodir(objeto, passo) });
   aparelho.add(grupo);
+}
+function fundirEstaticas(grupo) {
+  const lotes=new Map();
+  for(const mesh of [...grupo.children]){
+    if(!mesh.isMesh)continue;
+    const m=mesh.material,key=mesh.userData.corNome+'|'+JSON.stringify(m.toJSON())+'|'+Object.keys(mesh.geometry.attributes).join(',');
+    // UUID não descreve acabamento; materiais idênticos podem compartilhar a mesma chamada.
+    const chave=key.replace(/"uuid":"[^"]+",?/g,'');
+    if(!lotes.has(chave))lotes.set(chave,[]);lotes.get(chave).push(mesh);
+  }
+  for(const lista of lotes.values()){
+    if(lista.length<2)continue;
+    const geometrias=[];let total=0;
+    for(const mesh of lista){mesh.updateMatrix();const g=(mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone()).applyMatrix4(mesh.matrix);geometrias.push(g);total+=g.attributes.position.count;}
+    const geo=new THREE.BufferGeometry();
+    for(const nome of Object.keys(geometrias[0].attributes)){
+      const tamanho=geometrias[0].attributes[nome].itemSize,dados=new Float32Array(total*tamanho);let offset=0;
+      for(const g of geometrias){dados.set(g.attributes[nome].array,offset);offset+=g.attributes[nome].array.length;}
+      geo.setAttribute(nome,new THREE.BufferAttribute(dados,tamanho));
+    }
+    const primeiro=lista[0];primeiro.geometry.dispose();primeiro.geometry=geo;primeiro.position.set(0,0,0);primeiro.rotation.set(0,0,0);primeiro.scale.set(1,1,1);
+    for(const mesh of lista.slice(1)){grupo.remove(mesh);mesh.geometry.dispose();mesh.material.dispose();}
+    for(const g of geometrias)g.dispose();
+  }
 }
 function detalhe(grupo, geometria, cor, nome, rugosidade = .68) {
   const corBase = new THREE.Color(cor);
@@ -102,7 +120,7 @@ function detalhe(grupo, geometria, cor, nome, rugosidade = .68) {
   const material = new THREE.MeshPhysicalMaterial({ color: corBase, roughness: rugosidade, clearcoat: .12 });
   const mesh = new THREE.Mesh(geometria, material);
   mesh.userData = { nome, corCAD: corBase.clone(), corEscolhida: corBase.clone(), alfaCAD: 1, corNome: 'detalhe' };
-  mesh.castShadow = mesh.receiveShadow = true; grupo.add(mesh); return mesh;
+  mesh.forceSinglePass = true; grupo.add(mesh); return mesh;
 }
 function detalharJoystick(grupo) {
   const c = grupo.userData.capa, h = c.topo - c.base, r = c.raio;
@@ -127,18 +145,20 @@ cena.remove(aparelho);
 pivo.add(aparelho);
 cena.add(pivo);
 aparelho.position.set(-cfg.externo[0] / 2, -cfg.externo[1] / 2, 0);
-const sombraCanvas = document.createElement('canvas');
-sombraCanvas.width = sombraCanvas.height = 128;
-const contexto = sombraCanvas.getContext('2d');
-const gradiente = contexto.createRadialGradient(64, 64, 0, 64, 64, 64);
-gradiente.addColorStop(0, 'rgba(0,0,0,0.32)');
-gradiente.addColorStop(.35, 'rgba(0,0,0,0.14)');
-gradiente.addColorStop(1, 'rgba(0,0,0,0)');
-contexto.fillStyle = gradiente;
-contexto.fillRect(0, 0, 128, 128);
-const sombra = new THREE.Mesh(new THREE.PlaneGeometry(235, 190), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sombraCanvas), transparent: true, depthWrite: false }));
-sombra.position.z = -3;
-cena.add(sombra);
+// A silhueta é projetada uma vez; não há passe de sombra durante a animação.
+const sombraCanvas = document.createElement('canvas'); sombraCanvas.width=sombraCanvas.height=256;
+const contexto=sombraCanvas.getContext('2d'); contexto.fillStyle='#000';
+for(const o of cfg.objetos){
+  if(o.nome!=='casco' && o.nome!=='tampa')continue;
+  for(const m of o.malhas){
+    const p=new Int16Array(binario(m.p)),idx=m.i32?new Uint32Array(binario(m.i)):new Uint16Array(binario(m.i));
+    for(let i=0;i<idx.length;i+=3){contexto.beginPath();for(let k=0;k<3;k++){const j=idx[i+k]*3,x=28+p[j]/cfg.escala/cfg.externo[0]*200,y=28+p[j+1]/cfg.escala/cfg.externo[1]*200;if(k===0)contexto.moveTo(x,y);else contexto.lineTo(x,y);}contexto.closePath();contexto.fill();}
+  }
+}
+const sombraSuave=document.createElement('canvas');sombraSuave.width=sombraSuave.height=256;
+const ctxSombra=sombraSuave.getContext('2d');ctxSombra.filter='blur(13px)';ctxSombra.globalAlpha=.24;ctxSombra.drawImage(sombraCanvas,0,0);
+const sombra=new THREE.Mesh(new THREE.PlaneGeometry(cfg.externo[0]*1.28,cfg.externo[1]*1.28),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sombraSuave),transparent:true,depthWrite:false,opacity:1}));
+sombra.position.z=-3;sombra.renderOrder=-1;cena.add(sombra);
 
 let cores = {};
 function aplicarCores(mensagem, gravar = true) {
@@ -173,17 +193,12 @@ function solicitar() {
   if (!pendente) { pendente = true; requestAnimationFrame(desenhar); }
 }
 function redimensionar() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)').matches ? 1.75 : 2));
+  dprAtual=Math.min(dprAtual,devicePixelRatio,1.5);renderer.setPixelRatio(dprAtual);
   renderer.setSize(innerWidth, innerHeight, false);
   if (typeof layoutPronto !== 'undefined' && layoutPronto) medirLayout();
   solicitar();
 }
-let fimScroll;
-function rolar() {
-  clearTimeout(fimScroll); rolando = true;
-  fimScroll = setTimeout(terminarScroll, 140); solicitar();
-}
-function terminarScroll() { rolando = false; solicitar(); }
+function rolar() { scrollAlvo = scrollY; solicitar(); }
 addEventListener('scroll', rolar, { passive: true });
 addEventListener('resize', redimensionar);
 addEventListener('message', (e) => aplicarCores(e.data));
@@ -206,10 +221,11 @@ function anotacao(texto) {
   camadaEtiquetas.appendChild(el); return { el, label, fios, ponto, colchete, p: {x:0,y:0}, lx:0, ly:0, medida:null };
 }
 function mostrarAnotacao(r, visivel) {
+  if(r.el.hidden === !visivel && r.el.style.display === (visivel ? 'block' : 'none')) return;
   r.el.hidden = !visivel; r.el.style.display = visivel ? 'block' : 'none';
 }
 function segmento(el, x, y, xx, yy) {
-  el.style.transform = `translate(${x}px,${y}px) rotate(${Math.atan2(yy-y,xx-x)}rad) scaleX(${Math.hypot(xx-x,yy-y)})`;
+  el.style.transform = `translate3d(${x}px,${y}px,0) rotate(${Math.atan2(yy-y,xx-x)}rad) scaleX(${Math.hypot(xx-x,yy-y)})`;
 }
 function ligar(r, p, lado = 'left') {
   const b = r.medida;
@@ -218,7 +234,7 @@ function ligar(r, p, lado = 'left') {
   const y = lado === 'top' ? top+b.height+6 : top+b.height/2;
   const cotovelo = lado === 'top' ? x : (x+p.x)/2;
   segmento(r.fios[0],x,y,cotovelo,y); segmento(r.fios[1],cotovelo,y,cotovelo,p.y); segmento(r.fios[2],cotovelo,p.y,p.x,p.y);
-  r.ponto.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-50%)`;
+  r.ponto.style.transform = `translate3d(${p.x}px,${p.y}px,0) translate(-50%,-50%)`;
 }
 const rotulos = new Map(Object.entries(OpenChordMontagem.ETIQUETAS).map(([nome, texto]) => [nome, anotacao(texto)]));
 const chamadas = [
@@ -244,7 +260,7 @@ function atualizarEtiquetas(estado) {
       projetar(r.id==='buttons'?'funcao_1':'tecla_6',0,pontoA);
       projetar(r.id==='buttons'?'funcao_3':'tecla_7',0,pontoB);
       const s=r.colchete.style;s.display='block';
-      s.transform=`translate(${r.id==='buttons'?pontoA.x:pontoB.x+38*innerWidth/1536}px,${r.id==='buttons'?Math.min(pontoA.y,pontoB.y)-45*innerHeight/1024:pontoA.y}px)`;
+      s.transform=`translate3d(${r.id==='buttons'?pontoA.x:pontoB.x+38*innerWidth/1536}px,${r.id==='buttons'?Math.min(pontoA.y,pontoB.y)-45*innerHeight/1024:pontoA.y}px,0)`;
       s.width=r.id==='buttons'?`${pontoB.x-pontoA.x}px`:'18px';s.height=r.id==='buttons'?'16px':`${Math.max(1,pontoB.y-pontoA.y)}px`;
       s.borderWidth=r.id==='buttons'?'1px 1px 0':'1px 1px 1px 0';
     }
@@ -258,7 +274,7 @@ function atualizarEtiquetas(estado) {
     if(r.el.hidden) continue;
     const x=innerWidth-(innerWidth<1000?164:210);
     y=Math.max(y,Math.min(r.p.y,innerHeight*.9-faltam*48));faltam--;
-    r.lx=x;r.ly=y;r.label.style.transform=`translate(${x}px,${y}px)`;y+=r.medida.height+18;
+    r.lx=x;r.ly=y;r.label.style.transform=`translate3d(${x}px,${y}px,0)`;y+=r.medida.height+18;
     ligar(r,r.p,'right');r.colchete.style.display='none';
   }
 }

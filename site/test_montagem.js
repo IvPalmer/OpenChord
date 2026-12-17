@@ -188,7 +188,10 @@ for (const [w,h] of [[1440,900],[390,844]]) {
     const areaTexto = areaLivre(w,h,textos,celular);
     const area = require('./montagem.js').reservarEtiquetas(areaTexto,w,celular,require('./montagem.js').etiquetasDoEstado(e).length>0), caixas = new Map(), inteira = new THREE.Box3();
     for (const [nome,b] of caixasCad) {
-      const atual = b.clone().translate(new THREE.Vector3(...vertices.get(nome).deslocamento).multiplyScalar(require('./montagem.js').separacaoPeca(e.aberto,nomes.indexOf(nome),nomes.length)));
+      const pose=require('./montagem.js').posePeca(e.aberto,nome,e.indice===5),centroPeca=b.getCenter(new THREE.Vector3());
+      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.rx,pose.ry,pose.rz));
+      const pos=new THREE.Vector3(pose.x,pose.y,pose.z).add(centroPeca).sub(centroPeca.clone().applyQuaternion(q));
+      const atual=b.clone().applyMatrix4(new THREE.Matrix4().compose(pos,q,new THREE.Vector3(1,1,1)));
       caixas.set(nome,atual); inteira.union(atual);
     }
     const alvo = (i) => {
@@ -276,7 +279,7 @@ for (const largura of [1440,390]) {
     check(vm.runInContext('[...rotulos.values(),...chamadas].every(r=>r.el.hidden ? r.el.style.display === "none" : r.el.style.display === "block")',ambienteEtiquetas), 'visibilidade real de todas as anotações');
     if(i>0 && i<CENAS.length-1 && largura===1440) {
       const visiveis=vm.runInContext('[...rotulos.values()].filter(r=>!r.el.hidden)',ambienteEtiquetas);
-      check(visiveis.length===etiquetas(CENAS[i].id).length && visiveis.every((r)=>r.label.style.transform.startsWith('translate(')), 'cada passo mostra rótulos posicionados fora da origem');
+      check(visiveis.length===etiquetas(CENAS[i].id).length && visiveis.every((r)=>r.label.style.transform.startsWith('translate3d(')), 'cada passo mostra rótulos posicionados fora da origem');
     }
     if(largura===390) check(vm.runInContext('[...rotulos.values()].every(r=>r.el.hidden)',ambienteEtiquetas), 'celular não desenha etiquetas flutuantes');
   }
@@ -289,7 +292,7 @@ for(let i=0;i<nomes.length;i++) {
 }
 check(separacaoPeca(.2,0,nomes.length)>separacaoPeca(.2,nomes.length-1,nomes.length),'atraso escalonado entre primeira e última peça');
 const animacaoFonte=fs.readFileSync(path.join(__dirname,'animacao.js'),'utf8');
-const quadro=animacaoFonte.slice(animacaoFonte.indexOf('function desenhar('),animacaoFonte.indexOf('let ultimoEncoder'));
+const quadro=animacaoFonte.slice(animacaoFonte.indexOf('function desenhar('),animacaoFonte.indexOf("document.getElementById('transparent')"));
 check(!/getBoundingClientRect|offsetHeight|querySelector|new THREE\./.test(quadro),'quadro sem leitura de layout nem novos objetos THREE');
 const etiquetasFonte=fonteSite.slice(fonteSite.indexOf('function atualizarEtiquetas('),fonteSite.indexOf('const PETG'));
 check(!/getBoundingClientRect|offsetHeight|new THREE\.|style\.left|style\.top/.test(etiquetasFonte),'etiquetas usam cache e transform');
@@ -310,11 +313,11 @@ const secoesTeste=CENAS.map((c,i)=>({id:c.id,getBoundingClientRect(){if(bloquear
 const contextoQuadro={
   THREE,cfg,objetos:objetosTeste,nomes,pivo:raizTeste,camera:camTeste,cena:new THREE.Scene(),
   OpenChordMontagem:require('./montagem.js'),document:documentoTeste,secoesCenas:secoesTeste,innerWidth:1440,innerHeight:960,scrollY:0,
-  window:{},location:{search:'?perf=1'},URLSearchParams,performance,console,
+  devicePixelRatio:1,window:{},location:{search:'?perf=1'},URLSearchParams,performance,console,
   pressionados:new Map(),anguloEncoder:0,joyX:0,joyY:0,direcaoOrbita:null,ajustandoOrbita:false,orbita:{target:new THREE.Vector3()},
-  grosseiro:{matches:false},movimentoReduzido:{matches:false},canvas:{style:{}},pendente:false,animacaoExplosao:null,eUsuario:0,
+  grosseiro:{matches:false},movimentoReduzido:{matches:false},canvas:{style:{},setAttribute(){},removeAttribute(){}},sombra:{material:{},scale:{setScalar(){}}},pendente:false,animacaoExplosao:null,eUsuario:0,
   solicitar(){},redimensionar(){},atualizarExplosao(){},atualizarPivos(){},iniciarTelaSilenciosa(){},
-  renderer:{shadowMap:{},setScissorTest(){},clear(){},setScissor(){},render(){rendersTeste++;}},
+  renderer:{info:{render:{calls:35}},shadowMap:{},setSize(){},setPixelRatio(){},compile(){},setScissorTest(){},clear(){},setScissor(){},render(){rendersTeste++;}},
 };
 vm.createContext(contextoQuadro);
 vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function tocarVisivel('),tocarFonte.indexOf('const dica')),contextoQuadro);
@@ -322,7 +325,30 @@ vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function projetar('),tocarF
 vm.runInContext(fonteSite.slice(fonteSite.indexOf('const camadaEtiquetas'),fonteSite.indexOf('const PETG')),contextoQuadro);
 vm.runInContext(animacaoFonte,contextoQuadro);bloquearLayout=true;
 for(let i=0;i<12;i++){contextoQuadro.scrollY=i*220;vm.runInContext(`desenhar(${16+i*16})`,contextoQuadro);}
-check(rendersTeste===12,'quadros de rolagem executados sem leitura de layout');
+check(rendersTeste===14,'quadros de rolagem executados sem leitura de layout');
 check(contextoQuadro.window.__perf.frames===12 && Number.isFinite(contextoQuadro.window.__perf.p95Ms),'medidor perf expõe média e p95');
+const {TRAJETORIAS,posePeca}=require('./montagem.js');
+for(const nome of nomes){
+  const t=TRAJETORIAS[nome];check(t.duracao>0 && t.atraso+t.duracao<=1,'trajetória termina antes do fim');
+  for(const volta of [false,true]){
+    const inicio=posePeca(0,nome,volta),fim=posePeca(1,nome,volta);
+    check(Object.values(inicio).every(v=>v===0),'peça montada sem deslocamento nem rotação');
+    check(Object.values(fim).every(Number.isFinite),'pose final finita');
+  }
+}
+check(contextoQuadro.window.__perf.drawCalls===35 && Number.isFinite(contextoQuadro.window.__perf.gapP95),'perf expõe draw calls e intervalos');
+// Conta a cena construída de verdade antes/depois da fusão, sem inventar medidas de GPU.
+const ctx2d={beginPath(){},moveTo(){},lineTo(){},closePath(){},fill(){},drawImage(){}};
+const contagemContexto={
+  THREE:{...THREE,WebGLRenderer:class{constructor(){this.shadowMap={};}setPixelRatio(){}setClearColor(){}},PMREMGenerator:class{fromScene(){return {texture:new THREE.Texture()};}dispose(){}}},
+  cfg,document:{getElementById(){return {};},createElement(){return {getContext(){return ctx2d;}};}},
+  devicePixelRatio:1,matchMedia(){return {matches:false};},OpenChordMontagem:require('./montagem.js'),OpenChordGeometria:require('./geometria.js'),
+  atob,Uint8Array,Int16Array,Uint16Array,Uint32Array,Float32Array,
+};
+vm.createContext(contagemContexto);
+vm.runInContext(fonteSite.slice(0,fonteSite.indexOf('const montagem =')),contagemContexto);
+const contagem=vm.runInContext('chamadasMalhas',contagemContexto);
+check(contagem.depois<contagem.antes,'fusão reduz chamadas estruturais sem retirar peças');
+console.log(`draw calls estruturais, cena inteira e um passe: ${contagem.antes+1} antes, ${contagem.depois+1} depois (GPU não medida)`);
 console.log(`montagem: ${n} verificações, ${falhas} falhas`);
 process.exit(falhas ? 1 : 0);

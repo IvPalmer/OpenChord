@@ -141,7 +141,21 @@ const OpenChordMontagem = (() => {
     const atraso=n>1?.28*i/(n-1):0,t=Math.max(0,Math.min(1,(p-atraso)/.72));
     return 1-(1-t)**3;
   }
+  const TRAJETORIAS = Object.fromEntries(NOMES.map((nome,i)=>[nome,{
+    atraso: .20*i/(NOMES.length-1), duracao: .64+.04*(i%4),
+    x: (i%2?1:-1)*(10+i%5*3), y: (i%3?1:-1)*(8+i%4*3), z:16+18*PASSOS.findIndex(p=>p.pecas.includes(nome)),
+    rx:(i%2?1:-1)*(3+i%10), ry:(i%3?1:-1)*(3+(i*3)%10), rz:(i%2?1:-1)*(3+(i*7)%10), arco:4+i%5,
+  }]));
+  function posePeca(p,nome,voltando=false,saida={}) {
+    const a=TRAJETORIAS[nome],u=Math.max(0,Math.min(1,(p-a.atraso)/a.duracao));
+    const t=voltando?(u<.5?4*u*u*u:1-(-2*u+2)**3/2):1-(1-u)**3;
+    const v=nome==='casco'?0:t,arco=Math.sin(Math.PI*v)*a.arco;
+    saida.x=a.x*v+arco;
+    saida.y=a.y*v-arco*.6;saida.z=a.z*v+arco;
+    saida.rx=a.rx*v*Math.PI/180;saida.ry=a.ry*v*Math.PI/180;saida.rz=a.rz*v*Math.PI/180;
+    return saida;
+  }
   const explosao = (t, e) => Math.max(1 - t, e);
-  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca };
+  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca, TRAJETORIAS, posePeca };
 })();
 if (typeof module === 'object' && module.exports) module.exports = OpenChordMontagem;
