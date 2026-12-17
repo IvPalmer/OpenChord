@@ -34,23 +34,43 @@ const OpenChordMontagem = (() => {
     return null;
   }
   const CENAS = [
-    { id: 'inicio', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 82 },
+    { id: 'inicio', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 90 },
     { id: 'por-dentro', pecas: [], aberto: 1, casco: .18, azimute: 28, elevacao: 32 },
     { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .18, azimute: 38, elevacao: 40 },
     { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .18, azimute: -25, elevacao: 38 },
     { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .18, azimute: -38, elevacao: 35 },
     { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 20, elevacao: 50 },
-    { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 82 },
+    { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 90 },
   ];
   const ETIQUETAS = {
+    casco: 'enclosure', tampa: 'lid', placa_teclas: 'control board',
     devkit: 'ESP32-P4 · Waveshare DEV-KIT',
-    pcm5102: 'PCM5102 · DAC', tda1308: 'TDA1308 · fone', alto_falante: 'Alto-falante', jack_audio: 'Saída de áudio', jack_midi: 'Saída MIDI',
-    lipo: 'Bateria LiPo', mhcd42: 'MH-CD42 · carga', usbc_painel: 'Entrada USB-C', chave: 'Liga/desliga',
-    tecla_4: '7 capas impressas, uma por grau', chaves_teclas: 'Chaves MX', ky023: 'Joystick KY-023', ky040: 'Encoder KY-040 e knob', oled: 'Tela OLED', funcao_2: 'HOLD, SOM e MODO', mux: 'Multiplexador',
+    pcm5102: 'PCM5102 · DAC', tda1308: 'TDA1308 · headphones', alto_falante: 'speaker', jack_audio: 'audio output', jack_midi: 'MIDI output',
+    lipo: 'LiPo battery', mhcd42: 'MH-CD42 · charging', usbc_painel: 'USB-C input', chave: 'power switch',
+    tecla_4: '7 printed caps, one per degree', chaves_teclas: 'MX switches', ky023: 'KY-023 joystick', ky040: 'KY-040 encoder and knob', oled: 'OLED screen', funcao_2: 'hold, sound and mode', mux: 'multiplexer',
   };
+  const TRADUCOES = {
+    'paralelo': 'parallel', 'lidio': 'Lydian', 'mixo': 'Mixolydian', 'dorico': 'Dorian', 'frigio': 'Phrygian', 'm harm': 'harmonic minor', 'filtro': 'filter',
+    'clique (ao soltar): arma, fecha o loop, soma na trilha, toca; segurar 0,5 s: para': 'click (on release): arm, close loop, overdub, play; hold 0.5 s: stop',
+    'clique: transporte do SEQ (em breve)': 'click: SEQ transport (coming soon)',
+    'clique: STOP; com tecla: trava o acorde': 'click: STOP; with a key: latch chord',
+    'toque: próximo modo; + girar: trilha do loop (T1–T4)': 'tap: next mode; + turn: loop track (T1–T4)',
+    'toque: próximo modo; + girar: parâmetro do modo': 'tap: next mode; + turn: mode parameter',
+  };
+  const traduzir = (texto) => TRADUCOES[texto] ?? texto;
   function etiquetas(id, celular = false) {
     const cena = CENAS.find((c) => c.id === id);
-    return Object.keys(ETIQUETAS).filter((nome) => cena?.pecas.includes(nome)).slice(0, celular ? 5 : 7);
+    const nomes = id === 'por-dentro' ? ['casco', 'devkit', 'placa_teclas', 'tampa'] : Object.keys(ETIQUETAS).filter((nome) => nome !== 'placa_teclas' && cena?.pecas.includes(nome));
+    return nomes.slice(0, celular ? 5 : 7);
+  }
+  function etiquetasDoEstado(estado, celular = false) {
+    // O rótulo pertence ao conjunto aberto, nunca ao aparelho que já começou a fechar.
+    const fechando = estado.indice === CENAS.length - 2 && estado.mistura > 0;
+    return fechando || estado.aberto < .5 ? [] : etiquetas(estado.id, celular);
+  }
+  function reservarEtiquetas(area, largura, celular, ativa) {
+    if (celular || !ativa) return { ...area };
+    return { ...area, right: Math.max(area.left + 1, area.right - (largura < 1000 ? 180 : 230)) };
   }
   // Ajusta a largura projetada real, sem a margem extra da caixa simétrica.
   function enquadrar(pontos, tangente, aspecto, largura, altura = Infinity) {
@@ -65,6 +85,44 @@ const OpenChordMontagem = (() => {
     for (let i = 0; i < 40; i++) { const meio = (minimo + maximo) / 2; if (cabe(meio)) maximo = meio; else minimo = meio; }
     return { distancia: maximo, ...limites(maximo) };
   }
+  function areaLivre(largura, altura, textos, celular, margem = 24) {
+    const visiveis = textos.filter((r) => r.bottom > 0 && r.top < altura);
+    if (!visiveis.length) return { left: 0, top: 0, right: largura, bottom: altura };
+    if (!celular) return { left: Math.min(largura, Math.ceil(Math.max(...visiveis.map((r) => r.right)) + margem)), top: 0, right: largura, bottom: altura };
+    // No celular, escolhe o maior intervalo vertical sem título nem parágrafo.
+    const intervalos = visiveis.map((r) => [Math.max(0, r.top - margem), Math.min(altura, r.bottom + margem)]).sort((a, b) => a[0] - b[0]);
+    let fim = 0, melhor = [0, 0];
+    for (const [inicio, ultimo] of [...intervalos, [altura, altura]]) {
+      if (inicio - fim > melhor[1] - melhor[0]) melhor = [fim, inicio];
+      fim = Math.max(fim, ultimo);
+    }
+    return { left: 0, top: Math.ceil(melhor[0]), right: largura, bottom: Math.floor(melhor[1]) };
+  }
+  function posicaoRolagem(secoes, altura) {
+    const centros = secoes.map((s) => s.top + s.height / 2), meio = altura / 2;
+    let i = 0;
+    while (i < centros.length - 2 && centros[i + 1] < meio) i++;
+    return i + Math.max(0, Math.min(1, (meio - centros[i]) / (centros[i + 1] - centros[i])));
+  }
+  function enquadrarTransicao(pontos, tangente, aspecto, area, largura, altura, preferido = null) {
+    // Resolve o quadro atual inteiro; interpolar distâncias prontas não garante os limites.
+    const ajuste = enquadrar(pontos, tangente, aspecto,
+      Math.max(1, area.right - area.left) / largura * .75,
+      Math.max(1, area.bottom - area.top) / altura * .75);
+    const distancia = Math.max(ajuste.distancia, preferido?.distancia ?? 0);
+    const xs = pontos.map(([x, , z]) => x / ((distancia - z) * tangente * aspecto));
+    const ys = pontos.map(([, y, z]) => y / ((distancia - z) * tangente));
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const margemX = (area.right - area.left) / largura * .25, margemY = (area.bottom - area.top) / altura * .25;
+    const limitar = (v, min, max) => Math.max(min, Math.min(max, v));
+    return { distancia,
+      deslocamentoX: limitar((x0 + x1) / 2 - (preferido?.x ?? (area.left + area.right) / largura - 1),
+        x1 - (2 * area.right / largura - 1) + margemX, x0 - (2 * area.left / largura - 1) - margemX),
+      deslocamentoY: limitar((y0 + y1) / 2 - (preferido?.y ?? 1 - (area.top + area.bottom) / altura),
+        y1 - (1 - 2 * area.top / altura) + margemY, y0 - (1 - 2 * area.bottom / altura) - margemY),
+    };
+  }
+
   function interpolar(posicao) {
     const p = Math.max(0, Math.min(CENAS.length - 1, posicao));
     const i = Math.min(CENAS.length - 2, Math.floor(p)), a = CENAS[i], b = CENAS[i + 1];
@@ -78,6 +136,6 @@ const OpenChordMontagem = (() => {
     return estado;
   }
   const explosao = (t, e) => Math.max(1 - t, e);
-  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar };
+  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas };
 })();
 if (typeof module === 'object' && module.exports) module.exports = OpenChordMontagem;

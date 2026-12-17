@@ -24,7 +24,7 @@ let eUsuario = 0, animacaoExplosao = null;
 const range = document.getElementById('explode');
 function valorExplosao(v) {
   eUsuario = v; range.value = v;
-  document.getElementById('explodir').textContent = v > .5 ? 'Montar' : 'Explodir';
+  document.getElementById('explodir').textContent = v > .5 ? 'Assemble' : 'Explode';
   direcaoOrbita = null;
   solicitar();
 }
@@ -66,9 +66,9 @@ function drawOled(fb) {
 }
 function criarPivo(nome, base) {
   const o = objetos.get(nome), caixa = cfg.objetos.find((o) => o.nome === nome).caixa;
-  const centro = new THREE.Vector3((caixa[0] + caixa[3]) / 2, (caixa[1] + caixa[4]) / 2, base ? caixa[2] : (caixa[2] + caixa[5]) / 2);
-  const eixo = new THREE.Group(); eixo.position.copy(centro);
-  for (const mesh of [...o.grupo.children]) { mesh.position.sub(centro); eixo.add(mesh); }
+  const center = new THREE.Vector3((caixa[0] + caixa[3]) / 2, (caixa[1] + caixa[4]) / 2, base ? caixa[2] : (caixa[2] + caixa[5]) / 2);
+  const eixo = new THREE.Group(); eixo.position.copy(center);
+  for (const mesh of [...o.grupo.children]) { mesh.position.sub(center); eixo.add(mesh); }
   o.grupo.add(eixo); return eixo;
 }
 const eixoEncoder = criarPivo('knob_encoder', false), eixoJoy = criarPivo('ky023', true);
@@ -99,17 +99,25 @@ function atingir(x, y) {
 }
 function projetar(nome, dx = 0) {
   const o = objetos.get(nome), c = cfg.objetos.find((o) => o.nome === nome).caixa;
-  const v = new THREE.Vector3((c[0] + c[3]) / 2 + dx, (c[1] + c[4]) / 2, c[5]);
-  o.grupo.localToWorld(v); v.project(camera);
+  let v;
+  if (c) {
+    v = new THREE.Vector3((c[0] + c[3]) / 2 + dx, (c[1] + c[4]) / 2, c[5]);
+    o.grupo.localToWorld(v);
+  } else {
+    // Casco e tampa vêm sem caixa no JSON; as malhas dão o topo em coordenadas globais.
+    const caixa = new THREE.Box3().setFromObject(o.grupo);
+    v = caixa.getCenter(new THREE.Vector3()); v.x += dx; v.z = caixa.max.z;
+  }
+  v.project(camera);
   return { x: (v.x + 1) * innerWidth / 2, y: (1 - v.y) * innerHeight / 2 };
 }
 function legenda(c) {
-  if (!info) return c.nome;
-  if (c.t === 'key') return `grau ${c.i + 1}`;
-  if (c.t === 'enc') return 'TOM; apertar e girar: escala; clique: menu';
-  if (c.t === 'fn') return ['toque: HOLD; + girar: volume', 'toque: próximo som; + girar: brilho', info.hints?.[d[38] || 0]?.[1] || 'MODO'][c.i];
+  if (!info) return c.t === 'key' ? `key ${c.i + 1}` : c.t === 'fn' ? ['HOLD', 'SOUND', 'MODE'][c.i] : c.t === 'enc' ? 'encoder' : 'joystick';
+  if (c.t === 'key') return `degree ${c.i + 1}`;
+  if (c.t === 'enc') return 'KEY; hold and turn: scale; click: menu';
+  if (c.t === 'fn') return ['tap: HOLD; + turn: volume', 'tap: next sound; + turn: brightness', OpenChordMontagem.traduzir(info.hints?.[d[38] || 0]?.[1]) || 'MODE'][c.i];
   const setas = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
-  return [...(info.joymaps?.[d[80] || 0] || []).map((t, i) => t ? `${setas[i]} ${t}` : '').filter(Boolean), info.hints?.[d[38] || 0]?.[0] || ''].join('; ');
+  return [...(info.joymaps?.[d[80] || 0] || []).map((t, i) => t ? `${setas[i]} ${OpenChordMontagem.traduzir(t)}` : '').filter(Boolean), OpenChordMontagem.traduzir(info.hints?.[d[38] || 0]?.[0]) || ''].join('; ');
 }
 function mostrarDica(c, x, y) {
   dica.hidden = !c;
@@ -124,8 +132,8 @@ canvas.addEventListener('pointerdown', (e) => {
   const c = atingir(e.clientX, e.clientY);
   if (!c) { if (e.pointerType !== 'mouse') e.stopImmediatePropagation(); return; }
   e.stopImmediatePropagation(); e.preventDefault(); canvas.setPointerCapture(e.pointerId); powerOn();
-  const centro = c.t === 'enc' ? projetar('knob_encoder') : c.t === 'joy' ? projetar('ky023') : { x: 0, y: 0 };
-  const s = { c, x0: e.clientX, y0: e.clientY, centro, inicio: performance.now(), moved: 0, mouse: e.pointerType === 'mouse', acc: 0, a: Math.atan2(e.clientY - centro.y, e.clientX - centro.x) };
+  const center = c.t === 'enc' ? projetar('knob_encoder') : c.t === 'joy' ? projetar('ky023') : { x: 0, y: 0 };
+  const s = { c, x0: e.clientX, y0: e.clientY, center, inicio: performance.now(), moved: 0, mouse: e.pointerType === 'mouse', acc: 0, a: Math.atan2(e.clientY - center.y, e.clientX - center.x) };
   dedos.set(e.pointerId, s);
   if (c.t === 'key' || c.t === 'fn') pressionar({ t: c.t, i: c.i }, e.pointerId, true);
   if (c.t === 'enc') {
@@ -139,12 +147,12 @@ canvas.addEventListener('pointermove', (e) => {
   if (!s) { if (e.pointerType === 'mouse') mostrarDica(atingir(e.clientX, e.clientY), e.clientX, e.clientY); return; }
   s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.x0, e.clientY - s.y0));
   if (s.c.t === 'joy' && s.moved > 4) {
-    const ponta = projetar('ky023', 10), centro = projetar('ky023');
-    const R = Math.max(8, Math.hypot(ponta.x - centro.x, ponta.y - centro.y));
-    setJoy((e.clientX - s.centro.x) / R, -(e.clientY - s.centro.y) / R);
+    const ponta = projetar('ky023', 10), center = projetar('ky023');
+    const R = Math.max(8, Math.hypot(ponta.x - center.x, ponta.y - center.y));
+    setJoy((e.clientX - s.center.x) / R, -(e.clientY - s.center.y) / R);
   }
   if (s.c.t === 'enc' && !s.mouse && s.moved > 8) {
-    const a = Math.atan2(e.clientY - s.centro.y, e.clientX - s.centro.x);
+    const a = Math.atan2(e.clientY - s.center.y, e.clientX - s.center.x);
     s.acc += Math.atan2(Math.sin(a - s.a), Math.cos(a - s.a)); s.a = a;
     while (Math.abs(s.acc) >= .4) { const d = Math.sign(s.acc); turn(d); s.acc -= d * .4; }
   }
@@ -215,8 +223,8 @@ addEventListener('blur', () => {
   setJoy(0, 0); mostrarDica(null); solicitar();
 });
 function ajudaTocar() {
-  document.getElementById('ajuda-tocar').textContent = grosseiro.matches ? 'Toque nas teclas; vários dedos valem. Arraste o joystick e gire o knob.' : 'Toque no modelo ou use 1–7, Z/X/C, A/S, D, setas e Enter/Espaço.';
-  document.querySelector('.convite').textContent = grosseiro.matches ? 'Toque nas teclas com os dedos. Role para ver por dentro.' : 'Toque nas teclas. Role para ver por dentro.';
+  document.getElementById('ajuda-tocar').textContent = grosseiro.matches ? 'Tap keys with multiple fingers. Drag the joystick and turn the knob.' : 'Play the model or use 1–7, Z/X/C, A/S, D, arrows and Enter/Space.';
+  document.querySelector('.convite').textContent = grosseiro.matches ? 'Tap a key to play · scroll to open it' : 'Tap a key to play · scroll to open it';
   solicitar();
 }
 grosseiro.addEventListener('change', ajudaTocar);

@@ -1,7 +1,7 @@
 // Copiado de firmware/web/app.js; manter em sincronia com a partida e a memória do simulador.
 let ctx = null, node = null, starting = null, info = null;
 let d = [], chord = '', sounds = [];
-const MODES = ['ACORDE', 'NOTA', 'STRUM', 'ARP', 'REPEAT', 'SEQ', 'LOOP'];
+const MODES = ['chord', 'note', 'strum', 'arp', 'repeat', 'seq', 'loop'];
 const outbox = [];
 const send = (m) => node ? node.port.postMessage(m) : outbox.push(m);
   function b64(s) {
@@ -57,7 +57,7 @@ const send = (m) => node ? node.port.postMessage(m) : outbox.push(m);
     const b = document.getElementById('power');
     if (!ctx) return;
     const on = ctx.state === 'running';
-    b.textContent = on ? 'Som ligado' : paused ? 'Som pausado' : 'Toque para ativar o som';
+    b.textContent = on ? 'Sound on' : paused ? 'Sound paused' : 'Tap to enable sound';
     b.classList.toggle('on', on);
   }
 
@@ -67,7 +67,7 @@ const send = (m) => node ? node.port.postMessage(m) : outbox.push(m);
     starting = (async () => {
       ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
       ctx.onstatechange = audioStatus;
-      if (ctx.sampleRate !== 48000) document.getElementById('msg').textContent = `Aviso: o navegador abriu o áudio a ${ctx.sampleRate} Hz; o núcleo supõe 48 kHz.`;
+      if (ctx.sampleRate !== 48000) document.getElementById('msg').textContent = `Warning: browser audio is running at ${ctx.sampleRate} Hz; the core expects 48 kHz.`;
       try {
         const url = URL.createObjectURL(new Blob([codigoWorklet], { type: 'application/javascript' }));
         try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
@@ -88,7 +88,7 @@ const send = (m) => node ? node.port.postMessage(m) : outbox.push(m);
       send({ t: 'jack', v: 0 });
       send({ t: 'usb', v: 0 });
     })().catch((e) => {
-      document.getElementById('msg').textContent = 'O áudio não iniciou: ' + (e && e.message ? e.message : e);
+      document.getElementById('msg').textContent = 'Audio failed to start: ' + (e && e.message ? e.message : e);
       starting = null;
       node = null;
     });
@@ -122,9 +122,12 @@ function fromWorklet(m) {
     document.getElementById('acorde-inicio').textContent = d[47] ? chord : '';
     document.getElementById('modo').textContent = MODES[d[38]] || '';
     for (let i = 0; i < 7; i++) objetos.get(`tecla_${i + 1}`).grupo.traverse((mesh) => {
-      if (mesh.isMesh) { mesh.material.emissive.set('#e0805f'); mesh.material.emissiveIntensity = d[62] & (1 << i) ? .22 : 0; }
+      if (mesh.isMesh) { const acesa = d[62] & (1 << i);
+        const clara = mesh.userData.corNome === 'plastic_white';
+        mesh.material.emissive.set(acesa ? '#e0805f' : clara ? '#fff2d8' : '#000000');
+        mesh.material.emissiveIntensity = acesa ? .22 : clara ? .12 : 0; }
     });
     solicitar();
   } else if (m.t === 'store') gravarBloco(m.area, m.bytes);
-  else if (m.t === 'error') document.getElementById('msg').textContent = 'Erro no núcleo: ' + m.msg;
+  else if (m.t === 'error') document.getElementById('msg').textContent = 'Core error: ' + m.msg;
 }

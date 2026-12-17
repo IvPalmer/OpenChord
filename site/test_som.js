@@ -41,11 +41,11 @@ async function testar(falhaBlob) {
   assert.equal(fechado, 1);
   for (const evento of ['pointerup', 'touchend', 'click']) assert.equal(typeof eventos[evento], 'function');
   await eventos.powerclick();
-  assert.equal(elementos.get('power').textContent, 'Som pausado');
+  assert.equal(elementos.get('power').textContent, 'Sound paused');
   await eventos.powerclick();
-  assert.equal(elementos.get('power').textContent, 'Som ligado');
+  assert.equal(elementos.get('power').textContent, 'Sound on');
   vm.runInContext("fromWorklet({t:'error', msg:'teste'})", sandbox);
-  assert.equal(elementos.get('msg').textContent, 'Erro no núcleo: teste');
+  assert.equal(elementos.get('msg').textContent, 'Core error: teste');
 }
 (async () => {
   await testar(false); await testar(true);

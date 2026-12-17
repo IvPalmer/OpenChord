@@ -32,8 +32,7 @@ try:
     worklet = (sim / 'worklet.js').read_text(encoding='utf-8')
     partes = {
         "<!--LICENCA-->": licenca,
-        "<!--FONTE_LICENCA-->": '<!-- Archivo: SIL Open Font License 1.1\n' + (site / 'fontes/Archivo-OFL.txt').read_text(encoding='utf-8') + '\n-->',
-        "/*FONTE*/": "@font-face { font-family: 'Archivo'; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url(data:font/woff2;base64," + base64.b64encode((site / 'fontes/Archivo.woff2').read_bytes()).decode('ascii') + ") format('woff2'); }",
+        "<!--FONTE_LICENCA-->": '<!--\n' + '\n'.join((site / 'fontes' / (nome + '-OFL.txt')).read_text(encoding='utf-8') for nome in ['Sora', 'ZalandoSans', 'OverpassMono']) + '\n-->',
         '/*GEOMETRIA*/': (site / 'geometria.js').read_text(encoding='utf-8'),
         '/*CSS*/': (site / 'site.css').read_text(encoding='utf-8'),
         '/*THREE*/': three + '\n' + controles,
@@ -57,6 +56,9 @@ try:
     saida.parent.mkdir(parents=True, exist_ok=True)
     saida.write_text(pagina, encoding='utf-8')
     shutil.copyfile(sim / 'worklet.js', saida.parent / 'worklet.js')
+    (saida.parent / 'fontes').mkdir(exist_ok=True)
+    for fonte in (site / 'fontes').glob('*.woff2'):
+        shutil.copyfile(fonte, saida.parent / 'fontes' / fonte.name)
 except OSError as erro:
     sys.exit(f'não foi possível montar o site: {erro}')
 print(f'{saida}: {len(pagina.encode("utf-8")) / 1024:.1f} KiB')

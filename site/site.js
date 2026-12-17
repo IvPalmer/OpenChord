@@ -4,10 +4,11 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, matchMedia('(pointer: coarse)'
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// VSM aplica o raio de desfoque; o PCFSoft ignora esse parâmetro.
+renderer.shadowMap.type = THREE.VSMShadowMap;
 const cena = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
-camera.up.set(0, 0, 1);
+camera.up.set(0, 1, 0);
 // Ambiente próprio: paredes claras e painéis que se refletem no acabamento.
 const estudio = new THREE.Scene();
 const sala = new THREE.Mesh(new THREE.BoxGeometry(12, 12, 12), new THREE.MeshBasicMaterial({ color: 0x686868, side: THREE.BackSide }));
@@ -18,19 +19,26 @@ for (const [x, y, z, w, h] of [[-4, 0, 3, 2, 3], [4, 1, 2, 1.5, 3], [0, 4, 4, 3,
 }
 const pmrem = new THREE.PMREMGenerator(renderer);
 const ambiente = pmrem.fromScene(estudio, .04);
-cena.environment = ambiente.texture; cena.environmentIntensity = .65; pmrem.dispose();
+cena.environment = ambiente.texture; cena.environmentIntensity = .35; pmrem.dispose();
 estudio.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
-cena.add(new THREE.HemisphereLight(0xffffff, 0xbfc2c8, .12));
-const principal = new THREE.DirectionalLight(0xffffff, 3.2);
-principal.position.set(-140, -180, 300); principal.castShadow = true;
+cena.add(new THREE.HemisphereLight(0xffffff, 0xbfc2c8, .08));
+const principal = new THREE.DirectionalLight(0xffffff, 1.8);
+// +Y é o alto da tela nas vistas tocáveis: a sombra cai para baixo.
+principal.position.set(0, 100, 420); principal.castShadow = true;
+principal.target.position.set(0, 0, 25); cena.add(principal.target);
+principal.shadow.radius = 4;
+principal.shadow.blurSamples = 16;
+principal.shadow.intensity = .5;
 const resolucao = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
 principal.shadow.mapSize.set(resolucao, resolucao);
 Object.assign(principal.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 1, far: 700 });
 principal.shadow.bias = -.0004; principal.shadow.normalBias = .15;
 cena.add(principal);
-const chao = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.ShadowMaterial({ opacity: .2 }));
-chao.position.z = -3.2; chao.receiveShadow = true; cena.add(chao);
 function acabamento(c, nome) {
+  if (nome === 'parafusos_tampa') return { metalness: .65, roughness: .62, envMapIntensity: .25, clearcoat: 0 };
+  if (/^tecla_/.test(nome) && c === 'plastic_black') return { roughness: 1, metalness: 0, clearcoat: 0, specularIntensity: 0, envMapIntensity: 0 };
+  if (/^tecla_/.test(nome) && c === 'plastic_white') return { roughness: .72, metalness: 0, clearcoat: 0, specularIntensity: .12, envMapIntensity: .2, emissive: '#fff2d8', emissiveIntensity: .12 };
+  if (nome === 'tampa') return { roughness: .62, clearcoat: 0, specularIntensity: .15, ior: 1.3, envMapIntensity: .25, emissiveIntensity: .35 };
   if (c === 'metal') return { metalness: .85, roughness: .43 };
   if (c === 'metal_dark') return { metalness: .8, roughness: .55 };
   if (c === 'gold') return { metalness: 1, roughness: .25 };
@@ -38,7 +46,7 @@ function acabamento(c, nome) {
   if (c.startsWith('pcb_')) return { roughness: .3, clearcoat: .5 };
   if (c === 'glass' || c === 'screen') return { roughness: .12, clearcoat: .65 };
   if (/^tecla_/.test(nome) && /^plastic_(white|black)$/.test(c)) return { roughness: .32, clearcoat: .3 };
-  if (/^(case|case_top|fn_)/.test(c)) return { roughness: .45, clearcoat: .25 };
+  if (/^(case|case_top|fn_)/.test(c)) return { roughness: .55, clearcoat: .08, ior: 1.38 };
   return { roughness: .55, metalness: .05 };
 }
 const aparelho = new THREE.Group();
@@ -69,10 +77,12 @@ for (const objeto of cfg.objetos) {
     }
     geometria.setAttribute('normal', new THREE.BufferAttribute(OpenChordGeometria.normais(geometria.attributes.position.array), 3));
     const cor = new THREE.Color().setRGB(...malha.cor, THREE.SRGBColorSpace);
-    const material = new THREE.MeshPhysicalMaterial({ color: cor, ...acabamento(malha.c, objeto.nome), opacity: malha.a, transparent: malha.a < 1, side: THREE.DoubleSide });
+    const corVisual = objeto.nome === 'parafusos_tampa' ? new THREE.Color('#393a38')
+      : /^tecla_/.test(objeto.nome) ? new THREE.Color(malha.c === 'plastic_black' ? '#121211' : '#fff2d8') : cor.clone();
+    const material = new THREE.MeshPhysicalMaterial({ color: corVisual, ...acabamento(malha.c, objeto.nome), opacity: malha.a, transparent: malha.a < 1, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geometria, material);
     mesh.castShadow = true; mesh.receiveShadow = true;
-    mesh.userData = { nome: objeto.nome, corCAD: cor.clone(), corEscolhida: cor.clone(), alfaCAD: malha.a, corNome: malha.c };
+    mesh.userData = { nome: objeto.nome, corCAD: cor.clone(), corApresentacao: corVisual.clone(), corEscolhida: corVisual.clone(), alfaCAD: malha.a, corNome: malha.c };
     grupo.add(mesh);
   }
   if (objeto.nome === 'ky023') detalharJoystick(grupo);
@@ -139,7 +149,7 @@ function aplicarCores(mensagem, gravar = true) {
         if (nome === `funcao_${i + 1}` && mesh.userData.corNome === c) cor = cores.botoes?.[i];
       });
       if (cor) mesh.material.color.set(cor);
-      else mesh.material.color.copy(mesh.userData.corCAD);
+      else mesh.material.color.copy(mesh.userData.corApresentacao ?? mesh.userData.corCAD);
       mesh.userData.corEscolhida.copy(mesh.material.color);
     });
   }
@@ -183,6 +193,8 @@ function desenhar(agora) {
         mesh.material.color.copy(mesh.userData.corEscolhida);
         const cinza = mesh.material.color.r * .2126 + mesh.material.color.g * .7152 + mesh.material.color.b * .0722;
         mesh.material.color.lerp(new THREE.Color(cinza, cinza, cinza), (1 - foco) / .7 * .5);
+        // Preenchimento local acompanha a cor escolhida sem alterar o contrato nem a luz das teclas.
+        if (nome === 'tampa') mesh.material.emissive.copy(mesh.material.color).multiply(new THREE.Color(1, .8, .75));
       }
     });
   }
@@ -190,52 +202,78 @@ function desenhar(agora) {
   pivo.updateMatrixWorld(true);
   const caixaDaCena = (indice) => {
     const foco = OpenChordMontagem.CENAS[indice].pecas;
-    if (!foco.length) return new THREE.Box3().setFromObject(pivo);
+    if (!foco.length) return new THREE.Box3().setFromObject(objetos.get('tampa').grupo);
     const b = new THREE.Box3();
     foco.forEach((nome) => b.union(new THREE.Box3().setFromObject(objetos.get(nome).grupo)));
     return b;
   };
   const caixa = caixaDaCena(estado.indice), proxima = caixaDaCena(estado.indice + 1);
   caixa.min.lerp(proxima.min, estado.mistura); caixa.max.lerp(proxima.max, estado.mistura);
+  if (estado.aberto < .001 && (!final || eUsuario === 0)) caixa.min.z = caixa.max.z;
   const centro = caixa.getCenter(new THREE.Vector3());
+  // As peças secundárias continuam visíveis: também precisam caber durante o percurso.
+  const emTransicao = estado.aberto > 0 || (final && eUsuario > 0);
+  const caixaVisivel = emTransicao ? new THREE.Box3().setFromObject(pivo) : caixa;
   const elevacao = (estado.elevacao + (final ? -47 * eUsuario : 0)) * Math.PI / 180;
   const azimute = (estado.azimute + (final ? 28 * eUsuario : 0)) * Math.PI / 180;
   const direcao = new THREE.Vector3(Math.sin(azimute) * Math.cos(elevacao), -Math.cos(azimute) * Math.cos(elevacao), Math.sin(elevacao));
   if (tocarVisivel() && direcaoOrbita) direcao.copy(direcaoOrbita);
   camera.position.copy(centro).add(direcao);
   camera.lookAt(centro);
+  // Atualiza os controles antes do ajuste final, para não alterar a câmera já enquadrada.
+  ajustandoOrbita = true; orbita.target.copy(centro); orbita.update(); ajustandoOrbita = false;
   camera.aspect = largura / altura;
   const tangente = Math.tan(camera.fov * Math.PI / 360);
   const inversa = camera.quaternion.clone().invert();
   const pontos = [];
-  for (const x of [caixa.min.x, caixa.max.x]) for (const y of [caixa.min.y, caixa.max.y]) for (const z of [caixa.min.z, caixa.max.z]) {
+  const limites = caixaVisivel;
+  for (const x of [limites.min.x, limites.max.x]) for (const y of [limites.min.y, limites.max.y]) for (const z of [limites.min.z, limites.max.z]) {
     pontos.push(new THREE.Vector3(x, y, z).sub(centro).applyQuaternion(inversa).toArray());
   }
+  const textos = [...document.querySelectorAll('.capitulo h2, .capitulo p, .etiquetas-mobile')].map((el) => el.getBoundingClientRect());
+  const areaTexto = OpenChordMontagem.areaLivre(largura, altura, textos, celular);
+  const area = OpenChordMontagem.reservarEtiquetas(areaTexto, largura, celular, OpenChordMontagem.etiquetasDoEstado(estado).length > 0 && !interativo);
+  const restrito = area.left > 0 || area.top > 0 || area.bottom < altura;
   const larguraTexto = document.querySelector('.capitulo h2').getBoundingClientRect().right + 24;
   const fracaoLivre = celular ? 1 : Math.max(.25, (largura - larguraTexto) / largura);
   const daCena = (indice) => {
     const id = OpenChordMontagem.CENAS[indice].id;
     const abertura = id === 'inicio' || id === 'tocar';
+    if (restrito) return {
+      ajuste: OpenChordMontagem.enquadrar(pontos, tangente, camera.aspect,
+        Math.max(1, area.right - area.left) / largura * .75,
+        Math.max(1, area.bottom - area.top) / altura * .75),
+      x: (area.left + area.right) / largura - 1,
+      y: 1 - (area.top + area.bottom) / altura,
+    };
     return { ajuste: OpenChordMontagem.enquadrar(pontos, tangente, camera.aspect,
-      abertura ? (celular ? .94 : .62) : fracaoLivre * .55,
-      abertura ? Infinity : (celular ? .55 : .85) * .55),
-    x: celular ? 0 : abertura ? .18 : larguraTexto / largura,
-    y: id === 'tocar' ? .20 : id === 'inicio' ? .25 : celular ? .30 : 0 };
+      abertura ? (celular ? .94 : .463) : fracaoLivre * .55,
+      abertura ? (celular ? .48 : .562) : (celular ? .55 : .85) * .55),
+    x: celular ? 0 : abertura ? .087 : larguraTexto / largura,
+    y: id === 'tocar' ? .102 : id === 'inicio' ? (celular ? .34 : .102) : celular ? .30 : 0 };
   };
   const a = daCena(estado.indice), b = daCena(estado.indice + 1), u = estado.mistura;
-  const distancia = THREE.MathUtils.lerp(a.ajuste.distancia, b.ajuste.distancia, u);
+  const ajusteTransicao = emTransicao || restrito
+    ? OpenChordMontagem.enquadrarTransicao(pontos, tangente, camera.aspect, area, largura, altura, {
+      distancia: THREE.MathUtils.lerp(a.ajuste.distancia, b.ajuste.distancia, u),
+      x: THREE.MathUtils.lerp(a.x, b.x, u), y: THREE.MathUtils.lerp(a.y, b.y, u),
+    }) : null;
+  const distancia = ajusteTransicao?.distancia ?? THREE.MathUtils.lerp(a.ajuste.distancia, b.ajuste.distancia, u);
   camera.position.copy(centro).addScaledVector(direcao, distancia);
   camera.updateProjectionMatrix();
   const xs = pontos.map(([x, , z]) => x / ((distancia - z) * tangente * camera.aspect));
   const ys = pontos.map(([, y, z]) => y / ((distancia - z) * tangente));
-  camera.projectionMatrix.elements[8] = (Math.min(...xs) + Math.max(...xs)) / 2 - THREE.MathUtils.lerp(a.x, b.x, u);
-  camera.projectionMatrix.elements[9] = (Math.min(...ys) + Math.max(...ys)) / 2 - THREE.MathUtils.lerp(a.y, b.y, u);
+  camera.projectionMatrix.elements[8] = ajusteTransicao?.deslocamentoX ?? (Math.min(...xs) + Math.max(...xs)) / 2 - THREE.MathUtils.lerp(a.x, b.x, u);
+  camera.projectionMatrix.elements[9] = ajusteTransicao?.deslocamentoY ?? (Math.min(...ys) + Math.max(...ys)) / 2 - THREE.MathUtils.lerp(a.y, b.y, u);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-  ajustandoOrbita = true;
-  orbita.target.copy(centro);
-  orbita.update();
-  ajustandoOrbita = false;
+  camera.updateMatrixWorld(true);
+  // Limpa o quadro inteiro antes de recortar, sem deixar restos do scroll anterior.
+  renderer.setScissorTest(false);
+  renderer.clear();
+  renderer.setScissor(area.left, altura - area.bottom, Math.max(0, area.right - area.left), Math.max(0, area.bottom - area.top));
+  renderer.setScissorTest(restrito);
   renderer.render(cena, camera);
+  renderer.setScissorTest(false);
   atualizarEtiquetas(estado);
   if (animacaoExplosao) solicitar();
 }
@@ -257,58 +295,82 @@ redimensionar();
 
 const secoesCenas = OpenChordMontagem.CENAS.map((c) => document.getElementById(c.id));
 function estadoScroll() {
-  const pontos = secoesCenas.map((s) => s.getBoundingClientRect().top + s.offsetHeight / 2);
-  const meio = innerHeight / 2;
-  let i = 0;
-  while (i < pontos.length - 2 && pontos[i + 1] < meio) i++;
-  return OpenChordMontagem.interpolar(i + limitar((meio - pontos[i]) / (pontos[i + 1] - pontos[i])));
+  const secoes = secoesCenas.map((s) => ({ top: s.getBoundingClientRect().top, height: s.offsetHeight }));
+  return OpenChordMontagem.interpolar(OpenChordMontagem.posicaoRolagem(secoes, innerHeight));
 }
 const camadaEtiquetas = document.getElementById('etiquetas');
-const svgEtiquetas = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-camadaEtiquetas.appendChild(svgEtiquetas);
-const rotulos = new Map();
-for (const [nome, texto] of Object.entries(OpenChordMontagem.ETIQUETAS)) {
-  const el = document.createElement('span'); el.className = 'etiqueta'; el.textContent = texto;
-  const linha = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-  linha.setAttribute('stroke', '#a1a1a6'); linha.setAttribute('stroke-width', '.7');
-  camadaEtiquetas.appendChild(el); svgEtiquetas.appendChild(linha);
-  rotulos.set(nome, { el, linha });
+function anotacao(texto) {
+  const el = document.createElement('div'); el.className = 'anotacao'; el.hidden = true; el.style.display = 'none';
+  const label = document.createElement('span'); label.textContent = texto; el.appendChild(label);
+  const fios = Array.from({ length: 3 }, () => { const f = document.createElement('i'); f.className = 'fio'; el.appendChild(f); return f; });
+  const ponto = document.createElement('i'); ponto.className = 'ponto'; el.appendChild(ponto);
+  const colchete = document.createElement('i'); colchete.className = 'colchete'; el.appendChild(colchete);
+  camadaEtiquetas.appendChild(el); return { el, label, fios, ponto, colchete };
+}
+function mostrarAnotacao(r, visivel) {
+  r.el.hidden = !visivel; r.el.style.display = visivel ? 'block' : 'none';
+}
+function segmento(el, x, y, xx, yy) {
+  Object.assign(el.style, { left: x + 'px', top: y + 'px', width: Math.hypot(xx - x, yy - y) + 'px', transform: `rotate(${Math.atan2(yy - y, xx - x)}rad)` });
+}
+function ligar(r, p, lado = 'left') {
+  const b = r.label.getBoundingClientRect();
+  const x = lado === 'right' ? b.left - 8 : lado === 'top' ? (b.left + b.right) / 2 : b.right + 8;
+  const y = lado === 'top' ? b.bottom + 6 : (b.top + b.bottom) / 2;
+  const cotovelo = lado === 'top' ? x : (x + p.x) / 2;
+  segmento(r.fios[0], x, y, cotovelo, y); segmento(r.fios[1], cotovelo, y, cotovelo, p.y); segmento(r.fios[2], cotovelo, p.y, p.x, p.y);
+  Object.assign(r.ponto.style, { left: p.x + 'px', top: p.y + 'px' });
+}
+const rotulos = new Map(Object.entries(OpenChordMontagem.ETIQUETAS).map(([nome, texto]) => [nome, anotacao(texto)]));
+const chamadas = [
+  ['buttons', 'hold · sound · mode', 'funcao_2', 'top'], ['speaker', 'speaker', 'alto_falante', 'left'], ['encoder', 'encoder', 'knob_encoder', 'left'],
+  ['joystick', 'joystick changes\nthe chord', 'ky023', 'left'], ['screen', '128×64 screen', 'oled', 'right'], ['keys', 'seven chord\nkeys, I to VII', 'tecla_7', 'right'],
+].map(([id, texto, nome, lado]) => ({ ...anotacao(texto), id, nome, lado }));
+chamadas.forEach((r) => r.label.classList.add('callout-' + r.id));
+const listasMobile = new Map();
+for (const cena of OpenChordMontagem.CENAS.slice(1, -1)) {
+  const ul = document.createElement('ul'); ul.className = 'etiquetas-mobile'; ul.style.visibility = 'hidden';
+  for (const nome of OpenChordMontagem.etiquetas(cena.id, true)) {
+    const li = document.createElement('li'); li.textContent = OpenChordMontagem.ETIQUETAS[nome]; ul.appendChild(li);
+  }
+  document.getElementById(cena.id).prepend(ul); listasMobile.set(cena.id, ul);
 }
 function atualizarEtiquetas(estado) {
-  const pequeno = innerWidth < 700;
-  const selecionadas = OpenChordMontagem.etiquetas(estado.id, pequeno);
-  const textos = [...document.querySelectorAll('.capitulo h2, .capitulo p')].map((e) => e.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < innerHeight);
-  const sobrepoe = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-  const direitaTexto = Math.max(0, ...textos.map((r) => r.right));
-  const x = pequeno ? innerWidth - 148 : Math.max(direitaTexto + 20, innerWidth - 184);
-  const topo = innerHeight * (pequeno ? .06 : .10);
-  let y = topo;
-  const lista = [...rotulos].sort((a, b) => projetar(a[0]).y - projetar(b[0]).y);
-  const fundo = innerHeight * (pequeno ? .56 : .9);
-  const ocupadas = [];
-  let faltam = lista.filter(([nome]) => selecionadas.includes(nome)).length;
-  for (const [nome, r] of lista) {
-    r.el.hidden = true; r.linha.style.display = 'none';
-    if (!selecionadas.includes(nome)) continue;
-    const ponto = projetar(nome);
-    if (ponto.x < 0 || ponto.x > innerWidth || ponto.y < 0 || ponto.y > innerHeight) continue;
-    const alturaRotulo = pequeno ? 40 : 48;
-    const desejado = Math.min(ponto.y - 10, fundo - faltam * alturaRotulo);
-    y = Math.max(y, topo, desejado); faltam--;
-    r.el.hidden = false; r.el.style.left = x + 'px'; r.el.style.top = y + 'px';
-    const caixa = r.el.getBoundingClientRect();
-    // O retângulo inteiro da linha também fica fora da coluna de leitura.
-    const linha = { left: Math.min(x, ponto.x), right: Math.max(x, ponto.x), top: Math.min(y + 8, ponto.y), bottom: Math.max(y + 8, ponto.y) };
-    if (caixa.bottom > fundo || textos.some((t) => sobrepoe(caixa, t) || sobrepoe(linha, t)) || ocupadas.some((t) => sobrepoe(caixa, t))) {
-      r.el.hidden = true; continue;
+  const pequeno = innerWidth < 700, jogando = tocarVisivel();
+  chamadas.forEach((r) => {
+    mostrarAnotacao(r, jogando && !pequeno); if (r.el.hidden) return;
+    const p = projetar(r.nome); ligar(r, p, r.lado);
+    r.colchete.style.display = 'none';
+    if (r.id === 'buttons' || r.id === 'keys') {
+      const a = projetar(r.id === 'buttons' ? 'funcao_1' : 'tecla_6'), b = projetar(r.id === 'buttons' ? 'funcao_3' : 'tecla_7');
+      const s = r.colchete.style; s.display = 'block';
+      if (r.id === 'buttons') Object.assign(s, { left: a.x + 'px', top: (Math.min(a.y, b.y) - 45 * innerHeight / 1024) + 'px', width: (b.x - a.x) + 'px', height: '16px', borderWidth: '1px 1px 0' });
+      else {
+        const caixa = new THREE.Box3();
+        for (let i = 1; i <= 7; i++) caixa.union(new THREE.Box3().setFromObject(objetos.get(`tecla_${i}`).grupo));
+        const topo = new THREE.Vector3(caixa.max.x, caixa.max.y, caixa.max.z).project(camera);
+        const fundo = new THREE.Vector3(caixa.max.x, caixa.min.y, caixa.max.z).project(camera);
+        Object.assign(s, { left: ((topo.x + 1) * innerWidth / 2 + 12) + 'px', top: ((1 - topo.y) * innerHeight / 2) + 'px', width: '18px', height: Math.max(1, (topo.y - fundo.y) * innerHeight / 2) + 'px', borderWidth: '1px 1px 1px 0' });
+      }
     }
-    ocupadas.push(caixa); y = caixa.bottom + (pequeno ? 10 : 14);
-    r.linha.style.display = '';
-    for (const [k, v] of Object.entries({ x1: x, y1: caixa.top + 8, x2: ponto.x, y2: ponto.y })) r.linha.setAttribute(k, v);
+  });
+  const nomes = OpenChordMontagem.etiquetasDoEstado(estado, pequeno);
+  for (const [id, ul] of listasMobile) ul.style.visibility = id === estado.id && nomes.length && !jogando ? 'visible' : 'hidden';
+  let y = innerHeight * .12;
+  // Primeiro oculta todos; só projeta os rótulos ativos deste quadro.
+  for (const r of rotulos.values()) mostrarAnotacao(r, false);
+  const lista = [...rotulos].filter(([nome]) => nomes.includes(nome)).sort((a, b) => projetar(a[0]).y - projetar(b[0]).y);
+  let faltam = nomes.length;
+  for (const [nome, r] of lista) {
+    mostrarAnotacao(r, !pequeno && !jogando && nomes.includes(nome)); if (r.el.hidden) continue;
+    const p = projetar(nome), x = innerWidth - (innerWidth < 1000 ? 164 : 210);
+    y = Math.max(y, Math.min(p.y, innerHeight * (pequeno ? .55 : .9) - faltam * 48)); faltam--;
+    Object.assign(r.label.style, { left: x + 'px', top: y + 'px' }); y += r.label.offsetHeight + 18;
+    ligar(r, p, 'right'); r.colchete.style.display = 'none';
   }
 }
 
-const PETG = [['Preto', '#1b1b1b'], ['Branco', '#f4f4f2'], ['Cinza', '#8e9194'], ['Vermelho', '#c62a2a'], ['Azul', '#1e5bb8'], ['Amarelo', '#f5c400'], ['Verde', '#2e9b48'], ['Laranja', '#f07a1a']];
+const PETG = [['Black', '#1b1b1b'], ['White', '#f4f4f2'], ['Gray', '#8e9194'], ['Red', '#c62a2a'], ['Blue', '#1e5bb8'], ['Yellow', '#f5c400'], ['Green', '#2e9b48'], ['Orange', '#f07a1a']];
 const camposCor = [];
 function corAtual(alvo) {
   const nome = alvo === 'laterais' ? 'casco' : alvo.startsWith('b') ? `funcao_${+alvo[1] + 1}` : 'tampa';
@@ -326,7 +388,7 @@ function escolherCor(alvo, hex) {
   aplicarCores(mensagem); sincronizarCampos();
 }
 function sincronizarCampos() { camposCor.forEach(({ alvo, input }) => { input.value = corAtual(alvo); }); }
-for (const [alvo, texto] of [['tampa', 'Tampa'], ['laterais', 'Laterais'], ['b0', 'HOLD'], ['b1', 'SOM'], ['b2', 'MODO']]) {
+for (const [alvo, texto] of [['tampa', 'Lid'], ['laterais', 'Sides'], ['b0', 'HOLD'], ['b1', 'SOUND'], ['b2', 'MODE']]) {
   const linha = document.createElement('div'); linha.className = 'cor-alvo';
   const label = document.createElement('label'); label.textContent = texto; label.htmlFor = `cor-${alvo}`; linha.appendChild(label);
   for (const [nome, hex] of PETG) {
