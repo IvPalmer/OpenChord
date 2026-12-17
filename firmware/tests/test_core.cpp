@@ -5504,16 +5504,21 @@ static void test_seq_with_loop() {
     CHECK(e.seq == kSqStopped && e.loop == kLoopPlay);
   }
   {
-    // Loop tocando, SEQ começa: ESPERA até a barra seguinte do loop, e começa com ela.
+    // Loop tocando, SEQ começa: ESPERA até a barra seguinte do loop, e começa com ela. O MIDI clock
+    // passa do loop ao SEQ e volta, sem stop nem start no meio.
     Bench b;
     b.audio = true;
     const EngineState& e = b.dev.engine();
     load_pattern(b, p);
+    b.dev.engine_for_test().set_clock_out(true);
+    b.run(1);
     enter_loop(b);
     loop_take(b, 0, 300, 2400);
     CHECK(e.loop == kLoopPlay && e.loop_len == 96000);
     enter_seq(b);
     b.run(1500);  // o aviso do modo some
+    int mark = b.midi_n;
+    uint32_t t_mark = b.dev.now_ms();
     b.click_joy();
     CHECK(e.seq == kSqWait);
     to_frame(b);
@@ -5522,13 +5527,34 @@ static void test_seq_with_loop() {
     while (e.seq == kSqWait && guard++ < 2100) b.run(1);
     printf("  SEQ na espera: começa com o loop em %u de %u quadros\n", e.loop_pos, e.loop_len);
     CHECK(e.seq == kSqPlay && e.seq_play == 0 && (e.loop_pos < 48 * 3 || e.loop_pos > e.loop_len - 48 * 3));
-    // Clique na ESPERA desiste.
+    b.run(3000);
     b.hold_joy(600);
+    b.run(1000);
+    int clocks = b.count(kMidiClock, -1, mark), expect = (int)((b.dev.now_ms() - t_mark) * 48 / 1000);
+    printf("  clock do loop ao SEQ e de volta: %d pulsos (esperado ~%d)\n", clocks, expect);
+    CHECK(e.seq == kSqStopped && e.loop == kLoopPlay && b.count(kMidiStart, -1, mark) == 0 &&
+          b.count(kMidiStop, -1, mark) == 0 && clocks >= expect - 2 && clocks <= expect + 2);
+    // Clique na ESPERA desiste.
     b.run(500);
     b.click_joy();
     CHECK(e.seq == kSqWait);
     b.click_joy();
     CHECK(e.seq == kSqStopped);
+  }
+  {
+    // Os dois parados, loop armado: o passo 1 do SEQ começa a gravação, mesmo sendo uma pausa.
+    Bench b;
+    b.audio = true;
+    const EngineState& e = b.dev.engine();
+    Pattern q;
+    q.step[1] = chord_step(0);
+    load_pattern(b, q);
+    enter_loop(b);
+    b.click_joy();
+    CHECK(e.loop == kLoopArmed);
+    enter_seq(b);
+    b.click_joy();
+    CHECK(e.seq == kSqPlay && e.seq_play == 0 && e.loop == kLoopRec);
   }
 }
 
