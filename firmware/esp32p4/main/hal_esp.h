@@ -5,6 +5,7 @@
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_oneshot.h"
 #include "hal.h"
+#include "usb_dev.h"
 
 class EspHal final : public openchord::Hal {
  public:
@@ -16,9 +17,8 @@ class EspHal final : public openchord::Hal {
   bool gpio_level(openchord::Pin pin) override;
   int storage_read(openchord::StoreArea area, uint8_t* buf, int max) override;
   bool storage_write(openchord::StoreArea area, const uint8_t* buf, int len) override;
-  // Sem TinyUSB ainda (issue #7): false. Com a USB composta, tud_mounted() e os callbacks de
-  // suspend/resume dizem se um computador montou o aparelho.
-  bool usb_host_connected() override { return false; }
+  // Um computador montou o aparelho e o barramento não está suspenso (usb_dev.cpp). Bloqueia o repouso.
+  bool usb_host_connected() override { return ::usb_host_connected(); }
 
  private:
   adc_oneshot_unit_handle_t adc_ = nullptr;

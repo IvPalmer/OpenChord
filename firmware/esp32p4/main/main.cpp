@@ -1,7 +1,8 @@
 // Firmware da placa: liga o núcleo portátil (openchord::Device) ao hardware.
 //   núcleo 1, prioridade alta: áudio, blocos de 48 quadros (1 ms) para os dois I2S
-//   núcleo 0, a cada 1 ms:     control_tick() (teclas, encoder, joystick, bateria), MIDI na UART
+//   núcleo 0, a cada 1 ms:     control_tick() (teclas, encoder, joystick, bateria), MIDI na UART e na USB
 //   núcleo 0, prioridade baixa: OLED, só quando a tela muda
+//   núcleo 0, abaixo do controle: a USB composta (usb_dev.h: serial, áudio e MIDI)
 // O núcleo e a síntese conversam por uma fila sem trava (Synth::post), então controle e áudio
 // rodam em núcleos diferentes sem mutex.
 //
@@ -11,6 +12,10 @@
 //               pelo mux analógico até o ADC, e um light sleep com acordar por GPIO não os veria.
 //   desligar    (bateria crítica, 3 s depois do aviso) deep sleep com o timer de 1 min; ao acordar, só
 //               mede a bateria e volta a dormir até ela passar de 3,5 V (carregando).
+//
+// Rollback (issue #7): uma imagem nova, vinda da atualização pela USB, liga "pendente". Ela só se marca
+// válida depois que o áudio e o controle rodaram (BootCheck); se não chegarem lá em 20 s, ou se a placa
+// reiniciar antes, o bootloader volta à imagem anterior.
 #include <string.h>
 
 #include "audio_out.h"
@@ -22,6 +27,7 @@
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_memory_utils.h"
+#include "esp_ota_ops.h"
 #include "esp_sleep.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -30,6 +36,8 @@
 #include "hal_esp.h"
 #include "nvs_flash.h"
 #include "oled.h"
+#include "update.h"
+#include "usb_dev.h"
 
 static const char* TAG = "openchord";
 
@@ -54,6 +62,13 @@ static void deep_sleep() {
 
 // Medições de CPU (µs acumulados por janela de 2 s), para calibrar o orçamento na placa.
 static volatile int64_t s_ctrl_us = 0, s_ctrl_max = 0, s_audio_us = 0, s_audio_max = 0;
+// Blocos de áudio e tiques de controle desde o boot (o BootCheck do rollback).
+static volatile uint32_t s_audio_blocks = 0, s_ctrl_ticks = 0;
+
+// O MIDI sai igual no jack TRS (UART a 31250) e na USB: a mesma fila do núcleo, duas portas.
+struct UartMidiSink final : openchord::MidiSink {
+  void midi_write(const uint8_t* bytes, int n) override;
+};
 
 static void midi_init() {
   uart_config_t c = {};
@@ -72,18 +87,20 @@ static void midi_init() {
   ESP_ERROR_CHECK(gpio_pullup_dis((gpio_num_t)PIN_MIDI_TX));
 }
 
+void UartMidiSink::midi_write(const uint8_t* bytes, int n) { uart_write_bytes(kMidiUart, bytes, n); }
+
 static void control_task(void*) {
   TickType_t last = xTaskGetTickCount();
   uint32_t shown = s_dev.frame_id();
   bool speaker = !s_dev.speaker_enabled();  // força a primeira atualização
-  uint8_t midi[64];
+  static UartMidiSink uart_midi;
+  openchord::MidiSink* const midi_out[] = {&uart_midi, &usb_midi_sink()};
   int off_ms = 0;
   for (;;) {
     int64_t t0 = esp_timer_get_time();
     s_dev.control_tick();
 
-    int n;
-    while ((n = s_dev.midi_pop(midi, sizeof midi)) > 0) uart_write_bytes(kMidiUart, midi, n);
+    openchord::midi_fanout(s_dev, midi_out, 2);
 
     // O amplificador só com o alto-falante em uso e acordado (no repouso o áudio está parado).
     bool spk = s_dev.speaker_enabled() && s_dev.audio_active();
@@ -106,6 +123,7 @@ static void control_task(void*) {
     int64_t dt = esp_timer_get_time() - t0;
     s_ctrl_us += dt;
     if (dt > s_ctrl_max) s_ctrl_max = dt;
+    s_ctrl_ticks = s_ctrl_ticks + 1;
     vTaskDelayUntil(&last, 1);
   }
 }
@@ -118,7 +136,9 @@ static void audio_task(void*) {
     int64_t dt = esp_timer_get_time() - t0;
     s_audio_us += dt;
     if (dt > s_audio_max) s_audio_max = dt;
-    audio_write(L, R, kBlock);  // bloqueia no DMA: é o relógio desta tarefa
+    usb_audio_push(L, R, kBlock);  // cópia em 16 bits, só com o stream aberto no computador
+    audio_write(L, R, kBlock);     // bloqueia no DMA: é o relógio desta tarefa
+    s_audio_blocks = s_audio_blocks + 1;
   }
 }
 
@@ -199,6 +219,8 @@ extern "C" void app_main(void) {
     ESP_LOGI(TAG, "loop: %d trilhas de %u s %s", openchord::kLoopTracks, (unsigned)(lp.capacity() / 48000),
              esp_ptr_external_ram(lp.memory()) ? "na PSRAM" : "na RAM interna");
 
+  usb_init();
+
   s_fb_lock = xSemaphoreCreateMutex();
   memcpy(s_fb, s_dev.framebuffer(), sizeof s_fb);
   s_fb_id = s_dev.frame_id() + 1;  // desenha a primeira tela
@@ -207,9 +229,32 @@ extern "C" void app_main(void) {
   xTaskCreatePinnedToCore(control_task, "ctrl", 6144, nullptr, configMAX_PRIORITIES - 3, nullptr, 0);
   if (oled) xTaskCreatePinnedToCore(display_task, "oled", 4096, nullptr, 2, nullptr, 0);
 
-  // Relatório de carga a cada 2 s no console (USB serial).
-  for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(2000));
+  // Rollback: a imagem nova se confirma com o áudio e o controle rodando.
+  esp_ota_img_states_t ota_state;
+  bool pending = esp_ota_get_state_partition(esp_ota_get_running_partition(), &ota_state) == ESP_OK &&
+                 ota_state == ESP_OTA_IMG_PENDING_VERIFY;
+  openchord::usb::BootCheck boot;
+  boot.start(pending, (uint32_t)(esp_timer_get_time() / 1000));
+  if (pending) ESP_LOGW(TAG, "imagem nova: confirma quando o áudio e o controle rodarem");
+
+  // Relatório de carga a cada 2 s no console (UART0 e a serial da USB).
+  for (int tick = 1;; tick++) {
+    vTaskDelay(pdMS_TO_TICKS(100));
+    switch (boot.tick((uint32_t)(esp_timer_get_time() / 1000), s_audio_blocks, s_ctrl_ticks)) {
+      case openchord::usb::kBootMarkValid:
+        esp_ota_mark_app_valid_cancel_rollback();
+        ESP_LOGI(TAG, "imagem nova confirmada (%u blocos de áudio, %u tiques)", (unsigned)s_audio_blocks,
+                 (unsigned)s_ctrl_ticks);
+        break;
+      case openchord::usb::kBootRollback:
+        ESP_LOGE(TAG, "imagem nova não subiu (áudio %u, controle %u): voltando à anterior", (unsigned)s_audio_blocks,
+                 (unsigned)s_ctrl_ticks);
+        esp_ota_mark_app_invalid_rollback_and_reboot();
+        break;
+      default:
+        break;
+    }
+    if (tick % 20) continue;
     int64_t c = s_ctrl_us, a = s_audio_us;
     s_ctrl_us = 0;
     s_audio_us = 0;

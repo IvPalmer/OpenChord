@@ -23,3 +23,19 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 # o delay fica mudo (o resto da síntese está na RAM interna).
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+
+# Flash de 16 MB do módulo e a tabela com dois slots OTA (partitions.csv). Rollback: a imagem nova
+# liga pendente e só fica se o áudio e o controle subirem (main.cpp). Ao trocar de tabela, a primeira
+# gravação é pela serial (make flash), que grava bootloader, tabela, otadata e o app no ota_0.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# USB composta no OTG Full-Speed (usb_dev.cpp): uma serial CDC e uma MIDI; o áudio UAC2 é ligado pelo
+# main/CMakeLists.txt. A fila de entrada da CDC cabe um quadro inteiro da atualização (2 KB + cabeçalho).
+CONFIG_TINYUSB_CDC_ENABLED=y
+CONFIG_TINYUSB_CDC_COUNT=1
+CONFIG_TINYUSB_CDC_RX_BUFSIZE=4096
+CONFIG_TINYUSB_MIDI_COUNT=1
+CONFIG_TINYUSB_DEBUG_LEVEL=0
