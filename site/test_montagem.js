@@ -41,7 +41,7 @@ for (const t of [0, .25, .5, 1]) for (const e of [0, .3, 1]) {
   const v = explosao(t, e);
   check(v >= e && v >= 1 - t && (v === e || v === 1 - t), 'máximo do scroll e do usuário');
 }
-const { CENAS, ETIQUETAS, interpolar } = require('./montagem.js');
+const { CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar } = require('./montagem.js');
 const modelo = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const ids = [...modelo.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
 check(new Set(ids).size === ids.length, 'ids únicos em todo o HTML');
@@ -60,8 +60,25 @@ for (let i = 1; i < CENAS.length - 1; i++) {
 for (let i = 0; i < CENAS.length; i++) {
   const estado = interpolar(i);
   check(estado.aberto === CENAS[i].aberto && estado.casco === CENAS[i].casco, 'valores exatos nos centros das cenas');
-  check(Object.values(estado.foco).every((f) => f >= .2 && f <= 1), 'opacidade limitada');
+  check(Object.values(estado.foco).every((f) => f >= .3 && f <= 1), 'opacidade limitada');
 }
 check(interpolar(-10).aberto === 0 && interpolar(100).aberto === 0, 'extremos montados');
+for (const cena of CENAS) {
+  for (const celular of [false, true]) {
+    const lista = etiquetas(cena.id, celular);
+    check(lista.length <= (celular ? 5 : 7), 'limite de etiquetas por passo e tela');
+    for (const nome of lista) check(cena.pecas.includes(nome) && cfg.objetos.some((o) => o.nome === nome), 'etiqueta ancorada em peça existente do passo');
+  }
+}
+check(etiquetas('controles').length === 7, 'controles agrupados em sete etiquetas');
+for (const [w, h, alvo] of [[800, 600, .62], [375, 812, .94]]) {
+  const pontos = [];
+  for (const x of [-72, 72]) for (const y of [-35, 35]) for (const z of [-20, 20]) pontos.push([x, y, z]);
+  const b = enquadrar(pontos, Math.tan(35 * Math.PI / 360), w / h, alvo);
+  check(Math.abs((b.x1 - b.x0) / 2 - alvo) < 1e-8, 'largura projetada no desktop e celular');
+  check(b.distancia > 20, 'caixa à frente da câmera');
+  const foco = enquadrar(pontos, .3, w / h, .3, .3);
+  check(foco.x1 - foco.x0 <= .600001 && foco.y1 - foco.y0 <= .600001, 'foco cabe na área livre');
+}
 console.log(`montagem: ${n} verificações, ${falhas} falhas`);
 process.exit(falhas ? 1 : 0);

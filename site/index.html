@@ -15,13 +15,14 @@
 <div id="montagem">
 <section class="capitulo" id="por-dentro"><h2>Por dentro</h2><p>O casco e a tampa impressos abrigam as placas, a bateria e os controles. Abra o conjunto para acompanhar o circuito.</p></section>
 <section class="capitulo" id="cerebro"><h2>O núcleo do instrumento.</h2><p>O ESP32-P4, na DEV-KIT da Waveshare, roda o firmware. Nesta página, o mesmo núcleo da placa toca compilado para WebAssembly.</p></section>
-<section class="capitulo" id="som"><h2>Do digital ao som.</h2><p>O PCM5102 faz a conversão digital para analógico. O TDA1308 atende o fone; o gabinete reúne o alto-falante e os jacks de áudio e MIDI.</p></section>
+<section class="capitulo" id="som"><h2>Do digital ao som.</h2><p>O PCM5102 faz a conversão digital para analógico. O TDA1308 amplifica a saída para fone; o gabinete reúne o alto-falante e os jacks de áudio e MIDI.</p></section>
 <section class="capitulo" id="energia"><h2>Energia no gabinete.</h2><p>A LiPo fica no fundo, junto do MH-CD42 de carga. A entrada USB-C e a chave liga/desliga ficam acessíveis pelas paredes.</p></section>
 <section class="capitulo" id="controles"><h2>Teclas, joystick e encoder.</h2><p>Chaves MX com capas impressas, joystick KY-023 e encoder KY-040 formam os controles. A OLED e os botões de função completam a interface.</p></section>
 </div>
-<section id="tocar"><h2>Toque</h2><div id="acorde" aria-live="polite"></div><p id="modo">ACORDE</p>
-<button id="power" type="button">Ligar o som</button><p id="ajuda-tocar"></p><p id="msg" role="status"></p>
-<div class="explosao"><button id="explodir" type="button">Explodir</button><label for="explode">Separação das peças</label><input id="explode" type="range" min="0" max="1" step="0.01" value="0"></div><button id="cores-abrir" type="button" aria-expanded="false" aria-controls="cores-painel">Cores</button><div id="cores-painel" hidden><div id="cores-alvos"></div><button id="cores-padrao" type="button">Cores do modelo</button></div></section>
+<section id="tocar" aria-label="Toque no OpenChord"><div class="comandos-tocar"><div class="estado-som"><span id="acorde" aria-live="polite"></span><span id="modo">ACORDE</span></div>
+<button id="power" type="button">Ligar o som</button><button id="explodir" type="button">Explodir</button><label class="separacao" for="explode">Separação<input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label><button id="cores-abrir" type="button" aria-expanded="false" aria-controls="cores-painel">Cores</button></div>
+<p id="ajuda-tocar"></p><p id="msg" role="status"></p>
+<div id="cores-painel" hidden><div id="cores-alvos"></div><button id="cores-padrao" type="button">Cores do modelo</button></div></section>
 </main>
 <div id="etiquetas" aria-hidden="true"></div>
 <div id="dica-controle" role="tooltip" hidden></div>

@@ -83,9 +83,7 @@ const send = (m) => node ? node.port.postMessage(m) : outbox.push(m);
       for (const m of outbox.splice(0)) node.port.postMessage(m);
       ctx.resume().catch(() => {});  // no toque, o navegador só libera o áudio ao levantar o dedo
       audioStatus();
-      document.getElementById('msg').textContent = grosseiro.matches
-        ? 'Vários dedos valem. Com o dedo num controle, aparece o que ele faz.'
-        : 'Passe o mouse sobre um controle para ver o que ele faz.';
+      document.getElementById('msg').textContent = '';
       send({ t: 'bat', mv: 3900 });
       send({ t: 'jack', v: 0 });
       send({ t: 'usb', v: 0 });

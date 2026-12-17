@@ -35,35 +35,49 @@ const OpenChordMontagem = (() => {
   }
   const CENAS = [
     { id: 'inicio', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 35 },
-    { id: 'por-dentro', pecas: [], aberto: 1, casco: .15, azimute: 28, elevacao: 32 },
-    { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .15, azimute: 38, elevacao: 40 },
-    { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .15, azimute: -25, elevacao: 38 },
-    { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .15, azimute: -38, elevacao: 35 },
-    { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .15, azimute: 20, elevacao: 50 },
+    { id: 'por-dentro', pecas: [], aberto: 1, casco: .18, azimute: 28, elevacao: 32 },
+    { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .18, azimute: 38, elevacao: 40 },
+    { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .18, azimute: -25, elevacao: 38 },
+    { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .18, azimute: -38, elevacao: 35 },
+    { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 20, elevacao: 50 },
     { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 35 },
   ];
   const ETIQUETAS = {
-    devkit: 'ESP32-P4 · Waveshare DEV-KIT', parafusos_devkit: 'Fixação M2',
+    devkit: 'ESP32-P4 · Waveshare DEV-KIT',
     pcm5102: 'PCM5102 · DAC', tda1308: 'TDA1308 · fone', alto_falante: 'Alto-falante', jack_audio: 'Saída de áudio', jack_midi: 'Saída MIDI',
     lipo: 'Bateria LiPo', mhcd42: 'MH-CD42 · carga', usbc_painel: 'Entrada USB-C', chave: 'Liga/desliga',
-    chaves_teclas: 'Chaves MX', placa_teclas: 'Placa perfurada', quadro_teclas: 'Placa das chaves',
-    ky023: 'Joystick KY-023', ky040: 'Encoder KY-040', knob_encoder: 'Knob impresso', oled: 'Tela OLED', mux: 'Multiplexador',
-    funcao_1: 'HOLD', funcao_2: 'SOM', funcao_3: 'MODO',
+    tecla_4: '7 capas impressas, uma por grau', chaves_teclas: 'Chaves MX', ky023: 'Joystick KY-023', ky040: 'Encoder KY-040 e knob', oled: 'Tela OLED', funcao_2: 'HOLD, SOM e MODO', mux: 'Multiplexador',
   };
-  for (let i = 1; i <= 7; i++) ETIQUETAS[`tecla_${i}`] = `Capa impressa · grau ${i}`;
+  function etiquetas(id, celular = false) {
+    const cena = CENAS.find((c) => c.id === id);
+    return Object.keys(ETIQUETAS).filter((nome) => cena?.pecas.includes(nome)).slice(0, celular ? 5 : 7);
+  }
+  // Ajusta a largura projetada real, sem a margem extra da caixa simétrica.
+  function enquadrar(pontos, tangente, aspecto, largura, altura = Infinity) {
+    function limites(distancia) {
+      const xs = pontos.map(([x, , z]) => x / ((distancia - z) * tangente * aspecto));
+      const ys = pontos.map(([, y, z]) => y / ((distancia - z) * tangente));
+      return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+    }
+    let minimo = Math.max(...pontos.map((p) => p[2])) + 1, maximo = minimo + 1;
+    const cabe = (d) => { const b = limites(d); return b.x1 - b.x0 <= 2 * largura && b.y1 - b.y0 <= 2 * altura; };
+    while (!cabe(maximo)) maximo *= 2;
+    for (let i = 0; i < 40; i++) { const meio = (minimo + maximo) / 2; if (cabe(meio)) maximo = meio; else minimo = meio; }
+    return { distancia: maximo, ...limites(maximo) };
+  }
   function interpolar(posicao) {
     const p = Math.max(0, Math.min(CENAS.length - 1, posicao));
     const i = Math.min(CENAS.length - 2, Math.floor(p)), a = CENAS[i], b = CENAS[i + 1];
     const t = p - i, u = t * t * (3 - 2 * t);
-    const estado = { id: u < .5 ? a.id : b.id, foco: {} };
+    const estado = { id: u < .5 ? a.id : b.id, foco: {}, indice: i, mistura: u };
     for (const k of ['aberto', 'casco', 'azimute', 'elevacao']) estado[k] = a[k] + (b[k] - a[k]) * u;
     for (const nome of PASSOS.flatMap((p) => p.pecas)) {
-      const peso = (c) => !c.pecas.length || c.pecas.includes(nome) ? 1 : .2;
+      const peso = (c) => !c.pecas.length || c.pecas.includes(nome) ? 1 : .3;
       estado.foco[nome] = peso(a) + (peso(b) - peso(a)) * u;
     }
     return estado;
   }
   const explosao = (t, e) => Math.max(1 - t, e);
-  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar };
+  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar };
 })();
 if (typeof module === 'object' && module.exports) module.exports = OpenChordMontagem;

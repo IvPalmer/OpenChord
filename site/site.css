@@ -6,8 +6,8 @@ main, footer { position: relative; pointer-events: none; }
 section { padding: 8svh 6vw; }
 h1, h2 { font-weight: 600; letter-spacing: -.045em; line-height: 1.05; margin: 0 0 24px; }
 h1 { font-size: clamp(52px, 7vw, 96px); margin-bottom: 16px; }
-h2 { font-size: clamp(32px, 3.8vw, 48px); max-width: 380px; }
-p { margin: 0; max-width: 370px; color: #6e6e73; }
+h2 { font-size: clamp(32px, 3.8vw, 48px); max-width: min(360px, 32vw); }
+p { margin: 0; max-width: min(360px, 32vw); color: #6e6e73; }
 #inicio { height: 100svh; position: relative; padding-top: 5svh; text-align: center; }
 #inicio header p { max-width: none; }
 .inicio-legenda { position: absolute; bottom: 4svh; left: 5%; width: 90%; font-size: 15px; }
@@ -15,13 +15,13 @@ p { margin: 0; max-width: 370px; color: #6e6e73; }
 #acorde-inicio { min-height: 1.5em; color: #1d1d1f; }
 .capitulo { min-height: 105svh; display: flex; flex-direction: column; justify-content: center; }
 #tocar { min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; text-align: center; padding-top: 60svh; padding-bottom: 5svh; }
-#tocar h2 { margin-bottom: 10px; }
+.capitulo p { max-width: min(360px, 32vw); }
 #tocar p { max-width: 600px; }
 button, input, a { pointer-events: auto; }
 button { font: inherit; font-size: 14px; color: #fff; background: #9c5324; border: 0; border-radius: 24px; padding: 9px 18px; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid #9c5324; outline-offset: 4px; }
-#power, #cores-abrir { margin: 10px 0; }
-#acorde { font-size: 28px; min-height: 1.1em; line-height: 1.1; }
+#power, #cores-abrir { margin: 0; }
+#acorde { font-size: 16px; line-height: 1.1; }
 #modo, #ajuda-tocar, #msg { font-size: 14px; }
 #msg { color: #9c5324; }
 .explosao { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 13px; }
@@ -47,7 +47,24 @@ footer small { color: #6e6e73; }
   #tocar { padding-top: 58svh; }
   .explosao { flex-wrap: wrap; justify-content: center; gap: 8px; }
   .explosao label { max-width: 90px; }
-  .etiqueta { width: 105px; font-size: 11px; line-height: 15px; }
+  .etiqueta { width: 140px; font-size: 11px; line-height: 15px; }
   .cor-alvo { gap: 4px; }
   .cor-alvo button { width: 20px; height: 20px; }
+}
+
+.comandos-tocar { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+.estado-som { display: flex; flex-direction: column; min-width: 60px; max-width: 100px; }
+.separacao { display: flex; flex-direction: column; align-items: center; font-size: 11px; }
+#ajuda-tocar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#cores-painel { margin-top: 12px; }
+@media (max-width: 699px) {
+  .capitulo h2, .capitulo p { max-width: 100%; }
+  .comandos-tocar { gap: 5px; }
+  .comandos-tocar button { font-size: 11px; padding: 8px 9px; white-space: nowrap; }
+  .estado-som { min-width: 36px; max-width: 56px; }
+  #acorde { font-size: 12px; overflow-wrap: anywhere; }
+  #modo { font-size: 10px; }
+  #explode { width: 62px; }
+  .separacao { font-size: 10px; }
+  #tocar { padding-left: 3vw; padding-right: 3vw; }
 }

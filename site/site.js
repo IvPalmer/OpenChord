@@ -10,25 +10,25 @@ const camera = new THREE.PerspectiveCamera(35, 1, 1, 5000);
 camera.up.set(0, 0, 1);
 // Ambiente próprio: paredes claras e painéis que se refletem no acabamento.
 const estudio = new THREE.Scene();
-const sala = new THREE.Mesh(new THREE.BoxGeometry(12, 12, 12), new THREE.MeshBasicMaterial({ color: 0xe8e8e8, side: THREE.BackSide }));
+const sala = new THREE.Mesh(new THREE.BoxGeometry(12, 12, 12), new THREE.MeshBasicMaterial({ color: 0x686868, side: THREE.BackSide }));
 estudio.add(sala);
-for (const [x, y, z, w, h] of [[-4, 0, 3, 3, 5], [4, 1, 2, 2, 4], [0, 4, 4, 5, 2], [0, -3, 5, 4, 3]]) {
-  const painel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 5, 5), side: THREE.DoubleSide }));
+for (const [x, y, z, w, h] of [[-4, 0, 3, 2, 3], [4, 1, 2, 1.5, 3], [0, 4, 4, 3, 1.5], [0, -3, 5, 3, 2]]) {
+  const painel = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 2, 2), side: THREE.DoubleSide }));
   painel.position.set(x, y, z); painel.lookAt(0, 0, 0); estudio.add(painel);
 }
 const pmrem = new THREE.PMREMGenerator(renderer);
 const ambiente = pmrem.fromScene(estudio, .04);
-cena.environment = ambiente.texture; pmrem.dispose();
+cena.environment = ambiente.texture; cena.environmentIntensity = .65; pmrem.dispose();
 estudio.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
-cena.add(new THREE.HemisphereLight(0xffffff, 0xbfc2c8, .7));
-const principal = new THREE.DirectionalLight(0xffffff, 3);
+cena.add(new THREE.HemisphereLight(0xffffff, 0xbfc2c8, .12));
+const principal = new THREE.DirectionalLight(0xffffff, 3.2);
 principal.position.set(-140, -180, 300); principal.castShadow = true;
 const resolucao = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;
 principal.shadow.mapSize.set(resolucao, resolucao);
 Object.assign(principal.shadow.camera, { left: -220, right: 220, top: 220, bottom: -220, near: 1, far: 700 });
 principal.shadow.bias = -.0004; principal.shadow.normalBias = .15;
 cena.add(principal);
-const chao = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.ShadowMaterial({ opacity: .12 }));
+const chao = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.ShadowMaterial({ opacity: .2 }));
 chao.position.z = -3.2; chao.receiveShadow = true; cena.add(chao);
 function acabamento(c, nome) {
   if (c === 'metal') return { metalness: 1, roughness: .3 };
@@ -77,7 +77,8 @@ const sombraCanvas = document.createElement('canvas');
 sombraCanvas.width = sombraCanvas.height = 128;
 const contexto = sombraCanvas.getContext('2d');
 const gradiente = contexto.createRadialGradient(64, 64, 0, 64, 64, 64);
-gradiente.addColorStop(0, 'rgba(0,0,0,0.16)');
+gradiente.addColorStop(0, 'rgba(0,0,0,0.32)');
+gradiente.addColorStop(.35, 'rgba(0,0,0,0.14)');
 gradiente.addColorStop(1, 'rgba(0,0,0,0)');
 contexto.fillStyle = gradiente;
 contexto.fillRect(0, 0, 128, 128);
@@ -141,13 +142,21 @@ function desenhar(agora) {
       if (mesh.userData.corNome !== 'screen') {
         mesh.material.color.copy(mesh.userData.corEscolhida);
         const cinza = mesh.material.color.r * .2126 + mesh.material.color.g * .7152 + mesh.material.color.b * .0722;
-        mesh.material.color.lerp(new THREE.Color(cinza, cinza, cinza), (1 - foco) * .9);
+        mesh.material.color.lerp(new THREE.Color(cinza, cinza, cinza), (1 - foco) / .7 * .5);
       }
     });
   }
   atualizarPivos();
   pivo.updateMatrixWorld(true);
-  const caixa = new THREE.Box3().setFromObject(pivo);
+  const caixaDaCena = (indice) => {
+    const foco = OpenChordMontagem.CENAS[indice].pecas;
+    if (!foco.length) return new THREE.Box3().setFromObject(pivo);
+    const b = new THREE.Box3();
+    foco.forEach((nome) => b.union(new THREE.Box3().setFromObject(objetos.get(nome).grupo)));
+    return b;
+  };
+  const caixa = caixaDaCena(estado.indice), proxima = caixaDaCena(estado.indice + 1);
+  caixa.min.lerp(proxima.min, estado.mistura); caixa.max.lerp(proxima.max, estado.mistura);
   const centro = caixa.getCenter(new THREE.Vector3());
   const elevacao = (estado.elevacao + (final ? 5 * eUsuario : 0)) * Math.PI / 180;
   const azimute = (estado.azimute + (final ? 28 * eUsuario : 0)) * Math.PI / 180;
@@ -158,17 +167,29 @@ function desenhar(agora) {
   camera.aspect = largura / altura;
   const tangente = Math.tan(camera.fov * Math.PI / 360);
   const inversa = camera.quaternion.clone().invert();
-  let distancia = 0;
-  // Projeta os oito cantos: inclui as camadas explodidas e o aspecto da tela.
+  const pontos = [];
   for (const x of [caixa.min.x, caixa.max.x]) for (const y of [caixa.min.y, caixa.max.y]) for (const z of [caixa.min.z, caixa.max.z]) {
-    const v = new THREE.Vector3(x, y, z).sub(centro).applyQuaternion(inversa);
-    distancia = Math.max(distancia, v.z + Math.abs(v.x) / (tangente * camera.aspect * (celular ? .92 : interativo ? .60 : .50)), v.z + Math.abs(v.y) / (tangente * (final ? .30 : celular ? .36 : .55)));
+    pontos.push(new THREE.Vector3(x, y, z).sub(centro).applyQuaternion(inversa).toArray());
   }
-  camera.position.copy(centro).addScaledVector(direcao, distancia * 1.08);
+  const larguraTexto = document.querySelector('.capitulo h2').getBoundingClientRect().right + 24;
+  const fracaoLivre = celular ? 1 : Math.max(.25, (largura - larguraTexto) / largura);
+  const daCena = (indice) => {
+    const id = OpenChordMontagem.CENAS[indice].id;
+    const abertura = id === 'inicio' || id === 'tocar';
+    return { ajuste: OpenChordMontagem.enquadrar(pontos, tangente, camera.aspect,
+      abertura ? (celular ? .94 : .62) : fracaoLivre * .55,
+      abertura ? Infinity : (celular ? .55 : .85) * .55),
+    x: celular || abertura ? 0 : larguraTexto / largura,
+    y: id === 'tocar' ? .16 : id === 'inicio' ? -.08 : celular ? .30 : 0 };
+  };
+  const a = daCena(estado.indice), b = daCena(estado.indice + 1), u = estado.mistura;
+  const distancia = THREE.MathUtils.lerp(a.ajuste.distancia, b.ajuste.distancia, u);
+  camera.position.copy(centro).addScaledVector(direcao, distancia);
   camera.updateProjectionMatrix();
-  // Desloca o centro óptico sem inclinar o modelo em direção ao texto.
-  camera.projectionMatrix.elements[8] = celular || interativo ? 0 : -.34;
-  camera.projectionMatrix.elements[9] = final ? -.44 : celular ? -.05 : interativo ? .12 : -.05;
+  const xs = pontos.map(([x, , z]) => x / ((distancia - z) * tangente * camera.aspect));
+  const ys = pontos.map(([, y, z]) => y / ((distancia - z) * tangente));
+  camera.projectionMatrix.elements[8] = (Math.min(...xs) + Math.max(...xs)) / 2 - THREE.MathUtils.lerp(a.x, b.x, u);
+  camera.projectionMatrix.elements[9] = (Math.min(...ys) + Math.max(...ys)) / 2 - THREE.MathUtils.lerp(a.y, b.y, u);
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
   ajustandoOrbita = true;
   orbita.target.copy(centro);
@@ -214,28 +235,30 @@ for (const [nome, texto] of Object.entries(OpenChordMontagem.ETIQUETAS)) {
   rotulos.set(nome, { el, linha });
 }
 function atualizarEtiquetas(estado) {
-  const cenaAtual = OpenChordMontagem.CENAS.find((c) => c.id === estado.id);
-  const pequeno = innerWidth < 700, meio = pequeno ? innerWidth / 2 : innerWidth * .67;
-  const colunas = [[], []];
-  for (const [nome, rotulo] of rotulos) {
-    const visivel = cenaAtual.pecas.includes(nome);
-    rotulo.el.hidden = !visivel; rotulo.linha.style.display = visivel ? '' : 'none';
-    if (!visivel) continue;
+  const pequeno = innerWidth < 700;
+  const selecionadas = OpenChordMontagem.etiquetas(estado.id, pequeno);
+  const textos = [...document.querySelectorAll('.capitulo h2, .capitulo p')].map((e) => e.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < innerHeight);
+  const sobrepoe = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const direitaTexto = Math.max(0, ...textos.map((r) => r.right));
+  const x = pequeno ? innerWidth - 148 : Math.max(direitaTexto + 20, innerWidth - 184);
+  let y = innerHeight * (pequeno ? .08 : .16);
+  const fundo = innerHeight * (pequeno ? .56 : .9);
+  const ocupadas = [];
+  for (const [nome, r] of rotulos) {
+    r.el.hidden = true; r.linha.style.display = 'none';
+    if (!selecionadas.includes(nome)) continue;
     const ponto = projetar(nome);
-    colunas[ponto.x < meio ? 0 : 1].push({ ...rotulo, ponto });
-  }
-  for (let lado = 0; lado < 2; lado++) {
-    const lista = colunas[lado].sort((a, b) => a.ponto.y - b.ponto.y);
-    const passo = pequeno ? 32 : 38, topo = innerHeight * .16;
-    const fundo = innerHeight * (pequeno ? .57 : .84);
-    const x = lado ? innerWidth - (pequeno ? 110 : 165) : innerWidth * (pequeno ? .015 : .34);
-    let ultimo = topo - passo;
-    lista.forEach((r, i) => {
-      const y = Math.max(ultimo + passo, Math.min(r.ponto.y, fundo - (lista.length - 1 - i) * passo)); ultimo = y;
-      r.el.style.left = x + 'px'; r.el.style.top = y + 'px';
-      const inicioX = lado ? x : x + (pequeno ? 105 : 150);
-      for (const [k, v] of Object.entries({ x1: inicioX, y1: y + 8, x2: r.ponto.x, y2: r.ponto.y })) r.linha.setAttribute(k, v);
-    });
+    if (ponto.x < 0 || ponto.x > innerWidth || ponto.y < 0 || ponto.y > innerHeight) continue;
+    r.el.hidden = false; r.el.style.left = x + 'px'; r.el.style.top = y + 'px';
+    const caixa = r.el.getBoundingClientRect();
+    // O retângulo inteiro da linha também fica fora da coluna de leitura.
+    const linha = { left: Math.min(x, ponto.x), right: Math.max(x, ponto.x), top: Math.min(y + 8, ponto.y), bottom: Math.max(y + 8, ponto.y) };
+    if (caixa.bottom > fundo || textos.some((t) => sobrepoe(caixa, t) || sobrepoe(linha, t)) || ocupadas.some((t) => sobrepoe(caixa, t))) {
+      r.el.hidden = true; continue;
+    }
+    ocupadas.push(caixa); y = caixa.bottom + (pequeno ? 10 : 14);
+    r.linha.style.display = '';
+    for (const [k, v] of Object.entries({ x1: x, y1: caixa.top + 8, x2: ponto.x, y2: ponto.y })) r.linha.setAttribute(k, v);
   }
 }
 
