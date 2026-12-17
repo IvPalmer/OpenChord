@@ -42,7 +42,7 @@ class OpenChordProcessor extends AudioWorkletProcessor {
     return decodeURIComponent(s);
   }
 
-  // stores: [sons, presets], os blocos que a página guardou (localStorage), lidos pelo aparelho ao
+  // stores: [sons, presets, seq], os blocos que a página guardou (localStorage), lidos pelo aparelho ao
   // ligar.
   init(keys, stores) {
     const e = this.e;
@@ -53,7 +53,7 @@ class OpenChordProcessor extends AudioWorkletProcessor {
       }
     });
     e.sim_init(keys);
-    this.storeWrites = [e.sim_store_writes(0), e.sim_store_writes(1)];
+    this.storeWrites = [0, 1, 2].map((a) => e.sim_store_writes(a));
     this.L = new Float32Array(this.mem.buffer, e.sim_buf_l(), 128);
     this.R = new Float32Array(this.mem.buffer, e.sim_buf_r(), 128);
     const keymap = [];
@@ -143,8 +143,8 @@ class OpenChordProcessor extends AudioWorkletProcessor {
       const d = new Int32Array(this.mem.buffer, e.sim_debug(), e.sim_debug_len()).slice();
       const sounds = [this.str(e.sim_sound_name(0)), this.str(e.sim_sound_name(1))];
       this.port.postMessage({ t: 'dbg', d, chord: this.str(e.sim_chord_name()), sounds }, [d.buffer]);
-      // O aparelho gravou os sons do usuário ou os presets: a página guarda o bloco.
-      for (let area = 0; area < 2; area++) {
+      // O aparelho gravou os sons do usuário, os presets ou os padrões do SEQ: a página guarda o bloco.
+      for (let area = 0; area < this.storeWrites.length; area++) {
         const w = e.sim_store_writes(area);
         if (w === this.storeWrites[area]) continue;
         this.storeWrites[area] = w;

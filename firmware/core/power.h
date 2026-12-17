@@ -33,7 +33,7 @@ enum BatteryLevel : uint8_t { kBatteryOk, kBatteryLow, kBatteryCritical };
 enum SleepBlock : uint8_t {
   kBlockSound = 1 << 0,      // nota, acorde ou HOLD soando, ou o fim do release
   kBlockRunning = 1 << 1,    // ARP, REPEAT ou STRUM andando
-  kBlockTransport = 1 << 2,  // gravando ou com o transporte andando (o LOOP; o SEQ, quando existir)
+  kBlockTransport = 1 << 2,  // gravando ou com o transporte andando (o LOOP e o SEQ)
   kBlockClock = 1 << 3,      // MIDI clock saindo
   kBlockUsb = 1 << 4,        // um computador montou o aparelho pela USB
 };

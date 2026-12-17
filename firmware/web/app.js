@@ -23,8 +23,9 @@
     chordDir: 66, bpm: 67, clockOut: 68, style: 69, fxOn: 70, dlyDiv: 71, dlyMs: 72, dlyPeak: 73,
     power: 74, batLevel: 75, blocks: 76, usb: 77, idleS: 78, quietS: 79, joyMap: 80, chordMap: 81,
     loop: 82, loopTrack: 83, loopRec: 84, loopContent: 85, loopLen: 86, loopPos: 87, loopBars: 88,
-    loopLimiter: 89, loopSec: 90,
+    loopLimiter: 89, loopSec: 90, seq: 91, seqPlay: 92, seqCursor: 93, seqPat: 94, seqLen: 95,
   };
+  const SEQ = ['parado', 'passo a passo', 'espera', 'tocando', 'gravando'];  // engine.h, SeqState
   const LOOP = ['vazio', 'espera', 'gravando', 'tocando', 'somando', 'parado'];  // engine.h, LoopState
   const DELAY_DIVS = ['1/4', '1/8.', '1/4t', '1/8', '1/8t', '1/16', '1/16t'];  // fx.h, kDelayDivs
   const POWER = ['acordado', 'escurecido', 'repouso', 'desligando', 'desligado'];  // power.h, PowerState
@@ -79,8 +80,9 @@
 
   // Memória do usuário: os blocos que a placa guarda na NVS ficam aqui no localStorage, em base64, e
   // voltam ao aparelho quando ele liga. Área 0: slots de som e favoritos; área 1: presets P1–P4 e os
-  // tempos do SISTEMA. O núcleo confere cada bloco e ignora o que estiver corrompido.
-  const BLOCOS = ['openchord.sons', 'openchord.presets'];
+  // tempos do SISTEMA; área 2: os padrões do SEQ. O núcleo confere cada bloco e ignora o que estiver
+  // corrompido.
+  const BLOCOS = ['openchord.sons', 'openchord.presets', 'openchord.seq'];
   function lerBlocos() {
     return BLOCOS.map((k) => {
       try { const s = localStorage.getItem(k); return s ? b64(s) : null; } catch (e) { return null; }
@@ -612,6 +614,8 @@
           + (d[DBG.loopLen] ? ` · ${d[DBG.loopBars]} comp. = ${(d[DBG.loopLen] / 48000).toFixed(2)} s · em ${(d[DBG.loopPos] / 48000).toFixed(2)} s` : '')
           + ` <span class="off">(trilhas ${[0, 1, 2, 3].map((t) => (d[DBG.loopContent] >> t) & 1 ? t + 1 : '·').join('')}`
           + `${d[DBG.loopLimiter] < 1000 ? ` · limitador ${(d[DBG.loopLimiter] / 1000).toFixed(2)}` : ''})</span>`],
+      ['seq', `${SEQ[d[DBG.seq]]} · padrão ${'ABCD'[d[DBG.seqPat]]} · cursor ${d[DBG.seqCursor] + 1}/${d[DBG.seqLen]}`
+        + (d[DBG.seqPlay] >= 0 ? ` · toca o ${d[DBG.seqPlay] + 1}` : '')],
     ]);
     // Teclas reconhecidas pelo núcleo (depois do debounce).
     keyEls.forEach((el, k) => el.classList.toggle('lit', ((d[DBG.keys] >> k) & 1) === 1));
@@ -632,7 +636,7 @@
         : 'efeitos desligados'],
     ]);
     $('#speaker').classList.toggle('mudo', !d[DBG.speaker]);
-    const bloqueios = ['som', 'modo andando', 'loop', 'clock MIDI', 'USB']
+    const bloqueios = ['som', 'modo andando', 'loop ou seq', 'clock MIDI', 'USB']
       .filter((_, b) => d[DBG.blocks] & (1 << b));
     $('#batv').innerHTML = kv([
       ['bateria simulada', (d[DBG.batSim] / 1000).toFixed(2) + ' V'],

@@ -19,6 +19,7 @@ void Device::init(Hal* hal, const Config& cfg) {
   // Os sons primeiro: os presets conferem se o som de cada camada ainda é o do slot.
   engine_.load_store(store_buf_, hal_->storage_read(kStoreSounds, store_buf_, (int)sizeof store_buf_));
   engine_.load_presets(store_buf_, hal_->storage_read(kStorePresets, store_buf_, (int)sizeof store_buf_));
+  engine_.load_seq(store_buf_, hal_->storage_read(kStoreSeq, store_buf_, (int)sizeof store_buf_));
   power_.init(ms_);
   sync_power();
   draw_ui(display_, engine_.state(), input_.state(), engine_.flats());
@@ -50,8 +51,9 @@ void Device::control_tick() {
   if (power_.entered_low()) engine_.battery_low();
   if (power_.entered_shutdown()) engine_.shutdown();
   sync_power();
-  // Slots, favoritos, presets e tempos mudaram: grava, mas não a cada clique do encoder num valor
-  // (nível 3). Desligando pela bateria, grava na hora.
+  // Slots, favoritos, presets, tempos e padrões do SEQ mudaram: grava, mas não a cada clique do encoder
+  // num valor (nível 3), nem com o SEQ tocando (seq_dirty espera). Desligando pela bateria, grava na
+  // hora (o SEQ já parou).
   bool now = engine_.state().menu_level != 3 || power_.state() >= kPowerShutdown;
   if (engine_.store_dirty() && now) {
     int n = engine_.save_store(store_buf_, (int)sizeof store_buf_);
@@ -62,6 +64,11 @@ void Device::control_tick() {
     int n = engine_.save_presets(store_buf_, (int)sizeof store_buf_);
     if (n > 0) hal_->storage_write(kStorePresets, store_buf_, n);
     engine_.presets_saved();
+  }
+  if (engine_.seq_dirty() && now) {
+    int n = engine_.save_seq(store_buf_, (int)sizeof store_buf_);
+    if (n > 0) hal_->storage_write(kStoreSeq, store_buf_, n);
+    engine_.seq_saved();
   }
   if (ms_ % kFrameMs == 0) {
     draw_ui(display_, engine_.state(), input_.state(), engine_.flats());

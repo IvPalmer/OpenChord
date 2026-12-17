@@ -81,7 +81,8 @@ const char* sim_sound_name(int layer) {
 }
 
 // Memória do usuário, os mesmos blocos que a placa guarda na NVS: área 0 (kStoreSounds) os slots de
-// som e os favoritos, área 1 (kStorePresets) P1–P4 e os tempos do SISTEMA. A página copia o que tem no
+// som e os favoritos, área 1 (kStorePresets) P1–P4 e os tempos do SISTEMA, área 2 (kStoreSeq) os
+// padrões do SEQ. A página copia o que tem no
 // localStorage para sim_store_buf(área) e chama sim_store_load(área, n) antes do sim_init; o worklet
 // devolve o bloco à página quando sim_store_writes(área) muda.
 uint8_t* sim_store_buf(int area) { return g_hal.store_data(area); }
@@ -202,6 +203,12 @@ int32_t* sim_debug() {
   d[i++] = e.loop_len ? loop_bars_near(e.loop_len, e.bpm) : 0;
   d[i++] = (int32_t)(lp.limiter() * 1000.f);
   d[i++] = lp.ok() ? (int32_t)(lp.capacity() / 48000) : 0;
+  // SEQ (91–95): estado, passo que toca (-1: parado), cursor, padrão escolhido e comprimento dele.
+  d[i++] = e.seq;
+  d[i++] = e.seq_play;
+  d[i++] = e.seq_cursor;
+  d[i++] = e.seq_bank.active;
+  d[i++] = e.seq_bank.pat[e.seq_bank.active % kSeqPatterns].length;
   return d;
 }
 

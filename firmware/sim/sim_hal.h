@@ -54,7 +54,7 @@ class SimHal final : public Hal {
 
  private:
   int noise(int amp);
-  static int area_of(int a) { return a == kStorePresets ? kStorePresets : kStoreSounds; }
+  static int area_of(int a) { return a > kStoreSounds && a < kNumStoreAreas ? a : kStoreSounds; }
 
   Config cfg_;
   int8_t key_of_channel_[16];
