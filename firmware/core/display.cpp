@@ -297,7 +297,9 @@ static void draw_confirm(Display& d, const EngineState& e, int id) {
   d.fill(4, 10, 120, 52, false);
   d.frame(4, 10, 120, 52);
   centered(d, 14, title, 1);
-  centered(d, 26, what, 2);
+  // O nome de um passo pode passar da caixa em 2x ("D#dim(addb9)/C#"): aí vai em 1x.
+  if (Display::text_width(what, 2) <= 116) centered(d, 26, what, 2);
+  else centered(d, 30, what, 1);
   centered(d, 44, clear ? "clique: apaga" : "clique: grava", 1);
   centered(d, 53, "girar: cancela", 1);
 }

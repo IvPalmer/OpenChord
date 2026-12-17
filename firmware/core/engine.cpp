@@ -1,5 +1,7 @@
 #include "engine.h"
 
+#include <string.h>
+
 #include "util.h"
 
 namespace openchord {
@@ -346,9 +348,14 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     }
     case kMiSeqStepRec: b.add(e.seq == kSqStep ? "ligado" : "deslig"); break;
     case kMiSeqCursor: {
-      char t[16];
+      // O número e o acorde; sem espaço para o baixo do slash (a linha tem 15 colunas para o valor),
+      // fica só o acorde, que cabe (a tela do SEQ e o apagar mostram o nome inteiro).
+      char t[24];
       seq_step_text(e, cur, t, sizeof t);
-      b.add_int(cur + 1).add(" ").add(t);
+      b.add_int(cur + 1).add(" ");
+      char* slash = strchr(t, '/');
+      if (slash && b.len() + (int)strlen(t) > 15) *slash = 0;
+      b.add(t);
       break;
     }
     case kMiSeqLock: {

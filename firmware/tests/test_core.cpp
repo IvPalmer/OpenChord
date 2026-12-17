@@ -1192,6 +1192,26 @@ static void test_menu_pages() {
           probe.loop_mute[t] = v & 2;
         }
         probe.loop_master = 100;
+        probe.loop_cue = v & 4;
+        // SEQ: todos os estados, o cursor no 16 (ou no 10), os 4 padrões, passos de todo tipo com o
+        // slash, a divisão mais larga, swing e gate no máximo.
+        probe.seq = (uint8_t)(v % 5);
+        probe.seq_cursor = (uint8_t)(v & 1 ? 15 : 9);
+        probe.seq_bank.active = (uint8_t)(v % kSeqPatterns);
+        for (auto& pt : probe.seq_bank.pat) {
+          pt.length = (uint8_t)(v & 2 ? 16 : 10);
+          pt.div = (uint8_t)(v % kNumSeqDivs);
+          pt.swing = (uint8_t)(v & 1 ? kSeqSwingMax : kSeqSwingMin);
+          pt.gate = (uint8_t)(v & 2 ? kSeqGateMax : kSeqGateMin);
+          for (int i = 0; i < kSeqSteps; i++) {
+            Step& st = pt.step[i];
+            st.kind = (uint8_t)((v + i) % 3);
+            st.degree = (uint8_t)((v + i) % 7);
+            st.dir = (uint8_t)(v % kDirCount);
+            st.map = (uint8_t)(v / kDirCount % 3);
+            st.bass = (int8_t)((v + 3) % 8 - 1);
+          }
+        }
         if (v & 1) {
           probe.sound[0] = probe.sound[1] = (uint8_t)(kSoundUser + 7);
           for (auto& f : probe.fav) f = (uint8_t)(kSoundUser + 7);
@@ -1225,8 +1245,9 @@ static void test_menu_pages() {
       sb.add(kDivisions[d].name).add(" ").add(arp_pattern_name(a));
       row = row && Display::text_width(buf) + 6 <= tempo_x;
     }
-  // No LOOP, a última linha é a trilha e o nível dela.
+  // No LOOP, a última linha é a trilha e o nível dela; no SEQ, o cursor.
   row = row && Display::text_width("trilha 4 100%") + 6 <= tempo_x;
+  row = row && Display::text_width("passo 16/16") + 6 <= tempo_x;
   CHECK(row);
 
   Bench b;
@@ -4813,6 +4834,987 @@ static void test_loop_render_cost() {
   g_syn.init();  // o próximo teste começa sem loop
 }
 
+// ------------------------------------------------------------------ sequenciador (issue #8)
+// Um bloco OCSQ à mão: pats padrões de steps passos, sb bytes por passo, fields campos; o byte k de cada
+// passo e o campo k de cada padrão vêm de step_byte e field (os a mais, em 0x77).
+template <class S, class F>
+static int seq_blob(uint8_t* out, int pats, int steps, int sb, int fields, int active, S step_byte, F field) {
+  uint8_t* p = out + 12;
+  *p++ = (uint8_t)pats;
+  *p++ = (uint8_t)steps;
+  *p++ = (uint8_t)sb;
+  *p++ = (uint8_t)fields;
+  *p++ = (uint8_t)active;
+  *p++ = 0;
+  *p++ = 0;
+  *p++ = 0;
+  for (int i = 0; i < pats; i++) {
+    for (int k = 0; k < fields; k++) *p++ = k < kSeqFields ? field(i, k) : 0x77;
+    for (int s = 0; s < steps; s++)
+      for (int k = 0; k < sb; k++) *p++ = k < kSeqStepBytes ? step_byte(i, s, k) : 0x77;
+  }
+  int len = (int)(p - out) - 12;
+  const uint8_t magic[4] = {'O', 'C', 'S', 'Q'};
+  memcpy(out, magic, 4);
+  out[4] = kSeqVersion;
+  out[5] = 0;
+  out[6] = (uint8_t)(len & 0xFF);
+  out[7] = (uint8_t)(len >> 8);
+  uint32_t h = fnv(out + 12, len);
+  for (int i = 0; i < 4; i++) out[8 + i] = (uint8_t)(h >> (8 * i));
+  return len + 12;
+}
+
+static bool same_step(const Step& a, const Step& b) {
+  return a.kind == b.kind && a.degree == b.degree && a.octave == b.octave && a.inv == b.inv && a.dir == b.dir &&
+         a.map == b.map && a.bass == b.bass;
+}
+
+static void test_seq_codec() {
+  printf("seq: bloco OCSQ (ida e volta, menos e mais campos, fora da faixa, recusas) (issue #8)\n");
+  // Ida e volta com tudo o que um passo guarda.
+  SeqBank a;
+  a.active = 2;
+  for (int i = 0; i < kSeqPatterns; i++) {
+    Pattern& p = a.pat[i];
+    p.length = (uint8_t)(3 + i);
+    p.div = (uint8_t)(i % kNumSeqDivs);
+    p.swing = (uint8_t)(50 + 8 * i);
+    p.gate = (uint8_t)(100 - 20 * i);
+    for (int s = 0; s < kSeqSteps; s++) {
+      Step& st = p.step[s];
+      st.kind = (uint8_t)(s % 3);
+      if (st.kind != kStepChord) continue;
+      st.degree = (uint8_t)(s % 7);
+      st.octave = (int8_t)(s % 7 - 3);
+      st.inv = (uint8_t)(s % 4);
+      st.dir = (uint8_t)(1 + s % (kDirCount - 1));
+      st.map = (uint8_t)(i % 3);
+      st.bass = (int8_t)(s % 8 - 1);
+    }
+  }
+  uint8_t buf[512];
+  int n = seq_encode(a, buf, sizeof buf);
+  CHECK(n == kSeqStoreSize && n == 292 && memcmp(buf, "OCSQ", 4) == 0);
+  CHECK(seq_encode(a, buf, n - 1) == 0);
+  SeqBank b;
+  bool same = seq_decode(buf, n, b) && b.active == 2;
+  for (int i = 0; i < kSeqPatterns; i++) {
+    same = same && b.pat[i].length == a.pat[i].length && b.pat[i].div == a.pat[i].div &&
+           b.pat[i].swing == a.pat[i].swing && b.pat[i].gate == a.pat[i].gate;
+    for (int s = 0; s < kSeqSteps; s++) same = same && same_step(a.pat[i].step[s], b.pat[i].step[s]);
+  }
+  CHECK(same);
+  // Menos: 2 padrões de 8 passos, 1 byte por passo e 2 campos. O resto fica no padrão.
+  auto chord_byte = [](int, int s, int k) -> uint8_t { return k == 0 ? (uint8_t)(kStepChord | (s % 7) << 2) : 0; };
+  auto two_fields = [](int, int k) -> uint8_t { return k == 0 ? 8 : 2; };
+  n = seq_blob(buf, 2, 8, 1, 2, 1, chord_byte, two_fields);
+  SeqBank c;
+  CHECK(seq_decode(buf, n, c));
+  CHECK(c.active == 1 && c.pat[1].length == 8 && c.pat[1].div == 2 && c.pat[1].swing == 50 && c.pat[1].gate == 75);
+  CHECK(c.pat[1].step[6].kind == kStepChord && c.pat[1].step[6].degree == 6 && c.pat[1].step[6].bass == -1 &&
+        c.pat[1].step[6].dir == kDirCenter && c.pat[1].step[8].kind == kStepRest);
+  CHECK(!seq_has_chords(c.pat[2]) && c.pat[3].length == kSeqSteps);
+  // Mais: 5 padrões de 20 passos, 6 bytes por passo e 6 campos. Os a mais são pulados.
+  auto full = [](int i, int s, int k) -> uint8_t {
+    const uint8_t st[4] = {(uint8_t)(kStepChord | (s % 7) << 2 | 1 << 5), 0xFF, (uint8_t)(kDirUp | 1 << 4), 3};
+    return i < 4 ? st[k] : 0;
+  };
+  auto fields = [](int, int k) -> uint8_t { return (uint8_t)(k == 0 ? 12 : k == 1 ? 1 : k == 2 ? 60 : 30); };
+  n = seq_blob(buf, 5, 20, 6, 6, 3, full, fields);
+  SeqBank d;
+  CHECK(seq_decode(buf, n, d));
+  const Step& s5 = d.pat[3].step[5];
+  CHECK(d.active == 3 && d.pat[3].length == 12 && d.pat[3].div == 1 && d.pat[3].swing == 60 && d.pat[3].gate == 30);
+  CHECK(s5.kind == kStepChord && s5.degree == 5 && s5.inv == 1 && s5.octave == -1 && s5.dir == kDirUp && s5.map == 1 &&
+        s5.bass == 2 && d.pat[0].step[15].degree == 1);
+  // Fora da faixa: o passo vira pausa ou volta para a faixa; os campos também.
+  auto wild = [](int, int s, int k) -> uint8_t {
+    switch (s) {
+      case 0: return k == 0 ? 3 : 0;                          // tipo 3: pausa
+      case 1: return k == 0 ? (uint8_t)(kStepChord | 7 << 2) : 0;  // grau 7: pausa
+      case 2: {                                              // oitava 9, inversão 7, direção 15, baixo 9
+        const uint8_t st[4] = {(uint8_t)(kStepChord | 2 << 2 | 7 << 5), 9, 0x0F, 9};
+        return st[k];
+      }
+      case 3: return k == 0 ? (uint8_t)kStepChord : k == 2 ? (uint8_t)(kDirUp | 9 << 4) : 0;  // modo 9
+      default: return 0;
+    }
+  };
+  auto wild_fields = [](int, int k) -> uint8_t { return (uint8_t)(k == 0 ? 0 : k == 1 ? 7 : k == 2 ? 90 : 0); };
+  n = seq_blob(buf, 1, 4, 4, 4, 9, wild, wild_fields);
+  SeqBank w;
+  CHECK(seq_decode(buf, n, w));
+  const Pattern& wp = w.pat[0];
+  CHECK(w.active == 0 && wp.length == 1 && wp.div == kNumSeqDivs - 1 && wp.swing == kSeqSwingMax && wp.gate == kSeqGateMin);
+  CHECK(wp.step[0].kind == kStepRest && wp.step[1].kind == kStepRest && wp.step[2].kind == kStepChord);
+  CHECK(wp.step[2].octave == 3 && wp.step[2].inv == kMaxChordTones - 1 && wp.step[2].dir == kDirCenter &&
+        wp.step[2].bass == -1);
+  CHECK(wp.step[3].dir == kDirCenter && wp.step[3].map == kMapDefault);
+  // Recusas: marca, versão 0 ou mais nova, tamanho, soma, contagens zeradas. O banco fica como estava.
+  n = seq_encode(a, buf, sizeof buf);
+  auto refused = [&](int at, uint8_t v, int len) {
+    uint8_t t[512];
+    memcpy(t, buf, n);
+    if (at >= 0) t[at] = v;
+    SeqBank k = a;
+    bool ok = !seq_decode(t, len, k) && k.active == a.active && k.pat[0].length == a.pat[0].length &&
+              same_step(k.pat[0].step[2], a.pat[0].step[2]);
+    return ok;
+  };
+  CHECK(refused(0, 'X', n) && refused(4, 0, n) && refused(4, kSeqVersion + 1, n) && refused(-1, 0, n - 1));
+  CHECK(refused(-1, 0, 0) && refused(30, buf[30] ^ 1, n) && refused(-1, 0, kSeqHeader + 7));
+  n = seq_blob(buf, 0, 16, 4, 4, 0, full, fields);
+  SeqBank z = a;
+  CHECK(!seq_decode(buf, n, z) && z.active == a.active);
+}
+
+static void enter_seq(Bench& b) { b.with_red([&] { b.press(5); b.release(5); }); }
+
+static Step chord_step(int degree, int dir = kDirCenter) {
+  Step s;
+  s.kind = (uint8_t)kStepChord;
+  s.degree = (uint8_t)degree;
+  s.dir = (uint8_t)dir;
+  return s;
+}
+
+static Step mark_step(uint8_t kind) {
+  Step s;
+  s.kind = kind;
+  return s;
+}
+
+// Põe o padrão A pelo caminho da memória (o mesmo da Device ao ligar), sem gravar na flash.
+static void load_pattern(Bench& b, const Pattern& p) {
+  SeqBank sb;
+  sb.pat[0] = p;
+  uint8_t buf[kSeqStoreSize];
+  b.dev.engine_for_test().load_seq(buf, seq_encode(sb, buf, sizeof buf));
+  b.run(1);
+}
+
+static const Pattern& active_pat(const EngineState& e) { return e.seq_bank.pat[e.seq_bank.active % kSeqPatterns]; }
+
+// SEQ > item: MODO > seq entra na subpágina (nível 2), depois gira até o item.
+static void seq_menu(Bench& b, int item) {
+  b.menu_item(kPageMode, 6);
+  if (item) b.turn(item);
+}
+
+// Horas distintas das mensagens status desde from: uma por passo que dispara (ou solta).
+static int times_of(const Bench& b, uint8_t status, int from, uint32_t* at, int max) {
+  int n = 0;
+  for (int i = from; i < b.midi_n && n < max; i += midi_msg_len(b.midi[i]))
+    if (b.midi[i] == status && (n == 0 || at[n - 1] != b.midi_t[i])) at[n++] = b.midi_t[i];
+  return n;
+}
+
+static bool lit(const Device& d, int x, int y) {
+  return (d.framebuffer()[(y >> 3) * Display::kW + x] >> (y & 7)) & 1;
+}
+
+static void test_seq_step_entry() {
+  printf("seq: MODO + 6, passo a passo com acorde, liga, pausa e slash, cursor no MODO + girar (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  const Pattern& p = active_pat(e);
+  enter_seq(b);
+  CHECK(e.mode == kModeSeq && e.style == kModeChord && e.seq == kSqStopped && e.seq_cursor == 0);
+  // Padrão vazio: o clique entra no passo a passo.
+  b.click_joy();
+  CHECK(e.seq == kSqStep);
+  // Cada tecla grava o acorde que soa no cursor, que avança.
+  b.press(0);
+  b.release(0);
+  CHECK(p.step[0].kind == kStepChord && p.step[0].degree == 0 && p.step[0].dir == kDirCenter && e.seq_cursor == 1);
+  b.press(4);
+  b.joy(0, 1);  // G7: o joystick com a tecla segurada muda o mesmo passo
+  b.release(4);
+  b.joy(0, 0);
+  char t[16];
+  seq_step_text(e, 1, t, sizeof t);
+  CHECK_STR(t, "G7");
+  CHECK(e.seq_cursor == 2);
+  // HOLD + clique: liga; SOM + clique: pausa; os dois avançam.
+  b.with_fn(0, [&] { b.click_joy(); });
+  b.with_fn(1, [&] { b.click_joy(); });
+  CHECK(p.step[2].kind == kStepTie && p.step[3].kind == kStepRest && e.seq_cursor == 4);
+  CHECK(!e.hold && e.seq == kSqStep);  // HOLD e SOM não alternaram nada
+  // Slash: segurar 6 (A) e tocar 4 (F) grava F/A num passo só.
+  b.press(5);
+  b.press(3);
+  b.release(5);
+  b.release(3);
+  seq_step_text(e, 4, t, sizeof t);
+  CHECK_STR(t, "F/A");
+  CHECK(e.seq_cursor == 5 && p.step[4].bass == 5);
+  // MODO + girar: o cursor, em volta dentro do comprimento, com o aviso do passo.
+  b.with_red([&] { b.turn(-6); });
+  CHECK(e.seq_cursor == 15 && e.mode == kModeSeq && e.overlay == kOvSeq && e.seq_msg == kSmCursor);
+  b.with_red([&] { b.turn(2); });
+  CHECK(e.seq_cursor == 1 && e.ov_arg == 1);
+  // Uma tecla no cursor 2 regrava o G7 por cima.
+  b.press(6);
+  b.release(6);
+  seq_step_text(e, 1, t, sizeof t);
+  CHECK_STR(t, "Bdim");
+  CHECK(e.seq_cursor == 2);
+  // Fora da gravação, HOLD + clique só avisa.
+  b.click_joy();
+  CHECK(e.seq == kSqPlay);
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStopped);
+  b.with_fn(0, [&] { b.click_joy(); });
+  CHECK(e.overlay == kOvSeq && e.seq_msg == kSmRecOnly && p.step[2].kind == kStepTie);
+}
+
+static void test_seq_timing() {
+  printf("seq: tempo de cada divisão, swing, gate, liga e pausa (issue #8)\n");
+  // Divisões a 120 BPM, gate 50: um passo a cada 125, 250 e 500 ms, soltando na metade.
+  for (int d = 0; d < kNumSeqDivs; d++) {
+    Bench b;
+    Pattern p;
+    p.div = (uint8_t)d;
+    p.gate = 50;
+    for (auto& st : p.step) st = chord_step(0);
+    load_pattern(b, p);
+    enter_seq(b);
+    int mark = b.midi_n;
+    b.click_joy();
+    b.run(3000);
+    uint32_t on[64], off[64];
+    int n = times_of(b, 0x90, mark, on, 64), m = times_of(b, 0x80, mark, off, 64);
+    uint32_t step = 125u << d;
+    bool even = n >= (int)(3000 / step), gate = m >= n - 1;
+    for (int i = 1; i < n; i++) even = even && on[i] - on[i - 1] == step;
+    for (int i = 0; i + 1 < n; i++) gate = gate && off[i] - on[i] == (step + 1) / 2;
+    printf("  %s: %d passos em 3 s, %u ms cada, solta em %u ms\n", kSeqDivs[d].name, n, n > 1 ? on[1] - on[0] : 0,
+           m ? off[0] - on[0] : 0);
+    CHECK(even && gate);
+  }
+  {
+    // Swing 60 em 1/16: o par de 250 ms vira 150 + 100, contado da barra.
+    Bench b;
+    Pattern p;
+    p.swing = 60;
+    for (auto& st : p.step) st = chord_step(0);
+    load_pattern(b, p);
+    enter_seq(b);
+    int mark = b.midi_n;
+    b.click_joy();
+    b.run(1000);
+    uint32_t on[16];
+    int n = times_of(b, 0x90, mark, on, 16);
+    bool sw = n >= 7;
+    for (int i = 1; i < n; i++) sw = sw && on[i] - on[i - 1] == (i % 2 ? 150u : 100u);
+    CHECK(sw);
+  }
+  {
+    // Gate 100: o acorde só solta quando o passo seguinte dispara (no mesmo ms).
+    Bench b;
+    Pattern p;
+    p.gate = 100;
+    for (int i = 0; i < kSeqSteps; i++) p.step[i] = chord_step(i % 2 ? 3 : 0);
+    load_pattern(b, p);
+    enter_seq(b);
+    int mark = b.midi_n;
+    b.click_joy();
+    b.run(600);
+    uint32_t on[16], off[16];
+    int n = times_of(b, 0x90, mark, on, 16), m = times_of(b, 0x80, mark, off, 16);
+    bool legato = n >= 4 && m >= n - 1;
+    for (int i = 0; i + 1 < n; i++) legato = legato && off[i] == on[i + 1];
+    CHECK(legato);
+  }
+  {
+    // Liga: o acorde do passo 1 atravessa os passos 2 e 3 sem redisparar e solta no gate do 3 (o 4 é
+    // pausa); comprimento 4, então volta no passo 1 em 500 ms.
+    Bench b;
+    const EngineState& e = b.dev.engine();
+    Pattern p;
+    p.length = 4;
+    p.step[0] = chord_step(0);
+    p.step[1] = p.step[2] = mark_step(kStepTie);
+    load_pattern(b, p);
+    enter_seq(b);
+    int mark = b.midi_n;
+    b.click_joy();
+    b.run(300);
+    CHECK(e.chord_on && e.seq_play == 2);
+    b.run(700);
+    uint32_t on[8], off[8];
+    int n = times_of(b, 0x90, mark, on, 8), m = times_of(b, 0x80, mark, off, 8);
+    printf("  liga: %d disparos em 1 s, soa %u ms\n", n, m ? off[0] - on[0] : 0);
+    CHECK(n >= 2 && on[1] - on[0] == 500 && m >= 1 && off[0] - on[0] == 250 + 94);
+  }
+  {
+    // Pausa com gate 100: solta no começo dela.
+    Bench b;
+    Pattern p;
+    p.gate = 100;
+    p.length = 2;
+    p.step[0] = chord_step(0);
+    load_pattern(b, p);
+    enter_seq(b);
+    int mark = b.midi_n;
+    b.click_joy();
+    b.run(300);
+    uint32_t on[8], off[8];
+    int n = times_of(b, 0x90, mark, on, 8), m = times_of(b, 0x80, mark, off, 8);
+    CHECK(n == 2 && m >= 1 && off[0] - on[0] == 125);
+  }
+}
+
+static void test_seq_length() {
+  printf("seq: comprimento (volta, cursor e menu) e o estilo do último modo (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  Pattern p;
+  p.length = 3;
+  p.step[0] = chord_step(0);
+  p.step[1] = chord_step(3);
+  p.step[2] = chord_step(4);
+  p.step[3] = chord_step(5);  // depois do comprimento: guardado, não toca
+  load_pattern(b, p);
+  enter_seq(b);
+  b.click_joy();
+  int seen[8], n = 0, last = -2;
+  for (int t = 0; t < 760 && n < 8; t++) {
+    if (e.seq_play != last) seen[n++] = last = e.seq_play;
+    b.run(1);
+  }
+  CHECK(n >= 7 && seen[0] == 0 && seen[1] == 1 && seen[2] == 2 && seen[3] == 0 && seen[4] == 1 && seen[5] == 2 &&
+        seen[6] == 0);
+  // O menu muda o comprimento tocando (a posição fica) e o cursor fica dentro dele.
+  b.with_red([&] { b.turn(2); });
+  CHECK(e.seq_cursor == 2);
+  seq_menu(b, 8);  // comprimento
+  b.click_enc();
+  b.turn(-1);
+  CHECK(active_pat(e).length == 2 && e.seq_cursor == 1 && e.seq == kSqPlay && e.seq_play < 2);
+  b.turn(20);
+  CHECK(active_pat(e).length == 16);
+  char v[16];
+  Engine::menu_value(e, kMiSeqLength, v, sizeof v);
+  CHECK_STR(v, "16");
+  b.menu_close();
+  b.hold_joy(600);
+  // O SEQ toca no estilo do último modo de acorde: do ARP, cada passo sai arpejado (uma nota por vez).
+  Bench a;
+  const EngineState& ea = a.dev.engine();
+  Pattern q;
+  q.div = 2;  // 1/4: cabe o arpejo
+  for (auto& st : q.step) st = chord_step(0);
+  load_pattern(a, q);
+  a.with_red([&] { a.press(3); a.release(3); });  // ARP
+  enter_seq(a);
+  CHECK(ea.mode == kModeSeq && ea.style == kModeArp);
+  int mark = a.midi_n;
+  a.click_joy();
+  a.run(480);
+  uint32_t on[16];
+  CHECK(times_of(a, 0x90, mark, on, 16) >= 3);
+}
+
+static void test_seq_transport() {
+  printf("seq: transporte no clique (ao soltar; segurar 0,5 s para) e os itens do menu (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  enter_seq(b);
+  // Padrão vazio: clique e segurar entram no passo a passo e saem dele.
+  b.click_joy();
+  CHECK(e.seq == kSqStep);
+  b.click_joy();
+  CHECK(e.seq == kSqStopped);
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStep);
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStopped);
+  Pattern p;
+  p.step[0] = chord_step(0);
+  p.step[8] = chord_step(3);
+  load_pattern(b, p);
+  // Vale ao soltar: segurando, nada muda; aos 300 ms aparece o segurar; soltar antes de 0,5 s é clique.
+  int mark = b.midi_n;
+  b.hal.set_joy_sw(true);
+  b.run(100);
+  CHECK(e.seq == kSqStopped && b.count(0x90, -1, mark) == 0);
+  b.run(200);
+  CHECK(e.overlay == kOvSeq && e.seq_msg == kSmHold && e.hold_press >= 50);
+  b.hal.set_joy_sw(false);
+  b.run(6);
+  CHECK(e.seq == kSqPlay && e.seq_play == 0 && b.count(0x90, -1, mark) > 0 && e.overlay != kOvSeq);
+  b.click_joy();
+  CHECK(e.seq == kSqRec);
+  b.click_joy();
+  CHECK(e.seq == kSqPlay);
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStopped && e.seq_play == -1 && !e.chord_on);
+  // Parado com acordes: segurar entra no passo a passo; o clique ali toca do passo 1.
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStep);
+  b.click_joy();
+  CHECK(e.seq == kSqPlay && e.seq_play == 0);
+  b.click_joy();
+  b.hold_joy(600);  // gravando: para
+  CHECK(e.seq == kSqStopped);
+  // Cada atalho tem item: transporte, parar, gravar passo (o MODO + girar é SEQ > passo).
+  seq_menu(b, 0);
+  CHECK(e.menu_page == kPageSeq && kMenuPages[kPageSeq].parent == kPageMode);
+  char v[16];
+  Engine::menu_value(e, kMiSeqTransport, v, sizeof v);
+  CHECK_STR(v, "parado");
+  b.click_enc();
+  CHECK(e.seq == kSqPlay && e.overlay == kOvSeq && e.seq_msg == kSmState);
+  b.turn(1);
+  b.click_enc();  // parar
+  CHECK(e.seq == kSqStopped);
+  b.turn(1);
+  b.click_enc();  // gravar passo
+  Engine::menu_value(e, kMiSeqStepRec, v, sizeof v);
+  CHECK(e.seq == kSqStep && strcmp(v, "ligado") == 0);
+  b.click_enc();
+  CHECK(e.seq == kSqStopped);
+  b.turn(1);
+  b.click_enc();  // passo: nível 3, girar move o cursor
+  b.turn(3);
+  Engine::menu_value(e, kMiSeqCursor, v, sizeof v);
+  CHECK(e.seq_cursor == 3 && strcmp(v, "4 pausa") == 0);
+  b.menu_close();
+  // A raiz do menu continua com 10 páginas; o SEQ é subpágina da MODO.
+  int roots = 0;
+  for (int i = 0; i < kNumMenuPages; i++) roots += kMenuPages[i].parent == kNoParent;
+  CHECK(roots == 10);
+}
+
+static void test_seq_live_rec() {
+  printf("seq: gravando ao vivo, no passo mais perto, com liga segurando e pausa no SOM (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  const Pattern& p = active_pat(e);
+  Pattern q;
+  q.length = 4;
+  q.step[0] = chord_step(0);
+  load_pattern(b, q);
+  enter_seq(b);
+  int mark = b.midi_n;
+  b.click_joy();
+  uint32_t t0 = b.midi_t[b.find(0x90, -1, mark)];
+  b.click_joy();
+  CHECK(e.seq == kSqRec);
+  // No começo do passo 3 (250 ms), a tecla 4 grava ali e, segurada até o 4, escreve a liga nele.
+  b.run((int)(t0 + 255 - b.dev.now_ms()));
+  b.hal.set_key(3, true);
+  b.run((int)(t0 + 440 - b.dev.now_ms()));
+  b.hal.set_key(3, false);
+  b.run(6);
+  CHECK(p.step[2].kind == kStepChord && p.step[2].degree == 3 && p.step[3].kind == kStepTie);
+  CHECK(p.step[0].kind == kStepChord && p.step[0].degree == 0 && p.step[1].kind == kStepRest);
+  // Tecla no fim do passo 2 (na segunda metade): vai para o passo 3, o mais perto.
+  b.run((int)(t0 + 500 + 125 + 100 - b.dev.now_ms()));
+  b.press(4);
+  b.release(4);
+  CHECK(p.step[2].degree == 4 && p.step[1].kind == kStepRest);
+  // SOM + clique: pausa no passo mais perto (o 1 da volta seguinte, a 20 ms dele).
+  b.run((int)(t0 + 1000 - 20 - Bench::kLate - b.dev.now_ms()));
+  b.with_fn(1, [&] { b.click_joy(); });
+  CHECK(p.step[0].kind == kStepRest && e.seq == kSqRec);
+  // De volta ao TOCANDO, a tecla só toca.
+  b.click_joy();
+  b.press(1);
+  b.release(1);
+  CHECK(e.seq == kSqPlay && p.step[1].kind == kStepRest && p.step[0].kind == kStepRest);
+}
+
+static void test_seq_menu_edit() {
+  printf("seq: trava, pausa, liga, copiar e apagar com confirmação pelo menu (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  const Pattern& p = active_pat(e);
+  Pattern q;
+  q.step[0] = chord_step(0);
+  q.step[1] = chord_step(3);
+  load_pattern(b, q);
+  enter_seq(b);
+  b.run(1500);
+  char v[16], t[16];
+  // SEQ > passo trava: as direções do modo do joystick no passo do cursor.
+  seq_menu(b, 4);
+  b.click_enc();
+  b.turn(1);
+  Engine::menu_value(e, kMiSeqLock, v, sizeof v);
+  seq_step_text(e, 0, t, sizeof t);
+  CHECK_STR(v, "7");
+  CHECK_STR(t, "Cmaj7");
+  CHECK(p.step[0].dir == kDirUp);
+  b.click_enc(520);  // volta ao nível 2
+  // Tocando, o passo sai com a trava.
+  b.click_joy();
+  CHECK_STR(e.chord_name, "Cmaj7");
+  b.hold_joy(600);
+  // SEQ > copiar passo: o 1 vai para o 2 e o cursor vai junto.
+  b.turn(3);  // copiar passo
+  b.click_enc();
+  seq_step_text(e, 1, t, sizeof t);
+  CHECK_STR(t, "Cmaj7");
+  CHECK(e.seq_cursor == 1 && e.overlay == kOvSeq && e.seq_msg == kSmCopied);
+  // SEQ > pausa e liga gravam no cursor e avançam.
+  b.turn(-2);  // pausa
+  b.click_enc();
+  b.turn(1);  // liga
+  b.click_enc();
+  CHECK(p.step[1].kind == kStepRest && p.step[2].kind == kStepTie && e.seq_cursor == 3);
+  // Num passo que não é acorde, a trava não muda.
+  b.turn(-2);  // passo trava (o cursor está no 4, uma pausa)
+  b.click_enc();
+  b.turn(1);
+  Engine::menu_value(e, kMiSeqLock, v, sizeof v);
+  CHECK_STR(v, "pausa");
+  b.click_enc(520);
+  // SEQ > apagar passo pede o segundo clique; girar cancela; uma pausa só avisa.
+  b.with_red([&] { b.turn(-3); });  // cursor no 1
+  b.turn(9);  // apagar passo
+  b.click_enc();
+  CHECK(e.confirm && p.step[0].kind == kStepChord);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "APAGAR O PASSO 1") && screen_has(b.dev, "Cmaj7", 2) && screen_has(b.dev, "clique: apaga"));
+  b.turn(1);
+  CHECK(!e.confirm && p.step[0].kind == kStepChord && e.menu_item == 13);
+  b.click_enc();
+  b.click_enc();
+  CHECK(!e.confirm && p.step[0].kind == kStepRest && e.overlay == kOvSeq && e.seq_msg == kSmCleared);
+  b.click_enc();
+  CHECK(!e.confirm && e.seq_msg == kSmEmpty);
+  // SEQ > apagar padrão: com o SEQ tocando, confirma, para e esvazia; comprimento e ajustes ficam.
+  q.length = 8;
+  q.gate = 40;
+  load_pattern(b, q);
+  b.click_joy();
+  CHECK(e.seq == kSqPlay);
+  b.turn(1);  // apagar padrão
+  b.click_enc();
+  to_frame(b);
+  CHECK(e.confirm && screen_has(b.dev, "APAGAR O PADRAO A") && screen_has(b.dev, "2 PASSOS", 2));
+  b.click_enc();
+  CHECK(e.seq == kSqStopped && !seq_has_chords(p) && p.length == 8 && p.gate == 40 && e.seq_msg == kSmCleared);
+  b.click_enc();
+  CHECK(!e.confirm && e.seq_msg == kSmEmpty);
+  b.menu_close();
+}
+
+static void test_seq_midi() {
+  printf("seq: MIDI clock no start e no stop do SEQ, notas no canal do acorde (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  Engine& en = b.dev.engine_for_test();
+  Pattern p;
+  for (int i = 0; i < kSeqSteps; i += 4) p.step[i] = chord_step(i / 4);
+  load_pattern(b, p);
+  enter_seq(b);
+  en.set_clock_out(true);
+  b.run(500);
+  int mark = b.midi_n;
+  b.click_joy();
+  int st = b.find(kMidiStart, -1, mark);
+  CHECK(st >= 0 && b.midi[st + 1] == kMidiClock && b.find(0x90, -1, mark) > st);
+  uint32_t t0 = b.midi_t[st];
+  // Dois compassos a 120 BPM: 192 pulsos depois do primeiro, sem escorregar.
+  b.run((int)(t0 + 4000 - b.dev.now_ms()));
+  int clocks = b.count(kMidiClock, -1, st);
+  printf("  %d pulsos em 4 s desde o start\n", clocks);
+  CHECK(clocks == 192);  // os pulsos 0 a 191; o 192 cai no ms seguinte
+  CHECK(b.count(0x90, -1, mark) > 0 && b.count(0x91, -1, mark) == 0 && b.count(0x81, -1, mark) == 0);
+  // Parar manda o stop; o clock segue livre no BPM.
+  mark = b.midi_n;
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStopped && b.count(kMidiStop, -1, mark) == 1);
+  mark = b.midi_n;
+  b.run(1000);
+  CHECK(b.count(kMidiClock, -1, mark) >= 47 && b.count(kMidiClock, -1, mark) <= 49);
+  // Ligar o clock com o SEQ tocando: o start espera a próxima barra dele.
+  en.set_clock_out(false);
+  b.run(10);
+  mark = b.midi_n;
+  b.click_joy();
+  t0 = b.midi_t[b.find(0x90, -1, mark)];
+  b.run(500);
+  mark = b.midi_n;
+  en.set_clock_out(true);
+  b.run(1);
+  CHECK(b.find(kMidiStart, -1, mark) < 0 && b.count(kMidiClock, -1, mark) == 0);
+  b.run((int)(t0 + 2010 - b.dev.now_ms()));
+  st = b.find(kMidiStart, -1, mark);
+  CHECK(st >= 0 && b.midi_t[st] == t0 + 2000);
+  b.hold_joy(600);
+}
+
+static void test_seq_with_loop() {
+  printf("seq com o looper: na barra, um esperando o outro, e presos juntos (issue #8)\n");
+  Pattern p;
+  for (int i = 0; i < kSeqSteps; i += 4) p.step[i] = chord_step(i / 4);
+  {
+    // SEQ tocando, loop armado: começa a gravar na barra seguinte do SEQ (não na nota do SEQ).
+    Bench b;
+    b.audio = true;
+    const EngineState& e = b.dev.engine();
+    load_pattern(b, p);
+    enter_seq(b);
+    int mark = b.midi_n;
+    b.click_joy();
+    uint32_t t0 = b.midi_t[b.find(0x90, -1, mark)];
+    b.run(300);
+    enter_loop(b);
+    b.click_joy();
+    CHECK(e.loop == kLoopArmed && e.seq == kSqPlay);
+    b.run(600);  // passa pelo passo 5, que toca um acorde
+    CHECK(e.loop == kLoopArmed);
+    while (e.loop == kLoopArmed && b.dev.now_ms() < t0 + 5000) b.run(1);
+    uint32_t t_rec = b.dev.now_ms() - 1;
+    printf("  loop armado: grava %u ms depois do passo 1\n", t_rec - t0);
+    CHECK(e.loop == kLoopRec && t_rec - t0 >= 2000 && t_rec - t0 <= 2002);
+    // Fecha em 1 compasso; dez voltas depois, cada volta do loop começa no passo 1.
+    b.run((int)(t0 + 4300 - b.dev.now_ms()));
+    b.click_joy();
+    b.run(20000);
+    CHECK(e.loop == kLoopPlay && e.loop_len == 96000 && e.seq == kSqPlay);
+    uint32_t before = e.loop_pos;
+    int guard = 0;
+    while (e.loop_pos >= before && guard++ < 3000) {
+      before = e.loop_pos;
+      b.run(1);
+    }
+    CHECK(e.seq_play == 0);
+    // Loop parado com o SEQ tocando: tocar espera a barra do SEQ ("espera").
+    b.hold_joy(600);
+    CHECK(e.loop == kLoopStopped && e.seq == kSqPlay);
+    b.click_joy();
+    char v[16];
+    Engine::menu_value(e, kMiLoopTransport, v, sizeof v);
+    CHECK(e.loop == kLoopStopped && e.loop_cue && strcmp(v, "espera") == 0);
+    to_frame(b);
+    CHECK(screen_has(b.dev, "ESPERA", 2));
+    guard = 0;
+    while (e.loop == kLoopStopped && guard++ < 2100) b.run(1);
+    b.run(2);
+    CHECK(e.loop == kLoopPlay && !e.loop_cue && e.seq_play == 0);
+    // Parar o SEQ deixa o loop tocando.
+    enter_seq(b);
+    b.hold_joy(600);
+    CHECK(e.seq == kSqStopped && e.loop == kLoopPlay);
+  }
+  {
+    // Loop tocando, SEQ começa: ESPERA até a barra seguinte do loop, e começa com ela.
+    Bench b;
+    b.audio = true;
+    const EngineState& e = b.dev.engine();
+    load_pattern(b, p);
+    enter_loop(b);
+    loop_take(b, 0, 300, 2400);
+    CHECK(e.loop == kLoopPlay && e.loop_len == 96000);
+    enter_seq(b);
+    b.run(1500);  // o aviso do modo some
+    b.click_joy();
+    CHECK(e.seq == kSqWait);
+    to_frame(b);
+    CHECK(screen_has(b.dev, "ESPERA"));
+    int guard = 0;
+    while (e.seq == kSqWait && guard++ < 2100) b.run(1);
+    printf("  SEQ na espera: começa com o loop em %u de %u quadros\n", e.loop_pos, e.loop_len);
+    CHECK(e.seq == kSqPlay && e.seq_play == 0 && (e.loop_pos < 48 * 3 || e.loop_pos > e.loop_len - 48 * 3));
+    // Clique na ESPERA desiste.
+    b.hold_joy(600);
+    b.run(500);
+    b.click_joy();
+    CHECK(e.seq == kSqWait);
+    b.click_joy();
+    CHECK(e.seq == kSqStopped);
+  }
+}
+
+static void test_seq_store() {
+  printf("seq: padrões na memória (bloco à parte), religar e bloco ruim (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  auto reboot = [&] {
+    b.dev.init(&b.hal, b.cfg);
+    b.run(20);
+    b.render_peak(1);
+  };
+  uint32_t preset_writes = b.hal.store_writes(kStorePresets), sound_writes = b.hal.store_writes(kStoreSounds);
+  enter_seq(b);
+  b.click_joy();
+  b.press(0);
+  b.release(0);
+  b.press(4);
+  b.joy(0, 1);
+  b.release(4);
+  b.joy(0, 0);
+  b.with_fn(1, [&] { b.click_joy(); });
+  b.press(5);
+  b.release(5);
+  b.click_joy();  // toca
+  CHECK(e.seq == kSqPlay && b.hal.store_writes(kStoreSeq) > 0);
+  uint32_t w = b.hal.store_writes(kStoreSeq);
+  // Tocando não grava: a mudança espera o SEQ parar.
+  b.click_joy();
+  b.run(300);
+  b.with_fn(1, [&] { b.click_joy(); });
+  b.run(500);
+  CHECK(b.hal.store_writes(kStoreSeq) == w);
+  b.hold_joy(600);
+  CHECK(b.hal.store_writes(kStoreSeq) == w + 1);
+  CHECK(b.hal.store_writes(kStorePresets) == preset_writes && b.hal.store_writes(kStoreSounds) == sound_writes);
+  CHECK(b.hal.store_len(kStoreSeq) == kSeqStoreSize);
+  SeqBank saved = e.seq_bank;
+  reboot();
+  bool same = true;
+  for (int i = 0; i < kSeqSteps; i++) {
+    const Step &x = saved.pat[0].step[i], &y = active_pat(e).step[i];
+    same = same && x.kind == y.kind && x.degree == y.degree && x.dir == y.dir && x.octave == y.octave && x.bass == y.bass;
+  }
+  char t[16];
+  seq_step_text(e, 1, t, sizeof t);
+  CHECK(same && strcmp(t, "G7") == 0 && e.seq == kSqStopped && e.seq_cursor == 0 && e.mode == kModeChord);
+  CHECK(b.hal.store_writes(kStoreSeq) == w + 1);  // ligar não grava
+  // Bloco corrompido, de versão nova ou cortado: os padrões vazios, sem gravar por cima.
+  uint8_t good[kSeqStoreSize];
+  memcpy(good, b.hal.store_data(kStoreSeq), kSeqStoreSize);
+  b.hal.store_data(kStoreSeq)[40] ^= 0x5A;
+  reboot();
+  CHECK(!seq_has_chords(active_pat(e)) && b.hal.store_writes(kStoreSeq) == w + 1);
+  memcpy(b.hal.store_data(kStoreSeq), good, kSeqStoreSize);
+  b.hal.store_data(kStoreSeq)[4] = kSeqVersion + 1;
+  reboot();
+  CHECK(!seq_has_chords(active_pat(e)));
+  memcpy(b.hal.store_data(kStoreSeq), good, kSeqStoreSize);
+  b.hal.set_store_len(20, kStoreSeq);
+  reboot();
+  CHECK(!seq_has_chords(active_pat(e)));
+  b.hal.set_store_len(kSeqStoreSize, kStoreSeq);
+  reboot();
+  CHECK(seq_has_chords(active_pat(e)));
+  // Sem o bloco (um aparelho de antes do SEQ): vazio, e os outros blocos seguem lidos.
+  b.hal.set_store_len(0, kStoreSeq);
+  reboot();
+  CHECK(!seq_has_chords(active_pat(e)) && e.seq_bank.active == 0 && active_pat(e).length == kSeqSteps);
+}
+
+static void test_seq_power_and_screen() {
+  printf("seq: o repouso espera o SEQ parar; a tela dos passos (issue #8)\n");
+  {
+    Bench b;
+    const EngineState& e = b.dev.engine();
+    short_times(b);
+    Pattern p;
+    p.gate = 10;
+    p.step[0] = chord_step(0);
+    load_pattern(b, p);
+    enter_seq(b);
+    b.click_joy();
+    b.run(70000);
+    CHECK(e.seq == kSqPlay && b.dev.power_state() != kPowerSleep && (b.dev.power().blocks() & kBlockTransport));
+    b.hold_joy(600);
+    b.run(61000);
+    CHECK(b.dev.power_state() == kPowerSleep);
+  }
+  {
+    // O passo a passo também segura o repouso.
+    Bench b;
+    short_times(b);
+    enter_seq(b);
+    b.click_joy();
+    b.run(70000);
+    CHECK(b.dev.engine().seq == kSqStep && b.dev.power_state() != kPowerSleep);
+  }
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  enter_seq(b);
+  b.run(1500);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "PARADO") && screen_has(b.dev, "A 1/16") && screen_has(b.dev, "clique: passo a passo"));
+  CHECK(screen_has(b.dev, "passo 1/16"));
+  Pattern p;
+  p.swing = 60;
+  p.step[0] = chord_step(0);
+  p.step[1] = mark_step(kStepTie);
+  p.step[4] = chord_step(5, kDirUp);
+  load_pattern(b, p);
+  b.with_red([&] { b.turn(4); });
+  b.run(1500);
+  to_frame(b);
+  const Device& d = b.dev;
+  // Acorde: célula cheia; liga: traço de 8 px; pausa: ponto; cursor embaixo do passo 5.
+  CHECK(lit(d, 1, 24) && lit(d, 6, 30) && lit(d, 8, 27) && lit(d, 15, 27) && !lit(d, 9, 24));
+  CHECK(lit(d, 19, 27) && !lit(d, 17, 27) && !lit(d, 17, 24));
+  CHECK(lit(d, 33, 33) && !lit(d, 1, 33) && !lit(d, 1, 21));
+  CHECK(screen_has(d, "Am7") && screen_has(d, "A 1/16 sw") && screen_has(d, "passo 5/16"));
+  // Tocando: a marca em cima do passo que toca e o acorde que soa.
+  b.click_joy();
+  b.run(10);
+  to_frame(b);
+  CHECK(e.seq_play == 0 && screen_has(d, "TOCANDO") && lit(d, 1, 21) && !lit(d, 9, 21) && screen_has(d, "C"));
+  // Comprimento 4: só 4 células.
+  b.hold_joy(600);
+  p.length = 4;
+  load_pattern(b, p);
+  b.run(1500);
+  to_frame(b);
+  CHECK(lit(d, 19, 27) && !lit(d, 35, 27) && !lit(d, 43, 27));
+  // Cabe: o estado mais largo ao lado do padrão; o nome mais largo de passo (1x na tela, 2x no apagar).
+  bool fits = true;
+  for (int s = 0; s <= kSqRec; s++) fits = fits && Display::text_width(seq_state_name(s)) + 6 + Display::text_width("D 1/16 sw") <= 128;
+  EngineState probe;
+  Pattern& pp = probe.seq_bank.pat[0];
+  int widest = 0;
+  char t[24], wt[24] = "";
+  for (int key = 0; key < 12; key++)
+    for (int sc = 0; sc < kNumScales; sc++)
+      for (int deg = 0; deg < 7; deg++)
+        for (int dir = 0; dir < kDirCount; dir++)
+          for (int map = 0; map < kNumJoyMaps; map++)
+            for (int bass = -1; bass < 7; bass++) {
+              probe.key = (int8_t)key;
+              probe.scale = (int8_t)sc;
+              pp.step[0] = chord_step(deg, dir);
+              pp.step[0].map = (uint8_t)map;
+              pp.step[0].bass = (int8_t)bass;
+              seq_step_text(probe, 0, t, sizeof t);
+              int w = Display::text_width(t);
+              if (w > widest) {
+                widest = w;
+                memcpy(wt, t, sizeof t);
+              }
+            }
+  printf("  passo mais largo: \"%s\", %d px\n", wt, widest);
+  // No apagar, o nome em 2x se couber na caixa (116 px), senão em 1x.
+  CHECK(fits && widest <= 116 && Display::text_width("16 PASSOS", 2) <= 116);
+  // No menu, SEQ > passo com o nome mais largo: sem o baixo do slash, cabe na linha.
+  pp.step[0] = chord_step(0);
+  probe.seq_cursor = 15;
+  probe.seq_bank.pat[0].step[15] = pp.step[0];
+  probe.key = 3;
+  probe.scale = 0;
+  for (int deg = 0; deg < 7; deg++)
+    for (int dir = 0; dir < kDirCount; dir++)
+      for (int map = 0; map < kNumJoyMaps; map++)
+        for (int bass = -1; bass < 7; bass++)
+          for (int sc = 0; sc < kNumScales; sc++) {
+            Step& st = probe.seq_bank.pat[0].step[15];
+            st = chord_step(deg, dir);
+            st.map = (uint8_t)map;
+            st.bass = (int8_t)bass;
+            probe.scale = (int8_t)sc;
+            Engine::menu_value(probe, kMiSeqCursor, t, sizeof t);
+            fits = fits && 2 + Display::text_width(menu_item_name(kMiSeqCursor)) + 6 + Display::text_width(t) <= 126;
+          }
+  CHECK(fits);
+}
+
+static void test_seq_hints_and_modes() {
+  printf("seq: legendas no simulador e os outros modos com o SEQ (issue #8)\n");
+  const char* click = control_hint(kHintJoyClick, kModeSeq);
+  CHECK(strstr(click, "toca") && strstr(click, "grava ao vivo") && strstr(click, "segurar 0,5 s: para") &&
+        strstr(click, "HOLD + clique: liga") && strstr(click, "SOM + clique: pausa"));
+  CHECK(strstr(control_hint(kHintModo, kModeSeq), "passo do SEQ"));
+  CHECK(!strstr(control_hint(kHintJoyClick, kModeChord), "SEQ"));
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  // ACORDE com o SEQ parado: o clique é STOP; HOLD + clique não grava passo.
+  b.press(0);
+  b.release(0);
+  b.click_joy();
+  CHECK(e.overlay == kOvStop && e.seq == kSqStopped);
+  b.with_fn(0, [&] { b.click_joy(); });
+  CHECK(!seq_has_chords(active_pat(e)) && active_pat(e).step[0].kind == kStepRest);
+  // Sair do SEQ no passo a passo volta ao parado; tocando, ele segue nos outros modos.
+  enter_seq(b);
+  b.click_joy();
+  CHECK(e.seq == kSqStep);
+  b.with_red([&] { b.press(0); b.release(0); });
+  CHECK(e.mode == kModeChord && e.seq == kSqStopped);
+  Pattern p;
+  p.gate = 100;
+  for (auto& st : p.step) st = chord_step(0);
+  load_pattern(b, p);
+  enter_seq(b);
+  b.click_joy();
+  b.with_red([&] { b.press(0); b.release(0); });
+  CHECK(e.mode == kModeChord && e.seq == kSqPlay);
+  // A tecla manda por cima: segurada, o SEQ não redispara; solta, ele volta no passo seguinte.
+  b.run(30);
+  b.press(3);
+  int mark = b.midi_n;
+  b.run(400);
+  CHECK(b.count(0x90, -1, mark) == 0 && strcmp(e.chord_name, "F") == 0);
+  b.release(3);
+  b.run(130);
+  CHECK(b.count(0x90, -1, mark) > 0 && strcmp(e.chord_name, "C") == 0);
+  // O clique no ACORDE é STOP do acorde; o SEQ segue.
+  b.click_joy();
+  CHECK(e.seq == kSqPlay);
+  b.run(130);
+  CHECK(e.chord_on);
+  // Atalhos do SEQ fora dele: MODO + girar é o parâmetro do modo, não o cursor.
+  int bpm = e.bpm;
+  b.with_red([&] { b.turn(1); });
+  CHECK(e.seq_cursor == 0 && e.bpm == bpm);
+  enter_seq(b);
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStopped);
+}
+
+// SEQ tocando com o pior caso do looper: o mesmo da medida do looper (8 + 8 vozes FM, todos os efeitos,
+// 4 trilhas tocando e uma somando), com a camada do acorde trocando as 8 notas a cada 1/16 a 300 BPM
+// (50 ms), o SEQ mais rápido.
+static void test_seq_render_cost() {
+  printf("custo do áudio: SEQ tocando + pior caso do looper\n");
+  Sound s = kFactory[1];
+  s.v[kSpWave2] = kWaveFm;
+  s.v[kSpLevel2] = 50;
+  s.v[kSpChorus] = 50;
+  s.v[kSpLfoDepth] = 30;
+  s.v[kSpSustain] = 100;
+  s = all_fx(s);
+  CHECK(g_syn.loop_alloc(8));
+  syn_prep(s, kLayerChord);
+  g_syn.post_sound(kLayerNote, s);
+  for (int l = 0; l < kNumLayers; l++)
+    for (int v = 0; v < kVoicesPerLayer; v++) syn_on(l, 48 + 3 * v + l);
+  g_syn.post(SynthCmd{kCmdLoop, 0, kLoopOpRec, 1});
+  syn_run(2001);
+  for (int t = 1; t < kLoopTracks; t++) {
+    g_syn.post(SynthCmd{kCmdLoop, (uint8_t)t, kLoopOpDub, 0});
+    syn_run(2000);
+    g_syn.post(SynthCmd{kCmdLoop, 0, kLoopOpPunchOut, 0});
+  }
+  g_syn.post(SynthCmd{kCmdLoop, 0, kLoopOpDub, 0});
+  syn_run(1);
+  const Looper& lp = g_syn.looper();
+  CHECK(lp.state() == kLoopDub && lp.content() == 15);
+  float L[48], R[48];
+  double best = 1e9;
+  int base = 48;
+  for (int rep = 0; rep < 5; rep++) {
+    auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 2000; i++) {
+      if (i % 50 == 0) {  // um passo: solta o acorde e toca o seguinte
+        for (int v = 0; v < kVoicesPerLayer; v++) syn_off(kLayerChord, base + 3 * v);
+        base = base == 48 ? 50 : 48;
+        for (int v = 0; v < kVoicesPerLayer; v++) syn_on(kLayerChord, base + 3 * v);
+      }
+      g_syn.render(L, R, 48);
+    }
+    double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 2000;
+    best = us < best ? us : best;
+  }
+  printf("  SEQ a 1/16 em 300 BPM + todos os efeitos e o looper: %.2f us por bloco de 1 ms (%.1f%% de um núcleo deste computador)\n",
+         best, best / 10.0);
+  CHECK(lp.state() == kLoopDub && g_syn.active_voices(kLayerChord) == 8 && g_syn.active_voices(kLayerNote) == 8);
+  CHECK(best < 100.0);
+  g_syn.init();
+}
+
 // --placa: os canais do multiplexador do Config, para o alinhamento.py comparar com o modelo 3D.
 static int dump_board() {
   Config c;
@@ -4887,6 +5889,19 @@ int main(int argc, char** argv) {
   test_loop_no_memory();
   test_loop_hints();
   test_loop_render_cost();
+  test_seq_codec();
+  test_seq_step_entry();
+  test_seq_timing();
+  test_seq_length();
+  test_seq_transport();
+  test_seq_live_rec();
+  test_seq_menu_edit();
+  test_seq_midi();
+  test_seq_with_loop();
+  test_seq_store();
+  test_seq_power_and_screen();
+  test_seq_hints_and_modes();
+  test_seq_render_cost();
   printf("%d verificações, %d falhas\n", g_checks, g_fail);
   return g_fail ? 1 : 0;
 }
