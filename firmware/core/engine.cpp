@@ -433,7 +433,7 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   fade_sent_ = -1;
   clk_loop_ = clk_wait_ = false;
   clk_next_ = clk_cycle_ = 0;
-  joy_down_ = joy_long_ = false;
+  joy_down_ = joy_long_ = joy_rest_ = false;
   clk_seq_ = clk_seq_wait_ = false;
   sq_units_ = sq_wait_bar_ = 0;
   sq_off_ = 0;
@@ -541,17 +541,19 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
         tap();  // vermelho apertado: o clique é um toque do tap tempo
         break;
       }
-      if (s_.mode == kModeSeq && (fn_down_[0] || fn_down_[1])) {
-        seq_mark(fn_down_[0] ? kStepTie : kStepRest);  // HOLD + clique: liga; SOM + clique: pausa
+      if (s_.mode == kModeSeq && fn_down_[0]) {
+        seq_mark(kStepTie);  // HOLD + clique: liga, no aperto
         break;
       }
       if (s_.mode == kModeLoop || s_.mode == kModeSeq) {
         // No LOOP e no SEQ o clique é o transporte e vale ao soltar; segurar 0,5 s (joy_hold) para. A
-        // trava fica no menu ACORDE (a do passo, em SEQ > passo trava).
+        // trava fica no menu ACORDE (a do passo, em SEQ > passo trava). SOM + clique no SEQ também vale
+        // ao soltar (pausa), para que segurar 0,5 s apague o padrão sem gravar a pausa antes.
         joy_down_ = true;
         joy_long_ = false;
         joy_at_ = now_ms;
         joy_mode_ = s_.mode;
+        joy_rest_ = s_.mode == kModeSeq && fn_down_[1];
         break;
       }
       if (s_.mode != kModeNote && s_.chord_key >= 0) {
@@ -572,9 +574,10 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       if (!joy_down_) break;
       joy_down_ = false;
       if (s_.overlay == kOvLoop && s_.loop_msg == kLmHoldStop) s_.overlay = kOvNone;
-      if (s_.overlay == kOvSeq && s_.seq_msg == kSmHold) s_.overlay = kOvNone;
+      if (s_.overlay == kOvSeq && (s_.seq_msg == kSmHold || s_.seq_msg == kSmHoldClear)) s_.overlay = kOvNone;
       if (!joy_long_) {
-        if (joy_mode_ == kModeSeq) seq_click();
+        if (joy_rest_) seq_mark(kStepRest);  // SOM + clique: pausa
+        else if (joy_mode_ == kModeSeq) seq_click();
         else loop_click();
       }
       break;
@@ -1835,7 +1838,7 @@ void Engine::loop_sync() {
 
 // O clique do joystick segurado no LOOP e no SEQ: o progresso a partir de 150 ms e, em 0,5 s, o
 // segurar (no LOOP, para; no SEQ, seq_hold: grava ao vivo ou volta a só tocar, e parado, entra no
-// passo a passo ou sai dele).
+// passo a passo ou sai dele; com SOM, apaga o padrão, como SEQ > apagar padrao, sem a confirmação).
 void Engine::joy_hold(uint32_t now_ms) {
   if (!joy_down_ || joy_long_) return;
   uint32_t t = now_ms - joy_at_;
@@ -1844,12 +1847,13 @@ void Engine::joy_hold(uint32_t now_ms) {
   if (t >= kFnLongMs) {
     joy_long_ = true;
     if (s_.overlay == kOvLoop && s_.loop_msg == kLmHoldStop) s_.overlay = kOvNone;
-    if (s_.overlay == kOvSeq && s_.seq_msg == kSmHold) s_.overlay = kOvNone;
-    if (seq) seq_hold();
+    if (s_.overlay == kOvSeq && (s_.seq_msg == kSmHold || s_.seq_msg == kSmHoldClear)) s_.overlay = kOvNone;
+    if (joy_rest_) seq_clear_all();
+    else if (seq) seq_hold();
     else loop_stop();
   } else if (t >= kHoldShowMs && shown) {
     s_.hold_press = (uint8_t)(t * 100 / kFnLongMs);
-    if (seq) seq_notice(kSmHold);
+    if (seq) seq_notice(joy_rest_ ? kSmHoldClear : kSmHold);
     else loop_notice(kLmHoldStop);
   }
 }

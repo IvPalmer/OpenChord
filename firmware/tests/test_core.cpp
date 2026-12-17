@@ -5618,6 +5618,48 @@ static void test_seq_trim() {
   b.menu_close();
 }
 
+static void test_seq_hold_clear() {
+  printf("seq: SOM + clique é pausa ao soltar; segurado 0,5 s apaga o padrão (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  const Pattern& p = active_pat(e);
+  Pattern q;
+  q.length = 6;
+  q.gate = 40;
+  for (int i = 0; i < 6; i++) q.step[i] = chord_step(i);
+  load_pattern(b, q);
+  enter_seq(b);
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStep);
+  // Toque rápido: a pausa no cursor, que avança (ao soltar).
+  b.with_fn(1, [&] { b.click_joy(); });
+  CHECK(p.step[0].kind == kStepRest && e.seq_cursor == 1 && e.seq == kSqStep);
+  // Segurando: nada gravado no aperto; o progresso a partir de 150 ms; em 0,5 s, apaga.
+  int snd = e.sound[kLayerChord];
+  b.hal.set_fn(1, true);
+  b.run(Bench::kLate);
+  b.hal.set_joy_sw(true);
+  b.run(300);
+  to_frame(b);
+  CHECK(p.step[1].kind == kStepChord && e.seq_cursor == 1 && e.overlay == kOvSeq && e.seq_msg == kSmHoldClear);
+  CHECK(screen_has(b.dev, "SEGURE: APAGA") && screen_has(b.dev, "PADRAO A", 2));
+  b.run(250);
+  CHECK(!seq_has_chords(p) && p.length == 6 && p.gate == 40 && e.seq == kSqStopped && e.seq_msg == kSmCleared);
+  b.hal.set_joy_sw(false);
+  b.run(6);
+  b.hal.set_fn(1, false);
+  b.run(6);
+  CHECK(p.step[1].kind == kStepRest && e.seq == kSqStopped && e.sound[kLayerChord] == snd);  // o SOM não trocou o som
+  // Tocando, para e apaga; vazio, só avisa.
+  load_pattern(b, q);
+  b.click_joy();
+  CHECK(e.seq == kSqPlay);
+  b.with_fn(1, [&] { b.hold_joy(600); });
+  CHECK(e.seq == kSqStopped && !seq_has_chords(p) && !e.chord_on);
+  b.with_fn(1, [&] { b.hold_joy(600); });
+  CHECK(e.overlay == kOvSeq && e.seq_msg == kSmEmpty);
+}
+
 static void test_seq_midi() {
   printf("seq: MIDI clock no start e no stop do SEQ, notas no canal do acorde (issue #8)\n");
   Bench b;
@@ -6135,6 +6177,7 @@ int main(int argc, char** argv) {
   test_seq_auto_length();
   test_seq_joy_cursor();
   test_seq_trim();
+  test_seq_hold_clear();
   test_seq_timing();
   test_seq_length();
   test_seq_transport();

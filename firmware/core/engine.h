@@ -90,6 +90,7 @@ enum SeqMsg : uint8_t {
   kSmState,    // o estado novo (clique com o menu aberto)
   kSmCursor,   // o cursor (MODO + girar; ov_arg: o passo)
   kSmHold,     // segurando o clique: o progresso
+  kSmHoldClear,  // segurando SOM + clique: o progresso do apagar o padrão
   kSmRecOnly,  // liga e pausa só gravando
   kSmCleared,  // apagado (ov_arg: o passo; -1: o padrão)
   kSmEmpty,    // apagar o que já está vazio (idem)
@@ -584,6 +585,7 @@ class Engine {
   uint32_t loop_sent_ = 0, loop_limits_ = 0, loop_played_ = 0;
   bool loop_synced_ = true;     // o estado publicado já inclui o último comando mandado
   bool joy_down_ = false, joy_long_ = false;
+  bool joy_rest_ = false;  // SOM + clique no SEQ: ao soltar, pausa; segurado, apaga o padrão
   uint32_t joy_at_ = 0;
   // Tap tempo: hora do último toque e os últimos intervalos.
   static constexpr int kTapIntervals = 4;

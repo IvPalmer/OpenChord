@@ -259,6 +259,11 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
           pct = e.hold_press;
           break;
         }
+        case kSmHoldClear:  // SOM + clique segurado: soltar antes do fim é a pausa
+          t.add("SEGURE: APAGA");
+          v.add("PADRAO ").put(pat);
+          pct = e.hold_press;
+          break;
         case kSmRecOnly: t.add("LIGA E PAUSA"); v.add("so gravando"); break;
         case kSmCleared:
           t.add("APAGADO");
