@@ -198,7 +198,7 @@ function redimensionar() {
   if (typeof layoutPronto !== 'undefined' && layoutPronto) medirLayout();
   solicitar();
 }
-function rolar() { scrollAlvo = scrollY; solicitar(); }
+function rolar() { scrollAlvo = scrollY; document.getElementById('dica-controle').hidden=true; solicitar(); }
 addEventListener('scroll', rolar, { passive: true });
 addEventListener('resize', redimensionar);
 addEventListener('message', (e) => aplicarCores(e.data));
@@ -218,7 +218,7 @@ function anotacao(texto) {
   const fios = Array.from({ length: 3 }, () => { const f = document.createElement('i'); f.className = 'fio'; el.appendChild(f); return f; });
   const ponto = document.createElement('i'); ponto.className = 'ponto'; el.appendChild(ponto);
   const colchete = document.createElement('i'); colchete.className = 'colchete'; el.appendChild(colchete);
-  camadaEtiquetas.appendChild(el); return { el, label, fios, ponto, colchete, p: {x:0,y:0}, lx:0, ly:0, medida:null };
+  camadaEtiquetas.appendChild(el); return { el, label, fios, ponto, colchete, p: {x:0,y:0}, lx:0, ly:0, medida:null, linha:new Float64Array(24), trechos:0, alfa:0 };
 }
 function mostrarAnotacao(r, visivel) {
   if(r.el.hidden === !visivel && r.el.style.display === (visivel ? 'block' : 'none')) return;
@@ -232,6 +232,8 @@ function ligar(r, p, lado = 'left') {
   const left = b.left + r.lx, top = b.top + r.ly;
   const x = lado === 'right' ? left-8 : lado === 'top' ? left+b.width/2 : left+b.width+8;
   const y = lado === 'top' ? top+b.height+6 : top+b.height/2;
+  r.trechos=3;
+  r.linha.set([x,y,lado === 'top' ? x : (x+p.x)/2,y,lado === 'top' ? x : (x+p.x)/2,y,lado === 'top' ? x : (x+p.x)/2,p.y,lado === 'top' ? x : (x+p.x)/2,p.y,p.x,p.y]);
   const cotovelo = lado === 'top' ? x : (x+p.x)/2;
   segmento(r.fios[0],x,y,cotovelo,y); segmento(r.fios[1],cotovelo,y,cotovelo,p.y); segmento(r.fios[2],cotovelo,p.y,p.x,p.y);
   r.ponto.style.transform = `translate3d(${p.x}px,${p.y}px,0) translate(-50%,-50%)`;
@@ -262,6 +264,9 @@ function atualizarEtiquetas(estado) {
       const s=r.colchete.style;s.display='block';
       s.transform=`translate3d(${r.id==='buttons'?pontoA.x:pontoB.x+38*innerWidth/1536}px,${r.id==='buttons'?Math.min(pontoA.y,pontoB.y)-45*innerHeight/1024:pontoA.y}px,0)`;
       s.width=r.id==='buttons'?`${pontoB.x-pontoA.x}px`:'18px';s.height=r.id==='buttons'?'16px':`${Math.max(1,pontoB.y-pontoA.y)}px`;
+      const bx=r.id==='buttons'?pontoA.x:pontoB.x+38*innerWidth/1536,by=r.id==='buttons'?Math.min(pontoA.y,pontoB.y)-45*innerHeight/1024:pontoA.y;
+      const bw=parseFloat(s.width),bh=parseFloat(s.height);
+      r.linha.set(r.id==='buttons'?[bx,by+bh,bx,by,bx,by,bx+bw,by,bx+bw,by,bx+bw,by+bh]:[bx,by,bx+bw,by,bx+bw,by,bx+bw,by+bh,bx+bw,by+bh,bx,by+bh],12);r.trechos=6;
       s.borderWidth=r.id==='buttons'?'1px 1px 0':'1px 1px 1px 0';
     }
   }

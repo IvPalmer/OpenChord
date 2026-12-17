@@ -156,6 +156,12 @@ const OpenChordMontagem = (() => {
     return saida;
   }
   const explosao = (t, e) => Math.max(1 - t, e);
-  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca, TRAJETORIAS, posePeca };
+  function cruzaRetangulo(a,b,m=8){return a.left<b.right+m&&a.right>b.left-m&&a.top<b.bottom+m&&a.bottom>b.top-m;}
+  function fioCruza(linha,trechos,b,m=8){
+    for(let i=0;i<trechos*4;i+=4){
+      if(Math.min(linha[i],linha[i+2])<b.right+m&&Math.max(linha[i],linha[i+2])>b.left-m&&Math.min(linha[i+1],linha[i+3])<b.bottom+m&&Math.max(linha[i+1],linha[i+3])>b.top-m)return true;
+    }return false;
+  }
+  return { cruzaRetangulo, fioCruza, PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca, TRAJETORIAS, posePeca };
 })();
 if (typeof module === 'object' && module.exports) module.exports = OpenChordMontagem;

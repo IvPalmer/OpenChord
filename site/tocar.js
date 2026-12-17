@@ -8,6 +8,7 @@ function tocarVisivel(minimo = .5) {
   return false;
 }
 const dica = document.getElementById('dica-controle');
+const caixaDica={left:0,right:0,top:0,bottom:0};
 const dedos = new Map(), pressionados = new Map();
 function pressionar(c, origem, down) {
   const chave = `${c.t}:${c.i ?? ''}`;
@@ -118,8 +119,20 @@ function mostrarDica(c, x, y) {
   canvas.style.cursor = c ? 'pointer' : '';
   if (!c) return;
   dica.textContent = legenda(c);
-  dica.style.left = Math.max(8, Math.min(x + 14, innerWidth - 290)) + 'px';
-  dica.style.top = Math.max(8, Math.min(y + 18, innerHeight - 140)) + 'px';
+  // Mede apenas no evento de entrada; o loop de render não consulta layout.
+  const medida=dica.getBoundingClientRect(),b=retanguloAparelho;
+  const posicoes=[[x+14,y+18],[b.right+12,y],[b.left-medida.width-12,y],[x,b.bottom+12],[x,b.top-medida.height-12]];
+  for(const [px,py] of posicoes){
+    const left=Math.max(8,Math.min(px,innerWidth-medida.width-8)),top=Math.max(8,Math.min(py,innerHeight-medida.height-8));
+    const right=left+medida.width,bottom=top+medida.height;
+    if(left<b.right+8&&right>b.left-8&&top<b.bottom+8&&bottom>b.top-8)continue;
+    if(layoutTextos.some(r=>r.el.style.visibility!=='hidden'&&left<r.right+8&&right>r.left-8&&top<r.bottom-scrollY+8&&bottom>r.top-scrollY-8))continue;
+    const q={left,right,top,bottom};
+    if(anotacoesQuadro.some(r=>!r.el.hidden&&r.alfa>.05&&(OpenChordMontagem.cruzaRetangulo(r.caixa,q)||OpenChordMontagem.fioCruza(r.linha,r.trechos,q))))continue;
+    Object.assign(caixaDica,q);
+    dica.style.transform=`translate3d(${left}px,${top}px,0)`;dica.style.left='0';dica.style.top='0';return;
+  }
+  dica.hidden=true;
 }
 // O listener de captura impede que um controle musical inicie também a órbita.
 canvas.addEventListener('pointerdown', (e) => {
