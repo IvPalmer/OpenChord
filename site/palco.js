@@ -4,7 +4,7 @@ const OpenChordPalco=(()=>{
     const retrato=h>w,pontos=[],centro=[0,1,2].map(i=>(c[i]+c[i+3])/2);
     for(const x of [c[0],c[3]])for(const y of [c[1],c[4]])for(const z of [c[2],c[5]])pontos.push(retrato?[-(y-centro[1]),x-centro[0],z-centro[2]]:[x-centro[0],y-centro[1],z-centro[2]]);
     const M=typeof module==='object'&&module.exports?require('./montagem.js'):OpenChordMontagem;
-    const ajuste=M.enquadrar(pontos,tan,w/h,(area.right-area.left)/w*.92,(area.bottom-area.top)/h*.92);
+    const ajuste=M.enquadrar(pontos,tan,w/h,(area.right-area.left)/w*.95,(area.bottom-area.top)/h*.95);
     return {...ajuste,retrato,centro};
   }
   // Inverte a base projetada do aparelho, inclusive com a câmera girada.

@@ -269,6 +269,8 @@ async def testar_palco(browser, base, artefato, largura, altura):
     # Etapa de toque real, separada da varredura de rolagem do desktop.
     contexto = await browser.new_context(viewport={'width': largura, 'height': altura},
                                         device_scale_factor=2, is_mobile=True, has_touch=True)
+    # Exercita o fallback usado no app, onde fullscreen nativo é recusado.
+    await contexto.add_init_script("Element.prototype.requestFullscreen=()=>Promise.reject(new DOMException('Fullscreen blocked','NotAllowedError'))")
     page = await contexto.new_page()
     erros = []
     page.on('pageerror', lambda e: erros.append(str(e)))
@@ -294,7 +296,14 @@ async def testar_palco(browser, base, artefato, largura, altura):
         b, a = q['aparelho'], q['area']
         assert b['x'] >= a['left'] and b['y'] >= a['top'], 'Aparelho fora da área livre'
         assert b['x']+b['w'] <= a['right'] and b['y']+b['h'] <= a['bottom'], 'Aparelho cortado'
-        assert max(b['w']/(a['right']-a['left']), b['h']/(a['bottom']-a['top'])) >= .85, 'Palco pequeno'
+        assert max(b['w']/q['largura'], b['h']/q['altura']) >= .92, 'Palco pequeno na viewport'
+        if artefato:
+            await page.wait_for_function("document.documentElement.classList.contains('palco-moldura')")
+            assert not await page.locator('nav').is_visible(), 'Abas da moldura visíveis'
+            caixa = await page.locator('iframe').bounding_box()
+            vw, vh = await page.evaluate('[innerWidth,innerHeight]')
+            assert abs(caixa['x']) <= 1 and abs(caixa['y']) <= 1, 'Iframe deslocado'
+            assert abs(caixa['width']-vw) <= 1 and abs(caixa['height']-vh) <= 1, 'Iframe não ocupa viewport'
         tecla = q['teclas'][3]
         canvas = await frame.locator('#cena').bounding_box()
         await page.touchscreen.tap(canvas['x']+tecla['x'], canvas['y']+tecla['y'])
@@ -309,6 +318,54 @@ async def testar_palco(browser, base, artefato, largura, altura):
         await contexto.close()
 
 
+async def testar_sim_palco(browser, base, artefato, largura, altura):
+    contexto = await browser.new_context(viewport={'width':largura,'height':altura}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    # Exercita o fallback usado no app, onde fullscreen nativo é recusado.
+    await contexto.add_init_script("Element.prototype.requestFullscreen=()=>Promise.reject(new DOMException('Fullscreen blocked','NotAllowedError'))")
+    page = await contexto.new_page()
+    try:
+        url = f'{base}/artefato/index.html?perf=1#simulator' if artefato else f'{base}/artefato/simulator.html?perf=1'
+        await page.goto(url)
+        if artefato:
+            await page.wait_for_selector('iframe')
+            frame = page.frame(url=re.compile(r'/simulator\.html\?perf=1'))
+        else:
+            frame = page.main_frame
+        assert frame, 'Iframe de simulador ausente'
+        await frame.wait_for_selector('#tela-cheia')
+        await frame.locator('#tela-cheia').click()
+        await frame.wait_for_function('window.__simPalco?.().ativo')
+        await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        for seletor in ['header','.top-actions','#debug','.abas']:
+            assert not await frame.locator(seletor).first.is_visible(), seletor+' visível'
+        b = await frame.locator('#device').bounding_box()
+        vw,vh = await frame.evaluate('[innerWidth,innerHeight]')
+        offset = await page.locator('iframe').bounding_box() if artefato else {'x':0,'y':0}
+        assert b['x'] >= offset['x']-1 and b['y'] >= offset['y']-1, 'Aparelho fora da tela'
+        assert b['x']+b['width'] <= offset['x']+vw+1 and b['y']+b['height'] <= offset['y']+vh+1, 'Aparelho cortado'
+        assert max(b['width']/vw,b['height']/vh)>=.90, 'Simulador pequeno'
+        await frame.wait_for_function("document.querySelector('#st b') && document.querySelector('#power').classList.contains('on')")
+        tecla = frame.locator('#keys .key').first
+        r = await tecla.bounding_box()
+        toque = await contexto.new_cdp_session(page)
+        await toque.send('Input.dispatchTouchEvent', {'type':'touchStart','touchPoints':[{'x':r['x']+r['width']/2,'y':r['y']+r['height']/2}]})
+        try:
+            await frame.wait_for_function("[...document.querySelectorAll('#st b')].some(k=>k.textContent==='acorde' && k.nextElementSibling?.textContent.trim()!=='–')")
+            assert await frame.evaluate('__simPalco().ultimaTecla') == 0, 'Toque não alcançou a tecla'
+        finally:
+            await toque.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
+        await frame.locator('#sim-palco-sair').click()
+        await frame.wait_for_function('!__simPalco().ativo')
+        assert await frame.locator('header').is_visible(), 'Saída não restaurou cabeçalho'
+        assert await frame.locator('#debug').is_visible(), 'Saída não restaurou debug'
+        if artefato:
+            await page.wait_for_function("!document.documentElement.classList.contains('palco-moldura')")
+            assert await page.locator('nav').is_visible(), 'Abas não restauradas'
+        print('simulador palco', artefato, largura, altura, 'passou', flush=True)
+    finally:
+        await contexto.close()
+
+
 async def executar(base, args):
     async with async_playwright() as p:
         browser = await p.chromium.launch(channel=args.channel, headless=not args.visivel)
@@ -319,6 +376,7 @@ async def executar(base, args):
             for artefato in (False, True):
                 for largura, altura in [(390, 844), (844, 390)]:
                     await testar_palco(browser, base, artefato, largura, altura)
+                    await testar_sim_palco(browser, base, artefato, largura, altura)
         finally:
             await browser.close()
 

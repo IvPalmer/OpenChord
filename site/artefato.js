@@ -51,9 +51,19 @@ addEventListener('hashchange', lerHash);
 addEventListener('storage', e => { if(e.key === 'openchord.cores' || e.key === null) sincronizar(); });
 addEventListener('message', e => {
   if(e.source !== quadro?.contentWindow) return;
+  if(e.data?.tipo==='openchord.palco' && typeof e.data.ativo==='boolean'){
+    document.documentElement.classList.toggle('palco-moldura',e.data.ativo);
+    if(e.data.ativo){try{document.documentElement.requestFullscreen?.()?.catch(()=>{});}catch(_){/* O app pode recusar fullscreen. */}}
+    else if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+    return;
+  }
   const c = OpenChordCores.validar(e.data);
   if(!c) return;
   try { if(c.padrao) localStorage.removeItem('openchord.cores'); else localStorage.setItem('openchord.cores', JSON.stringify({tipo:'openchord.cores', ...c})); } catch (_) { /* Sem persistência, a aba continua utilizável. */ }
 });
 if(!Object.hasOwn(paginas, location.hash.slice(1))) history.replaceState(null, '', '#presentation');
 lerHash();
+
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement && document.documentElement.classList.contains('palco-moldura'))quadro?.contentWindow.postMessage({tipo:'openchord.sair-palco'},'*');
+});
