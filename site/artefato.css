@@ -1,0 +1,38 @@
+@font-face { font-family:Sora; src:url('fontes/Sora.woff2'); font-weight:400 700; font-display:swap; }
+@font-face { font-family:'Zalando Sans'; src:url('fontes/ZalandoSans.woff2'); font-weight:400 500; font-display:swap; }
+@font-face { font-family:'Overpass Mono'; src:url('fontes/OverpassMono.woff2'); font-weight:300 500; font-display:swap; }
+:root { --ground:#ece3d3; --ink:#0c0b0b; --rust:#853728; color-scheme:light; }
+.artefato { margin:0; height:100dvh; display:flex; flex-direction:column; background:var(--ground); color:var(--ink); }
+.artefato nav { display:flex; justify-content:center; gap:clamp(16px,4vw,56px); padding:12px 16px; border-bottom:1px solid #85372855; }
+.artefato button { font:400 14px 'Overpass Mono',monospace; background:none; border:0; padding:6px 0; color:inherit; cursor:pointer; text-underline-offset:7px; }
+.artefato button[aria-selected="true"],.artefato button:hover { text-decoration:underline; text-decoration-color:var(--rust); }
+.artefato main { flex:1; min-height:0; }
+.artefato iframe { border:0; width:100%; height:100%; display:block; background:var(--ground); }
+:focus-visible { outline:2px solid var(--rust); outline-offset:4px; }
+::selection { background:var(--rust); color:#fff8ed; }
+/* O tema envolve a interface; a representação física do circuito mantém suas próprias cores. */
+html.tema-artefato { --bg:var(--ground); --panel:var(--ground); --line:#85372855; --text:var(--ink); --dim:#625345; --accent:var(--rust); font-family:'Zalando Sans',sans-serif; background:var(--ground); color:var(--ink); }
+.tema-artefato body { background:var(--ground); color:var(--ink); }
+.tema-artefato h1,.tema-artefato h2,.tema-artefato h3 { font-family:Sora,sans-serif; letter-spacing:-.03em; }
+.tema-artefato button,.tema-artefato select,.tema-artefato input,.tema-artefato label,.tema-artefato table,.tema-artefato kbd { font-family:'Overpass Mono',monospace; }
+.tema-artefato .power,.tema-artefato .power.on,.tema-artefato .midi-ctl button { background:none; color:var(--ink); border-radius:0; border-bottom:1px solid var(--rust); }
+.tema-artefato .abas,.tema-artefato #painel-3d { display:none !important; }
+.tema-artefato aside,.tema-artefato details,.tema-artefato .card { background:var(--ground); box-shadow:none; border-radius:0; }
+.tema-artefato .panel { background:var(--ground); color:var(--ink); border-color:var(--line); border-radius:0; box-shadow:none; }
+.tema-artefato kbd { background:transparent; color:var(--ink); }
+.tema-artefato { --painel:var(--ground); --texto:var(--ink); --sutil:#625345; --linha:#85372855; --acento:var(--rust); }
+html.tema-artefato,.tema-artefato body { font-family:'Zalando Sans',sans-serif; background:var(--ground); }
+.tema-artefato .debug { border:0; border-top:1px solid var(--line); border-radius:0; padding-top:16px; }
+.tema-artefato .debug h3 { text-transform:none; letter-spacing:0; font:400 14px 'Overpass Mono',monospace; }
+.tema-artefato .debug td,.tema-artefato .debug th { border-color:var(--line); }
+.tema-artefato .mux tr.sel td,.tema-artefato .peca.sel,.tema-artefato .peca:hover,.tema-artefato .pinagem tr.sel td,.tema-artefato .header40 span.usado { background:#85372818; }
+.tema-artefato .mux tr.idle td { color:var(--dim); }
+.tema-artefato .on { color:#315d33; }
+.tema-artefato .lvl-h { color:#85481f; }
+.tema-artefato .lvl-l { color:#2d5476; }
+.tema-artefato .midi-log { background:transparent; border-radius:0; font-family:'Overpass Mono',monospace; }
+.tema-artefato .restaurar { border-radius:0; border-color:var(--rust); color:var(--rust); }
+.tema-artefato #painel,.tema-artefato #detalhe { background:var(--ground); backdrop-filter:none; border-radius:0; border-color:var(--linha); }
+.tema-artefato #painel h2 { text-transform:none; letter-spacing:0; font:400 13px 'Overpass Mono',monospace; }
+.tema-artefato select,.tema-artefato .botoes button,.tema-artefato #cores-padrao,.tema-artefato #painel-bt { border-radius:0; background:var(--ground); color:var(--ink); }
+.tema-artefato .cor .amostras button { border-radius:50%; }

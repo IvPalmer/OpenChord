@@ -26,7 +26,7 @@
 <section class="capitulo" id="controles"><h2>Keys, joystick and encoder.</h2><p>MX switches with printed caps, a KY-023 joystick and a KY-040 encoder form the controls. An OLED and three function buttons complete the interface.</p></section>
 </div>
 <section id="tocar" aria-label="Play OpenChord"><div class="comandos-tocar"><div class="estado-som"><span id="acorde" aria-live="polite"></span><span id="modo">chord</span></div>
-<button id="power" type="button">Enable sound</button><button id="explodir" type="button">Explode</button><label class="separacao" for="explode">Separation<input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label><button id="cores-abrir" type="button" aria-expanded="false" aria-controls="cores-painel">Colors</button></div>
+<button id="power" type="button">Enable sound</button><button id="explodir" type="button">Explode</button><label class="separacao" for="explode">Separation<input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label><button id="transparent" type="button" aria-pressed="false">transparent</button><button id="cores-abrir" type="button" aria-expanded="false" aria-controls="cores-painel">Colors</button></div>
 <p id="ajuda-tocar"></p><p id="msg" role="status"></p>
 <div id="cores-painel" hidden><div id="cores-alvos"></div><button id="cores-padrao" type="button">CAD colors</button></div></section>
 </main>
@@ -42,8 +42,10 @@ const codigoWorklet = __WORKLET__;
 /*MONTAGEM*/
 /*GEOMETRIA*/
 /*SITE*/
+/*AUDIO*/
 /*SOM*/
 /*TOCAR*/
+/*ANIMACAO*/
 </script>
 </body>
 </html>

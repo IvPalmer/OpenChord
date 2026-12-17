@@ -1,10 +1,11 @@
 const tocar = document.getElementById('tocar');
 const grosseiro = matchMedia('(pointer: coarse)');
 function tocarVisivel(minimo = .5) {
-  return ['inicio', 'tocar'].some((id) => {
-    const r = document.getElementById(id).getBoundingClientRect();
-    return Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top)) >= innerHeight * minimo;
-  });
+  for(const s of layoutSecoes) if(s.id==='inicio' || s.id==='tocar') {
+    const top=s.absoluto-scrollSuave, bottom=top+s.height;
+    if(Math.max(0,Math.min(innerHeight,bottom)-Math.max(0,top))>=innerHeight*minimo) return true;
+  }
+  return false;
 }
 const dica = document.getElementById('dica-controle');
 const dedos = new Map(), pressionados = new Map();
@@ -60,7 +61,7 @@ objetos.get('oled').grupo.traverse((mesh) => {
 function drawOled(fb) {
   for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
     const on = (fb[(y >> 3) * 128 + x] >> (y & 7)) & 1, i = (y * 128 + x) * 4;
-    imagem.data.set(on ? [169, 236, 255, 255] : [0, 0, 0, 255], i);
+    imagem.data[i]=on?169:0;imagem.data[i+1]=on?236:0;imagem.data[i+2]=on?255:0;imagem.data[i+3]=255;
   }
   oled.putImageData(imagem, 0, 0); textura.needsUpdate = true; solicitar();
 }
@@ -97,19 +98,12 @@ function atingir(x, y) {
   const c = OpenChordMontagem.controle(nome);
   return c ? { ...c, nome } : null;
 }
-function projetar(nome, dx = 0) {
-  const o = objetos.get(nome), c = cfg.objetos.find((o) => o.nome === nome).caixa;
-  let v;
-  if (c) {
-    v = new THREE.Vector3((c[0] + c[3]) / 2 + dx, (c[1] + c[4]) / 2, c[5]);
-    o.grupo.localToWorld(v);
-  } else {
-    // Casco e tampa vêm sem caixa no JSON; as malhas dão o topo em coordenadas globais.
-    const caixa = new THREE.Box3().setFromObject(o.grupo);
-    v = caixa.getCenter(new THREE.Vector3()); v.x += dx; v.z = caixa.max.z;
-  }
-  v.project(camera);
-  return { x: (v.x + 1) * innerWidth / 2, y: (1 - v.y) * innerHeight / 2 };
+function projetar(nome, dx = 0, saida = {x:0,y:0}) {
+  const o=objetos.get(nome), c=o.dados ? o.dados.caixa : cfg.objetos.find((o)=>o.nome===nome).caixa;
+  if(c) vetorProjecao.set((c[0]+c[3])/2+dx,(c[1]+c[4])/2,c[5]);
+  else { o.caixaLocal.getCenter(vetorProjecao);vetorProjecao.x+=dx;vetorProjecao.z=o.caixaLocal.max.z; }
+  o.grupo.localToWorld(vetorProjecao);vetorProjecao.project(camera);
+  saida.x=(vetorProjecao.x+1)*innerWidth/2;saida.y=(1-vetorProjecao.y)*innerHeight/2;return saida;
 }
 function legenda(c) {
   if (!info) return c.t === 'key' ? `key ${c.i + 1}` : c.t === 'fn' ? ['HOLD', 'SOUND', 'MODE'][c.i] : c.t === 'enc' ? 'encoder' : 'joystick';
