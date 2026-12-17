@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenChord · Presentation, simulator and 3D</title>
+<link rel="stylesheet" href="artefato.css">
+</head>
+<body class="artefato">
+<nav role="tablist" aria-label="OpenChord views">
+<button id="tab-presentation" role="tab" aria-selected="true" aria-controls="view" data-page="presentation">Presentation</button>
+<button id="tab-simulator" role="tab" aria-selected="false" aria-controls="view" data-page="simulator" tabindex="-1">Simulator</button>
+<button id="tab-3d" role="tab" aria-selected="false" aria-controls="view" data-page="3d" tabindex="-1">3D</button>
+</nav>
+<main id="view" role="tabpanel" aria-labelledby="tab-presentation" tabindex="0"></main>
+<script src="cores.js"></script>
+<script src="artefato.js"></script>
+</body>
+</html>

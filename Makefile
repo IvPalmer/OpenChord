@@ -3,6 +3,7 @@
 #                e a USB composta (descritores, MIDI, áudio, atualização), com a ferramenta de atualização
 #   make sim     simulador: build/sim/index.html (abre direto no navegador), com o visualizador 3D ao lado
 #   make site    apresentação: build/site/index.html
+#   make artefato  apresentação, simulador e 3D: build/artefato/index.html
 #   make serve   serve o simulador em http://localhost:8000
 #   make esp     compila o firmware da placa (ESP-IDF)
 #   make flash PORT=...    grava pela serial da DEV-KIT (CH343P): a primeira vez e a recuperação
@@ -24,7 +25,7 @@ USB_HDR := $(wildcard $(FW)/usb/*.h)
 INCLUDES := -I$(FW)/core -I$(FW)/sim -I$(ROOT)/bench/dsp -I$(FW)/esp32p4/main
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 
-.PHONY: test sim site serve esp flash update toolchains clean
+.PHONY: test sim site artefato serve esp flash update toolchains clean
 
 test: $(B)/tests/test_core $(B)/tests/test_usb $(B)/tests/ota_device
 	$(B)/tests/test_core
@@ -121,3 +122,10 @@ $(B)/site/index.html: $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site
 	python3 $(ROOT)/site/build_site.py $(B)/sim $(FW)/web/cores.js $(ROOT)/site $@
 	node $(ROOT)/site/test_montagem.js
 	node $(ROOT)/site/test_som.js
+
+# O pacote usa os builds originais; o tema do simulador é aplicado só na saída.
+artefato: $(B)/artefato/index.html
+	node $(ROOT)/site/test_artefato.js
+
+$(B)/artefato/index.html: $(B)/site/index.html $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site/fontes/*)
+	python3 $(ROOT)/site/build_artefato.py $(B)/site $(B)/sim $(ROOT)/site $(B)/artefato
