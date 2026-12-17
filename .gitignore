@@ -10,3 +10,8 @@ firmware/esp32p4/managed_components/
 hardware/cad/exports/variantes/*/*
 !hardware/cad/exports/variantes/*/relatorio.md
 !hardware/cad/exports/variantes/*/topo.png
+# Impeccable: só a configuração, o brief da página e o design.json (as composições ficam locais, pelo .gitignore da própria Impeccable em mocks/)
+.impeccable/*
+!.impeccable/config.json
+!.impeccable/design.json
+!.impeccable/surfaces/

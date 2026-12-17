@@ -6,6 +6,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8000", "--bind", "127.0.0.1", "-d", "build/sim"],
       "port": 8000
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8010", "--bind", "127.0.0.1", "-d", "build/site"],
+      "port": 8010
     }
   ]
 }

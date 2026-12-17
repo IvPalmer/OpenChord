@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!--LICENCA-->
+<!--FONTE_LICENCA-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenChord</title>
+<meta name="claude:search" content="Play OpenChord, a pocket chord synth running real firmware in your browser. Scroll to open the live 3D instrument and explore its processor, sound circuit, power and controls. Build details and a second playable view follow.">
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="cena" aria-label="Playable 3D OpenChord, from assembled instrument to exploded circuit"></canvas>
+<main>
+<section id="inicio" aria-label="Play OpenChord">
+<nav aria-label="Main navigation"><a class="nav-wordmark" href="#inicio">OpenChord</a><div class="nav-links"><a href="#tocar">Play</a><a href="#por-dentro">Inside</a><a href="#controles">Build</a><a href="#cerebro">Firmware</a></div></nav>
+<div class="device-region" aria-hidden="true"></div>
+<h1>OpenChord</h1><p class="subline">A pocket chord synth you can build.</p><p class="convite">Tap a key to play · scroll to open it</p><p class="footnote">Runs the real firmware in your browser</p><p id="acorde-inicio" aria-live="polite"></p>
+<ul class="mobile-controls"><li>seven chord keys, I to VII</li><li>joystick changes the chord</li><li>hold · sound · mode</li></ul>
+</section>
+<div id="montagem">
+<section class="capitulo" id="por-dentro"><h2>Inside</h2><p>The printed enclosure houses the boards, battery and controls. Scroll to open the assembly and follow the circuit.</p></section>
+<section class="capitulo" id="cerebro"><h2>The instrument’s core.</h2><p>The ESP32-P4 on the Waveshare DEV-KIT runs the firmware. This page plays the same core, compiled to WebAssembly.</p></section>
+<section class="capitulo" id="som"><h2>From digital to sound.</h2><p>The PCM5102 converts digital audio to analog. The TDA1308 drives headphones; the enclosure also holds a speaker and audio and MIDI jacks.</p></section>
+<section class="capitulo" id="energia"><h2>Power inside.</h2><p>The LiPo and MH-CD42 charging module sit at the bottom. USB-C and the power switch are accessible through the enclosure.</p></section>
+<section class="capitulo" id="controles"><h2>Keys, joystick and encoder.</h2><p>MX switches with printed caps, a KY-023 joystick and a KY-040 encoder form the controls. An OLED and three function buttons complete the interface.</p></section>
+</div>
+<section id="tocar" aria-label="Play OpenChord"><div class="comandos-tocar"><div class="estado-som"><span id="acorde" aria-live="polite"></span><span id="modo">chord</span></div>
+<button id="power" type="button">Enable sound</button><button id="explodir" type="button">Explode</button><label class="separacao" for="explode">Separation<input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label><button id="cores-abrir" type="button" aria-expanded="false" aria-controls="cores-painel">Colors</button></div>
+<p id="ajuda-tocar"></p><p id="msg" role="status"></p>
+<div id="cores-painel" hidden><div id="cores-alvos"></div><button id="cores-padrao" type="button">CAD colors</button></div></section>
+</main>
+<div id="etiquetas" aria-hidden="true"></div>
+<div id="dica-controle" role="tooltip" hidden></div>
+<footer><p>OpenChord, an open chord synthesizer project.</p><small>three.js and OrbitControls: MIT license, © 2010–2024 three.js authors. Sora, Zalando Sans and Overpass Mono: SIL Open Font License 1.1. Full license texts in this page’s source.</small></footer>
+<script type="module">
+/*THREE*/
+const cfg = /*DADOS*/;
+const wasmBase64 = '__WASM__';
+const codigoWorklet = __WORKLET__;
+/*CORES*/
+/*MONTAGEM*/
+/*GEOMETRIA*/
+/*SITE*/
+/*SOM*/
+/*TOCAR*/
+</script>
+</body>
+</html>
