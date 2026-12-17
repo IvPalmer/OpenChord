@@ -44,3 +44,52 @@ Registro remoto pendente: GitHub inacessível nesta sessão. Commit local bloque
 pelo sandbox: não permite criar `index.lock` no diretório Git compartilhado do
 worktree (`Operation not permitted`). Arquivos alterados, sem commit, merge ou
 deploy. Sincronizar com a issue #31 e PR quando houver acesso.
+
+## Rodada seguinte — órbita contínua (2026-12-17)
+
+Palmer confirmou pilha e deslize no Chrome e informou que commitou a rodada
+anterior. Nesta rodada pediu explicitamente que não fosse feito commit.
+
+O percurso substitui as direções alternadas: azimutes internos 0, 35, 70, 105 e
+140 graus; elevações 55, 40, 30, 28 e 38 graus. Hero continua perpendicular;
+o fechamento retorna à vista tocável. Interpolação Hermite monotônica mantém
+tangentes contínuas entre os pontos. O mesmo scroll nativo agora fornece a
+posição contínua da câmera inclusive durante os patamares de texto. Não há
+relógio temporal nem alteração da roda. Movimento reduzido usa poses inteiras.
+
+A base horizontal da câmera gira no plano XY. O foco desliza nessa direção, com
+curso calculado pelas caixas e limitado pela menor distância a obstáculos no
+mesmo andar. Esse limite conservador vale para qualquer direção e evita saltos
+na passagem por tangências; pode limitar a retirada de componentes próximos.
+Mantidos o retorno do foco antes de fechar e o enquadramento de todas as peças.
+
+Validação: make test passou (1698 núcleo, 171 alinhamento, 52 cores, 236 USB,
+7 atualização). make site passou: 1548405 verificações de montagem, zero falhas;
+áudio e OLED passaram. Órbita de 140 graus em 4000 amostras sem inversão ou parada
+interna, tangentes contínuas; 337161 comparações de pares nas cenas, além das
+1123122 da explosão. Layout: 5667 quadros, 1978 etiquetas, zero colisões, incluindo
+movimento reduzido e margem integral em areaQuadro. O raio resolvido da câmera
+foi conferido dos dois lados das cinco fronteiras, sem saltos acima de 0,1 mm
+para uma diferença de scroll de 0,02 px. Sem navegador/GPU; inspeção visual pendente.
+
+## Correção dos patamares (2026-12-17)
+
+Palmer aprovou visualmente o giro no Chrome, mas o verificador real detectou
+movimento da caixa projetada enquanto `posicao` permanecia constante. Removido
+o recálculo da órbita pela rolagem bruta em `comporRolagem`: azimute e elevação
+agora vêm exclusivamente de `interpolar(posicao)`, assim como as poses das peças.
+Mantidos o percurso monotônico de 140 graus e os cortes de movimento reduzido.
+O giro ocorre nas transições e fica parado nos patamares de leitura.
+
+`site/verificar_rolagem.py` não foi alterado. O teste Node reproduz sua condição
+(mudança de y, mesma pose interna, deslocamento XY da caixa <= 1 px) e também
+exige igualdade exata da caixa, da posição/quaternion/projeção da câmera e das
+matrizes de todas as peças. Passaram 3114 pares de quadros de patamar nos oito
+tamanhos e nos dois modos de movimento. Removida a antiga asserção que exigia
+giro durante os patamares.
+
+`make test` passou: 1698 núcleo, 171 alinhamento, 52 cores, 236 USB e 7 atualização,
+zero falhas. `make site` passou: 1558422 verificações, zero falhas; 5667 quadros,
+1947 etiquetas, zero colisões de layout. Áudio e OLED passaram. `git diff --check`
+passou. Sem navegador nesta rodada; execução do verificador no Chrome pendente.
+Sem commit, conforme instrução anterior do operador.

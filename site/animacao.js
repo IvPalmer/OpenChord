@@ -1,6 +1,6 @@
 // Objetos temporários e medidas vivem fora do quadro para evitar coleta durante a rolagem.
 const vetorProjecao=new THREE.Vector3(), pontoA={x:0,y:0}, pontoB={x:0,y:0};
-const centroCamera=new THREE.Vector3(), direcaoCamera=new THREE.Vector3(), auxiliar=new THREE.Vector3(), inversaCamera=new THREE.Quaternion();
+const cimaCamera=new THREE.Vector3(0,1,0), centroCamera=new THREE.Vector3(), direcaoCamera=new THREE.Vector3(), auxiliar=new THREE.Vector3(), inversaCamera=new THREE.Quaternion();
 const caixaCamera=new THREE.Box3(), caixaTotal=new THREE.Box3();
 const rotacaoQuadro=new THREE.Quaternion(),eulerQuadro=new THREE.Euler(),centroRotacionado=new THREE.Vector3();
 const tomCinza=new THREE.Color(), tomTampa=new THREE.Color(1,.8,.75);
@@ -232,6 +232,10 @@ function desenhar(agora){
   centroCamera.z+=(caixaCamera.max.z-centroCamera.z)*(1-progresso);
   const el=(e.elevacao-47*aberturaManual)*Math.PI/180,az=(e.azimute+18*aberturaManual)*Math.PI/180;
   direcaoCamera.set(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));if(direcaoOrbita && fechamento)direcaoCamera.lerp(direcaoOrbita,fechamento).normalize();
+  // Base da tela acompanha a órbita; no fechamento retorna à orientação tocável.
+  camera.up.set(-Math.sin(az)*Math.sin(el),Math.cos(az)*Math.sin(el),Math.cos(el));
+  if(e.indice===0)camera.up.lerp(cimaCamera,1-e.aberto).normalize();
+  if(fechamento>.5)camera.up.lerp(cimaCamera,(fechamento-.5)*2).normalize();
   camera.position.copy(centroCamera).add(direcaoCamera);camera.lookAt(centroCamera);camera.aspect=w/h;
   inversaCamera.copy(camera.quaternion).invert();const b=caixaCamera;
   let k=0,maxZ=-Infinity;

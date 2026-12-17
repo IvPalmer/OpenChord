@@ -44,24 +44,23 @@ const OpenChordMontagem = (() => {
     configurarFocos(objetos);
   }
 
-  const DESLIZAMENTOS = {};
+  let caixasAbertas=[];
   function configurarFocos(objetos) {
-    const abertas=objetos.map(o=>({nome:o.nome,c:o.caixa.map((v,i)=>v+(i%3===2?TRAJETORIAS[o.nome].z:0))}));
-    for(const cena of CENAS.slice(2,6)) {
-      const az=cena.azimute*Math.PI/180,el=cena.elevacao*Math.PI/180;
-      const rx=Math.sin(el),rz=-Math.sin(az)*Math.cos(el);
-      const extremos=c=>[rx*c[0]+Math.min(rz*c[2],rz*c[5]),rx*c[3]+Math.max(rz*c[2],rz*c[5])];
-      const destinos=DESLIZAMENTOS[cena.id]={};
-      for(const o of abertas.filter(o=>cena.pecas.includes(o.nome))) {
-        const acima=abertas.filter(b=>b.nome!==o.nome && !cena.pecas.includes(b.nome) && b.c[2]>=o.c[5]);
-        let distancia=Math.max(0,...acima.map(b=>(extremos(b.c)[1]-extremos(o.c)[0]+24)/rx));
-        // Limita o curso pelo primeiro obstáculo no mesmo andar. A folga
-        // vertical permanece intacta: o movimento lateral só ocorre aberto.
-        for(const b of abertas)if(b.nome!==o.nome && o.c[1]<b.c[4] && o.c[4]>b.c[1] && o.c[2]<b.c[5] && o.c[5]>b.c[2] && b.c[0]>=o.c[3])
-          distancia=Math.min(distancia,Math.max(0,b.c[0]-o.c[3]-2));
-        destinos[o.nome]=distancia;
-      }
+    caixasAbertas=objetos.map(o=>({nome:o.nome,c:o.caixa.map((v,i)=>v+(i%3===2?TRAJETORIAS[o.nome].z:0))}));
+  }
+  function cursoFoco(nome,azimute) {
+    const o=caixasAbertas.find(o=>o.nome===nome),c=o.c;
+    const a=azimute*Math.PI/180,d=[Math.cos(a),Math.sin(a)];
+    const extremo=(b,max)=>d.reduce((v,x,i)=>v+x*b[(x>=0)===max?i+3:i],0);
+    let curso=Math.max(0,...caixasAbertas.filter(b=>b.nome!==nome && b.c[2]>=c[5]).map(b=>extremo(b.c,true)-extremo(c,false)+24));
+    // Um limite radial conservador vale para todo o arco. Evita saltos de
+    // curso quando uma direção passa tangente a um obstáculo do mesmo andar.
+    for(const b of caixasAbertas)if(b.nome!==nome && c[2]<b.c[5] && c[5]>b.c[2]) {
+      const dx=Math.max(0,b.c[0]-c[3],c[0]-b.c[3]);
+      const dy=Math.max(0,b.c[1]-c[4],c[1]-b.c[4]);
+      curso=Math.min(curso,Math.max(0,Math.hypot(dx,dy)-2));
     }
+    return [curso*d[0],curso*d[1]];
   }
   function poseCena(estado,nome,saida={}) {
     const fechando=estado.indice===5;
@@ -70,8 +69,9 @@ const OpenChordMontagem = (() => {
     posePeca(abertura,nome,false,saida);
     const a=CENAS[estado.indice],b=CENAS[estado.indice+1],u=estado.mistura;
     // Recolhe completamente antes de fechar; não há um segundo relógio.
-    const x=id=>DESLIZAMENTOS[id]?.[nome]??0;
-    saida.x=fechando?x(a.id)*(1-uFecho*uFecho*(3-2*uFecho)):estado.aberto===1?x(a.id)*(1-u)+x(b.id)*u:0;
+    const peso=c=>CENAS.indexOf(c)>=2 && CENAS.indexOf(c)<=5 && c.pecas.includes(nome)?1:0;
+    const intensidade=fechando?peso(a)*(1-uFecho*uFecho*(3-2*uFecho)):estado.aberto===1?peso(a)*(1-u)+peso(b)*u:0;
+    if(intensidade){const [x,y]=cursoFoco(nome,estado.azimute);saida.x=x*intensidade;saida.y=y*intensidade;}
     return saida;
   }
   function linhaDoTempo(p, n, sobreposicao = 3) {
@@ -93,13 +93,13 @@ const OpenChordMontagem = (() => {
     return null;
   }
   const CENAS = [
-    { id: 'inicio', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 90 },
-    { id: 'por-dentro', pecas: PASSOS.flatMap(p=>p.pecas), aberto: 1, casco: .18, azimute: -40, elevacao: 25 },
-    { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .18, azimute: 0, elevacao: 65 },
-    { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .18, azimute: 45, elevacao: 25 },
-    { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .18, azimute: -40, elevacao: 60 },
-    { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 35, elevacao: 60 },
-    { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 90 },
+    { id: 'inicio', pecas: [], aberto: 0, casco: 1, azimute: -35, elevacao: 90 },
+    { id: 'por-dentro', pecas: PASSOS.flatMap(p=>p.pecas), aberto: 1, casco: .18, azimute: 0, elevacao: 55 },
+    { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .18, azimute: 35, elevacao: 40 },
+    { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .18, azimute: 70, elevacao: 30 },
+    { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .18, azimute: 105, elevacao: 28 },
+    { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 140, elevacao: 38 },
+    { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 160, elevacao: 90 },
   ];
   const ETIQUETAS = {
     casco: 'enclosure', tampa: 'lid', placa_teclas: 'control board',
@@ -192,6 +192,8 @@ const OpenChordMontagem = (() => {
     }
     const p = posicaoRolagem(secoes, h, reduzir);
     interpolar(p, estado);
+    // A órbita usa apenas a pose interpolada: nos patamares, câmera e
+    // peças permanecem paradas mesmo enquanto o texto continua rolando.
     estado.posicao = p;
     const i = Math.round(p), atual = secoes[i];
     // A câmera troca de coluna entre a saída do hero e a entrada de Inside.
@@ -232,6 +234,15 @@ const OpenChordMontagem = (() => {
     };
   }
 
+  function cameraNoPercurso(p,estado) {
+    const i=Math.min(5,Math.floor(p)),t=p-i;
+    for(const k of ['azimute','elevacao']) {
+      const valores=CENAS.map(c=>c[k]),delta=j=>valores[j+1]-valores[j];
+      const tangente=j=>{if(j===0||j===6)return 0;const a=delta(j-1),b=delta(j);return a*b<=0?0:2*a*b/(a+b);};
+      estado[k]=(2*t**3-3*t*t+1)*valores[i]+(t**3-2*t*t+t)*tangente(i)+(-2*t**3+3*t*t)*valores[i+1]+(t**3-t*t)*tangente(i+1);
+    }
+    return estado;
+  }
   function interpolar(posicao, saida = null) {
     const p = Math.max(0, Math.min(CENAS.length - 1, posicao));
     const i = Math.min(CENAS.length - 2, Math.floor(p)), a = CENAS[i], b = CENAS[i + 1];
@@ -242,6 +253,7 @@ const OpenChordMontagem = (() => {
       const pa=!a.pecas.length||a.pecas.includes(nome)?1:.3,pb=!b.pecas.length||b.pecas.includes(nome)?1:.3;
       estado.foco[nome]=pa+(pb-pa)*u;
     }
+    cameraNoPercurso(p,estado);
     return estado;
   }
   const CAMPOS_CENA=['aberto','casco','azimute','elevacao'];
@@ -265,6 +277,6 @@ const OpenChordMontagem = (() => {
       if(Math.min(linha[i],linha[i+2])<b.right+m&&Math.max(linha[i],linha[i+2])>b.left-m&&Math.min(linha[i+1],linha[i+3])<b.bottom+m&&Math.max(linha[i+1],linha[i+3])>b.top-m)return true;
     }return false;
   }
-  return { poseCena, DESLIZAMENTOS, configurarExplosao, remapearRolagem, comporRolagem, cruzaRetangulo, fioCruza, PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca, TRAJETORIAS, posePeca };
+  return { poseCena, cursoFoco, configurarExplosao, remapearRolagem, comporRolagem, cruzaRetangulo, fioCruza, PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca, TRAJETORIAS, posePeca };
 })();
 if (typeof module === 'object' && module.exports) module.exports = OpenChordMontagem;

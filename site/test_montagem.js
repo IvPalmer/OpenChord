@@ -75,6 +75,23 @@ for(let k=0;k<=600;k++){
   }
 }
 console.log(`focos: ${comparacoesFoco} comparações de pares em 601 posições de cena (mesmo caminho na volta)`);
+let azAnterior=interpolar(1).azimute,menorVelocidade=Infinity;
+for(let k=1;k<=4000;k++){
+  const p=1+k/1000,e=interpolar(p),velocidade=(e.azimute-azAnterior)*1000;
+  check(velocidade>0,'azimute cresce sem inversões nem parada nos pontos internos');
+  menorVelocidade=Math.min(menorVelocidade,velocidade);azAnterior=e.azimute;
+  for(const nome of CENAS[Math.round(p)].pecas){
+    const pose=require('./montagem.js').poseCena(e,nome),a=e.azimute*Math.PI/180;
+    check(pose.x*Math.cos(a)+pose.y*Math.sin(a)>=-1e-8 && Math.abs(-pose.x*Math.sin(a)+pose.y*Math.cos(a))<1e-8,'deslize acompanha a direita da tela');
+  }
+}
+const arco=interpolar(5).azimute-interpolar(1).azimute;
+check(arco>=120,'giro total mínimo de 120 graus');
+for(let i=1;i<6;i++)for(const k of ['azimute','elevacao']){
+  const h=1e-4,c=interpolar(i)[k],antes=(c-interpolar(i-h)[k])/h,depois=(interpolar(i+h)[k]-c)/h;
+  check(Math.abs(antes-depois)<.05,'tangentes contínuas nos pontos da câmera');
+}
+console.log(`órbita: ${arco} graus, 4000 amostras monotônicas, velocidade mínima ${menorVelocidade.toFixed(2)} graus/capítulo`);
 const internas=CENAS.slice(1,6);
 let menorAngulo=180;
 for(let i=0;i<internas.length;i++)for(let j=0;j<i;j++){
@@ -94,7 +111,7 @@ for (const nome of Object.keys(ETIQUETAS)) check(cfg.objetos.some((o) => o.nome 
 for (let i = 1; i < CENAS.length - 1; i++) {
   const antes = interpolar(i - 1e-6), limite = interpolar(i), depois = interpolar(i + 1e-6);
   for (const chave of ['aberto', 'casco', 'azimute', 'elevacao']) {
-    check(Math.abs(antes[chave] - limite[chave]) < 1e-6 && Math.abs(depois[chave] - limite[chave]) < 1e-6, `${chave}: continuidade no limite ${i}`);
+    check(Math.abs(antes[chave] - limite[chave]) < .001 && Math.abs(depois[chave] - limite[chave]) < .001, `${chave}: continuidade no limite ${i}`);
   }
   for (const nome of nomes) check(Math.abs(antes.foco[nome] - depois.foco[nome]) < 1e-6, `${nome}: foco contínuo`);
 }
@@ -481,7 +498,7 @@ console.log(`draw calls estruturais, cena inteira e um passe: ${contagem.antes+1
 // scroll nativo, inclusive nos saltos, reversões e restaurações após resize.
 contextoQuadro.console={info(){}};
 const M=require('./montagem.js');
-let quadrosContinuos=0,colisoes=0,etiquetasVistas=0;
+let quadrosContinuos=0,colisoes=0,etiquetasVistas=0,paresPatamar=0;
 function texto(i,left,top,width,height,tagName='P'){
   const el=elemento();
   el.tagName=tagName;
@@ -508,6 +525,9 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
   const amostrar=vm.runInContext(`agora=>{
     desenhar(agora);
     return {y:yQuadro,p:estadoAnimado.posicao,alfa:estadoAnimado.rotulos,
+      geometria:JSON.stringify([estadoAnimado.azimute,estadoAnimado.elevacao,
+        camera.position.toArray(),camera.quaternion.toArray(),camera.projectionMatrix.toArray(),
+        entradas.map(e=>e.o.grupo.matrixWorld.toArray())]),
       paginas:layoutSecoes.filter(s=>s.alfa>0),textos:layoutTextos.filter(t=>t.visivel),
       anotacoes:anotacoesQuadro,labels:anotacoesQuadro.filter(r=>r.alfa>0)};
   }`,contextoQuadro);
@@ -530,6 +550,7 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
   for(const reduzir of [false,true]){
     contextoQuadro.movimentoReduzido.matches=reduzir;
     const pontos=[inicios[3],0,limite,...inicios,...descida,...descida.slice().reverse().filter((v,i)=>i%7===0)];
+    let anterior=null;
     for(const y of pontos){
       contextoQuadro.scrollY=y;
       const q=amostrar(++quadrosContinuos*16);
@@ -542,12 +563,24 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
         check(Math.abs(q.p-esperado)<1e-6,'pose exata sem histórico, inclusive na inversão');
       }
       if(inicios.includes(y))check(q.p===inicios.indexOf(y)&&q.paginas.length===1,'âncora abre a cena certa');
+      const angulo=vm.runInContext('estadoAnimado.azimute',contextoQuadro);
+      if(reduzir)check(angulo===CENAS[indice].azimute,'movimento reduzido usa cortes entre poses');
+      check(angulo===interpolar(q.p).azimute,'órbita depende apenas da pose do relógio único');
+
       const b=new THREE.Box3().setFromObject(raizTeste),rect={left:Infinity,right:-Infinity,top:Infinity,bottom:-Infinity};
       for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){
         const v=new THREE.Vector3(x,y,z).project(camTeste);
         rect.left=Math.min(rect.left,(v.x+1)*w/2);rect.right=Math.max(rect.right,(v.x+1)*w/2);
         rect.top=Math.min(rect.top,(1-v.y)*h/2);rect.bottom=Math.max(rect.bottom,(1-v.y)*h/2);
       }
+      // Equivalente à regra de salto de câmera no verificador do Chrome.
+      // Além do limite de 1 px, exige geometria e projeção exatamente iguais.
+      if(anterior && anterior.y!==q.y && anterior.p===q.p && q.p>0 && q.p<CENAS.length-1){
+        check(Math.abs(rect.left-anterior.rect.left)+Math.abs(rect.top-anterior.rect.top)<=1,'sem salto de câmera no patamar (regra Chrome)');
+        check(q.geometria===anterior.geometria && Object.keys(rect).every(k=>rect[k]===anterior.rect[k]),'câmera, distância, deslize e caixa projetada exatamente parados no patamar');
+        paresPatamar++;
+      }
+      anterior={y:q.y,p:q.p,rect,geometria:q.geometria};
       if(!Object.values(rect).every(Number.isFinite)||rect.left<7.99||rect.right>w-7.99||rect.top<7.99||rect.bottom>h-7.99)colisoes++;
       const area=vm.runInContext('({...areaQuadro})',contextoQuadro);
       const mx=(area.right-area.left)*.09,my=(area.bottom-area.top)*.09;
@@ -571,6 +604,20 @@ for(const [w,h] of [[390,844],[473,465],[768,1024],[1024,640],[1280,600],[1280,7
     }
   }
 }
+// Verifica o raio resolvido pelo renderizador real dos dois lados de cada capítulo.
+contextoQuadro.movimentoReduzido.matches=false;
+const fronteirasCamera=vm.runInContext('layoutSecoes.slice(1,6).map(s=>s.absoluto)',contextoQuadro);
+for(const y of fronteirasCamera){
+  const raios=[];
+  for(const delta of [-.01,.01]){
+    contextoQuadro.scrollY=y+delta;
+    vm.runInContext('desenhar(999999)',contextoQuadro);
+    raios.push(vm.runInContext('camera.position.distanceTo(centroCamera)',contextoQuadro));
+  }
+  check(Math.abs(raios[1]-raios[0])<.1,'distância da câmera sem salto nos limites dos capítulos');
+}
+check(paresPatamar>0,'regressão exercita patamares durante a rolagem');
+console.log(`patamares: ${paresPatamar} pares de quadros com câmera e modelo exatamente estáveis`);
 console.log(`rolagem contínua: ${quadrosContinuos} quadros, ${etiquetasVistas} etiquetas, ${colisoes} colisões (DOM sintético, sem GPU)`);
 check(etiquetasVistas>0 && colisoes===0,'aparelho, fios, rótulos e texto separados');
 check(typeof contextoQuadro.window.__layout==='function','perf fornece diagnóstico de layout sob demanda');
