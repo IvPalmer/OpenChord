@@ -1,12 +1,13 @@
 const tocar = document.getElementById('tocar');
 const grosseiro = matchMedia('(pointer: coarse)');
 function tocarVisivel() {
-  return estadoAnimado.posicao===0 || estadoAnimado.posicao===OpenChordMontagem.CENAS.length-1;
+  return (typeof palco!=='undefined' && palco.ativo) || estadoAnimado.posicao===0 || estadoAnimado.posicao===OpenChordMontagem.CENAS.length-1;
 }
 const dica = document.getElementById('dica-controle');
 const caixaDica={left:0,right:0,top:0,bottom:0};
 const dedos = new Map(), pressionados = new Map();
 function pressionar(c, origem, down) {
+  if(typeof palco!=='undefined' && palco.ativo && c.t==='key' && down)palco.ultimaTecla=c.i;
   const chave = `${c.t}:${c.i ?? ''}`;
   const fontes = pressionados.get(chave) || new Set();
   if (down) fontes.add(origem); else fontes.delete(origem);
@@ -111,6 +112,7 @@ function legenda(c) {
   return [...(info.joymaps?.[d[80] || 0] || []).map((t, i) => t ? `${setas[i]} ${OpenChordMontagem.traduzir(t)}` : '').filter(Boolean), OpenChordMontagem.traduzir(info.hints?.[d[38] || 0]?.[0]) || ''].join('; ');
 }
 function mostrarDica(c, x, y) {
+  if(typeof palco!=='undefined' && palco.ativo){dica.hidden=true;return;}
   dica.hidden = !c;
   canvas.style.cursor = c ? 'pointer' : '';
   if (!c) return;
@@ -152,7 +154,15 @@ canvas.addEventListener('pointermove', (e) => {
   if (s.c.t === 'joy' && s.moved > 4) {
     const ponta = projetar('ky023', 10), center = projetar('ky023');
     const R = Math.max(8, Math.hypot(ponta.x - center.x, ponta.y - center.y));
-    setJoy((e.clientX - s.center.x) / R, -(e.clientY - s.center.y) / R);
+    if(typeof palco!=='undefined' && palco.ativo){
+    // Inverte a base do aparelho na tela: retrato não troca os eixos musicais.
+    const baseY=new THREE.Vector3(0,10,0),baseX=new THREE.Vector3(10,0,0),origem=new THREE.Vector3();
+    const grupo=objetos.get('ky023').grupo;
+    grupo.localToWorld(origem);grupo.localToWorld(baseX);grupo.localToWorld(baseY);
+    origem.project(camera);baseX.project(camera);baseY.project(camera);
+    const ex={x:(baseX.x-origem.x)*janela.w/2,y:-(baseX.y-origem.y)*janela.h/2},ey={x:(baseY.x-origem.x)*janela.w/2,y:-(baseY.y-origem.y)*janela.h/2};
+    const [x,y]=OpenChordPalco.eixos(e.clientX-s.center.x,e.clientY-s.center.y,ex,ey);setJoy(x,y);
+    }else setJoy((e.clientX-s.center.x)/R,-(e.clientY-s.center.y)/R);
   }
   if (s.c.t === 'enc' && !s.mouse && s.moved > 8) {
     const a = Math.atan2(e.clientY - s.center.y, e.clientX - s.center.x);

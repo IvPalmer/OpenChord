@@ -28,6 +28,8 @@ CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 .PHONY: test sim site artefato serve esp flash update toolchains clean
 
 test: $(B)/tests/test_core $(B)/tests/test_usb $(B)/tests/ota_device
+	node $(ROOT)/site/test_palco.js
+	node $(ROOT)/site/test_sim_palco.js
 	$(B)/tests/test_core
 	python3 $(FW)/tests/alinhamento.py $(B)/tests/test_core
 	node $(FW)/tests/test_cores.js

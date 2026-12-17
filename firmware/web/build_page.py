@@ -15,6 +15,7 @@ parts = {
     "/*CSS*/": (web / "style.css").read_text(encoding="utf-8"),
     "/*CORES*/": (web / "cores.js").read_text(encoding="utf-8"),
     "/*AUDIO*/": (web / "audio.js").read_text(encoding="utf-8"),
+    "/*PALCO*/": (web / "palco.js").read_text(encoding="utf-8"),
     "/*APP*/": (web / "app.js").read_text(encoding="utf-8"),
     "__WASM__": base64.b64encode(wasm.read_bytes()).decode("ascii"),
     "__WORKLET__": json.dumps((web / "worklet.js").read_text(encoding="utf-8")),

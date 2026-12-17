@@ -38,6 +38,8 @@ try:
         '/*THREE*/': three + '\n' + controles,
         '/*DADOS*/': json.dumps(base, ensure_ascii=False).replace('</', '<\\/'),
         '/*CORES*/': cores.read_text(encoding='utf-8'),
+        '/*PALCO*/': (site / 'palco.js').read_text(encoding='utf-8'),
+        '/*PALCO_DOM*/': (site / 'palco_dom.js').read_text(encoding='utf-8'),
         '/*MONTAGEM*/': (site / 'montagem.js').read_text(encoding='utf-8'),
         '/*AUDIO*/': (cores.parent / 'audio.js').read_text(encoding='utf-8'),
         '/*SOM*/': (site / 'som.js').read_text(encoding='utf-8'),

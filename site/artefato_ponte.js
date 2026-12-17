@@ -9,6 +9,11 @@
       const ctx = Reflect.construct(Classe, args); contextos.add(ctx); return ctx;
     }});
   }
+  // A saída nativa da moldura também devolve o filho ao layout normal.
+  addEventListener('message', e=>{
+    if(e.source!==parent || e.data?.tipo!=='openchord.sair-palco')return;
+    dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));
+  });
   addEventListener('message', async e => {
     if(e.source !== parent || e.data?.tipo !== 'openchord.parar') return;
     encerrando = true;
