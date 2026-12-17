@@ -90,10 +90,13 @@ enum SeqMsg : uint8_t {
   kSmState,    // o estado novo (clique com o menu aberto)
   kSmCursor,   // o cursor (MODO + girar; ov_arg: o passo)
   kSmHold,     // segurando o clique: o progresso
+  kSmHoldClear,  // segurando SOM + clique: o progresso do apagar o padrão
   kSmRecOnly,  // liga e pausa só gravando
   kSmCleared,  // apagado (ov_arg: o passo; -1: o padrão)
   kSmEmpty,    // apagar o que já está vazio (idem)
   kSmCopied,   // copiado (ov_arg: o passo de destino)
+  kSmTrimmed,  // aparado (ov_arg: o comprimento novo; -1: sem pausas no fim)
+  kSmMove,     // ← ou → segurado no passo a passo: o progresso (ov_arg: o passo de destino; -1: + pausa)
 };
 
 // Legendas do clique do joystick e do MODO no modo m, para o simulador (o painel mostra ao passar o
@@ -148,7 +151,7 @@ enum MenuItemId : uint8_t {
   kMiPresetLoad, kMiPresetSave,                                                 // PRESET
   kMiDimTime, kMiSleepTime, kMiBattery, kMiUsb,                                 // SISTEMA
   kMiSeqTransport, kMiSeqStop, kMiSeqStepRec, kMiSeqCursor, kMiSeqLock, kMiSeqRest, kMiSeqTie,
-  kMiSeqCopy, kMiSeqLength, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
+  kMiSeqCopy, kMiSeqLength, kMiSeqTrim, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
   kMiSeqClearAll,                                                               // SEQ (da MODO)
   kMiSubOsc, kMiSubEnv, kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx,
   kMiSubFavs, kMiSubSeq,                                                        // subpáginas
@@ -273,7 +276,7 @@ struct EngineState {
   // Sequenciador (seq.h). Os padrões vão para a flash num bloco próprio; o estado, não.
   SeqBank seq_bank = {};
   uint8_t seq = kSqStopped;  // SeqState
-  uint8_t seq_cursor = 0;    // passo do cursor (MODO + girar, SEQ > passo), dentro do comprimento
+  uint8_t seq_cursor = 0;    // passo do cursor (MODO + girar, SEQ > passo): no comprimento ou no passo novo
   int8_t seq_play = -1;      // passo que toca (-1: parado)
   uint8_t seq_msg = kSmState;  // kOvSeq: qual aviso
 
@@ -450,6 +453,7 @@ class Engine {
   void seq_notice(SeqMsg m, int arg = 0);
   void seq_click();
   void seq_hold();
+  void seq_enter_step();
   void seq_begin();
   void seq_start(bool lock, int64_t off);
   void seq_stop();
@@ -461,7 +465,11 @@ class Engine {
   void seq_mark(uint8_t kind);
   void seq_write(int i, const Step& st);
   void seq_cursor_write(const Step& st);
+  int seq_cursor_take();
   void seq_move(int d);
+  void seq_dir_start();
+  void seq_dir_tick(uint32_t now_ms);
+  int seq_dir_target() const;
   void seq_copy();
   void seq_clear(int i);
   void seq_clear_all();
@@ -553,6 +561,9 @@ class Engine {
   Step sq_cur_ = {};
   int sq_edit_ = -1;
   uint32_t sq_edit_count_ = 0;
+  // ← ou → segurado no passo a passo, sem tecla: a direção (-1, 0, 1) e desde quando.
+  int8_t sq_dir_ = 0;
+  uint32_t sq_dir_at_ = 0;
   Mode joy_mode_ = kModeChord;  // o modo em que o clique do joystick foi apertado
   // Passos do arpejo e do repeat: quanto do passo já passou, em pulsos (kPpq) × 60 000, inteiro.
   uint32_t seq_ms_ = 0, seq_pos_ = 0;
@@ -574,6 +585,7 @@ class Engine {
   uint32_t loop_sent_ = 0, loop_limits_ = 0, loop_played_ = 0;
   bool loop_synced_ = true;     // o estado publicado já inclui o último comando mandado
   bool joy_down_ = false, joy_long_ = false;
+  bool joy_rest_ = false;  // SOM + clique no SEQ: ao soltar, pausa; segurado, apaga o padrão
   uint32_t joy_at_ = 0;
   // Tap tempo: hora do último toque e os últimos intervalos.
   static constexpr int kTapIntervals = 4;

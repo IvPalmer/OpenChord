@@ -43,8 +43,8 @@ const MenuPage kMenuPages[kNumMenuPages] = {
                     P(kSpChorus), P(kSpDelay)}, kPageSound},
     {"FAVORITOS", 7, {kMiFav1, kMiFav1 + 1, kMiFav1 + 2, kMiFav1 + 3, kMiFav1 + 4, kMiFav1 + 5, kMiFav1 + 6}, kPageSound},
     // Subpágina da MODO: o sequenciador.
-    {"SEQ", 15, {kMiSeqTransport, kMiSeqStop, kMiSeqStepRec, kMiSeqCursor, kMiSeqLock, kMiSeqRest, kMiSeqTie,
-                 kMiSeqCopy, kMiSeqLength, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
+    {"SEQ", 16, {kMiSeqTransport, kMiSeqStop, kMiSeqStepRec, kMiSeqCursor, kMiSeqLock, kMiSeqRest, kMiSeqTie,
+                 kMiSeqCopy, kMiSeqLength, kMiSeqTrim, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
                  kMiSeqClearAll}, kPageMode},
 };
 #undef P
@@ -76,12 +76,13 @@ const char* control_hint(int control, int m) {
     if (m == kModeLoop) return "clique (ao soltar): arma, fecha o loop, soma na trilha, toca; segurar 0,5 s: para";
     if (m == kModeSeq)
       return "clique (ao soltar): toca e para; segurar 0,5 s: tocando, grava ao vivo e volta a só tocar "
-             "(parado: passo a passo); HOLD + clique: liga; SOM + clique: pausa";
+             "(parado: passo a passo); HOLD + clique: liga; SOM + clique: pausa (segurar 0,5 s: apaga o padrão); "
+             "no passo a passo, segurar ← →: o cursor";
     return "clique: STOP; com tecla: trava o acorde";
   }
   if (control == kHintModo) {
     if (m == kModeLoop) return "toque: próximo modo; + girar: trilha do loop (T1–T4)";
-    if (m == kModeSeq) return "toque: próximo modo; + girar: passo do SEQ (o cursor)";
+    if (m == kModeSeq) return "toque: próximo modo; + girar: passo do SEQ (o cursor, até o passo novo)";
     return "toque: próximo modo; + girar: parâmetro do modo";
   }
   return "";
@@ -155,6 +156,7 @@ const char* menu_item_name(int id) {
     case kMiSeqTie: return "liga";
     case kMiSeqCopy: return "copiar passo";
     case kMiSeqLength: return "comprimento";
+    case kMiSeqTrim: return "aparar";
     case kMiSeqDiv: return "divisao";
     case kMiSeqSwing: return "swing";
     case kMiSeqGate: return "gate";
@@ -182,7 +184,8 @@ bool menu_item_is_action(int id) {
   return id == kMiClearLocks || id == kMiTap || id == kMiBattery || id == kMiUsb || menu_submenu(id) >= 0 ||
          id == kMiLoopTransport || id == kMiLoopStop || id == kMiLoopUndo || id == kMiLoopClear ||
          id == kMiLoopClearAll || id == kMiSeqTransport || id == kMiSeqStop || id == kMiSeqStepRec ||
-         id == kMiSeqRest || id == kMiSeqTie || id == kMiSeqCopy || id == kMiSeqClear || id == kMiSeqClearAll;
+         id == kMiSeqRest || id == kMiSeqTie || id == kMiSeqCopy || id == kMiSeqClear || id == kMiSeqClearAll ||
+         id == kMiSeqTrim;
 }
 
 int menu_submenu(int id) { return id >= kMiSubOsc && id <= kMiSubSeq ? kNumRootPages + (id - kMiSubOsc) : -1; }
@@ -235,7 +238,12 @@ void preset_text(const EngineState& e, int p, char* out, int max) {
 
 void seq_step_text(const EngineState& e, int i, char* out, int max) {
   StrBuf b(out, max);
-  const Step& st = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].step[clampi(i, 0, kSeqSteps - 1)];
+  const Pattern& p = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)];
+  const Step& st = p.step[clampi(i, 0, kSeqSteps - 1)];
+  if (i >= p.length) {  // o passo novo, depois do último
+    b.add("novo");
+    return;
+  }
   if (st.kind != kStepChord) {
     b.add(st.kind == kStepTie ? "liga" : "pausa");
     return;
@@ -360,7 +368,8 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     }
     case kMiSeqLock: {
       const Step& st = sp.step[cur];
-      if (st.kind != kStepChord) b.add(st.kind == kStepTie ? "liga" : "pausa");
+      if (cur >= sp.length) b.add("novo");
+      else if (st.kind != kStepChord) b.add(st.kind == kStepTie ? "liga" : "pausa");
       else b.add(st.dir == kDirCenter ? "solta" : joy_label(st.map, (JoyDir)st.dir));
       break;
     }
@@ -369,6 +378,12 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiSeqClear: b.add_int(cur + 1); break;
     case kMiSeqCopy: b.add_int(cur + 1).add(">").add_int((cur + 1) % clampi(sp.length, 1, kSeqSteps) + 1); break;
     case kMiSeqLength: b.add_int(sp.length); break;
+    case kMiSeqTrim: {  // o comprimento e, com pausas no fim, o que fica: "8>4"
+      int n = seq_trimmed(sp);
+      b.add_int(sp.length);
+      if (n != sp.length) b.add(">").add_int(n);
+      break;
+    }
     case kMiSeqDiv: b.add(kSeqDivs[clampi(sp.div, 0, kNumSeqDivs - 1)].name); break;
     case kMiSeqSwing:
       if (sp.swing <= kSeqSwingMin) b.add("reto");
@@ -419,7 +434,7 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   fade_sent_ = -1;
   clk_loop_ = clk_wait_ = false;
   clk_next_ = clk_cycle_ = 0;
-  joy_down_ = joy_long_ = false;
+  joy_down_ = joy_long_ = joy_rest_ = false;
   clk_seq_ = clk_seq_wait_ = false;
   sq_units_ = sq_wait_bar_ = 0;
   sq_off_ = 0;
@@ -427,6 +442,7 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   sq_ms_ = sq_count_ = sq_phase_ = 0;
   sq_len_ = 1;
   sq_edit_ = -1;
+  sq_dir_ = 0;
   s_.loop_ok = synth_ && synth_->looper().ok();
   loop_sent_ = synth_ ? synth_->looper().applied() : 0;
   loop_limits_ = synth_ ? synth_->looper().limits() : 0;
@@ -492,6 +508,12 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       break;
     case kEvJoyDir:
       s_.joy = (JoyDir)ev.a;
+      // No passo a passo, sem tecla, ← e → segurados andam com o cursor (seq_dir_tick), e o joystick
+      // não mexe no acorde (nem no que ficou em hold).
+      if (s_.mode == kModeSeq && s_.seq == kSqStep && stack_n_ == 0) {
+        seq_dir_start();
+        break;
+      }
       // No NOTA e no EXPRESSAO o joystick é contínuo (modulate): não mexe no acorde.
       if (s_.mode == kModeNote || !joy_map_types(s_.joy_map)) break;
       center_pending_ = false;
@@ -520,17 +542,19 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
         tap();  // vermelho apertado: o clique é um toque do tap tempo
         break;
       }
-      if (s_.mode == kModeSeq && (fn_down_[0] || fn_down_[1])) {
-        seq_mark(fn_down_[0] ? kStepTie : kStepRest);  // HOLD + clique: liga; SOM + clique: pausa
+      if (s_.mode == kModeSeq && fn_down_[0]) {
+        seq_mark(kStepTie);  // HOLD + clique: liga, no aperto
         break;
       }
       if (s_.mode == kModeLoop || s_.mode == kModeSeq) {
         // No LOOP e no SEQ o clique é o transporte e vale ao soltar; segurar 0,5 s (joy_hold) para. A
-        // trava fica no menu ACORDE (a do passo, em SEQ > passo trava).
+        // trava fica no menu ACORDE (a do passo, em SEQ > passo trava). SOM + clique no SEQ também vale
+        // ao soltar (pausa), para que segurar 0,5 s apague o padrão sem gravar a pausa antes.
         joy_down_ = true;
         joy_long_ = false;
         joy_at_ = now_ms;
         joy_mode_ = s_.mode;
+        joy_rest_ = s_.mode == kModeSeq && fn_down_[1];
         break;
       }
       if (s_.mode != kModeNote && s_.chord_key >= 0) {
@@ -551,9 +575,10 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       if (!joy_down_) break;
       joy_down_ = false;
       if (s_.overlay == kOvLoop && s_.loop_msg == kLmHoldStop) s_.overlay = kOvNone;
-      if (s_.overlay == kOvSeq && s_.seq_msg == kSmHold) s_.overlay = kOvNone;
+      if (s_.overlay == kOvSeq && (s_.seq_msg == kSmHold || s_.seq_msg == kSmHoldClear)) s_.overlay = kOvNone;
       if (!joy_long_) {
-        if (joy_mode_ == kModeSeq) seq_click();
+        if (joy_rest_) seq_mark(kStepRest);  // SOM + clique: pausa
+        else if (joy_mode_ == kModeSeq) seq_click();
         else loop_click();
       }
       break;
@@ -1814,7 +1839,7 @@ void Engine::loop_sync() {
 
 // O clique do joystick segurado no LOOP e no SEQ: o progresso a partir de 150 ms e, em 0,5 s, o
 // segurar (no LOOP, para; no SEQ, seq_hold: grava ao vivo ou volta a só tocar, e parado, entra no
-// passo a passo ou sai dele).
+// passo a passo ou sai dele; com SOM, apaga o padrão, como SEQ > apagar padrao, sem a confirmação).
 void Engine::joy_hold(uint32_t now_ms) {
   if (!joy_down_ || joy_long_) return;
   uint32_t t = now_ms - joy_at_;
@@ -1823,12 +1848,13 @@ void Engine::joy_hold(uint32_t now_ms) {
   if (t >= kFnLongMs) {
     joy_long_ = true;
     if (s_.overlay == kOvLoop && s_.loop_msg == kLmHoldStop) s_.overlay = kOvNone;
-    if (s_.overlay == kOvSeq && s_.seq_msg == kSmHold) s_.overlay = kOvNone;
-    if (seq) seq_hold();
+    if (s_.overlay == kOvSeq && (s_.seq_msg == kSmHold || s_.seq_msg == kSmHoldClear)) s_.overlay = kOvNone;
+    if (joy_rest_) seq_clear_all();
+    else if (seq) seq_hold();
     else loop_stop();
   } else if (t >= kHoldShowMs && shown) {
     s_.hold_press = (uint8_t)(t * 100 / kFnLongMs);
-    if (seq) seq_notice(kSmHold);
+    if (seq) seq_notice(joy_rest_ ? kSmHoldClear : kSmHold);
     else loop_notice(kLmHoldStop);
   }
 }
@@ -1848,7 +1874,7 @@ void Engine::seq_click() {
   switch (s_.seq) {
     case kSqStopped:
       if (any) seq_begin();
-      else s_.seq = kSqStep;
+      else seq_enter_step();
       break;
     case kSqStep:
       if (any) seq_begin();
@@ -1863,7 +1889,7 @@ void Engine::seq_click() {
 // entra no passo a passo ou sai dele; na ESPERA, desiste (para).
 void Engine::seq_hold() {
   switch (s_.seq) {
-    case kSqStopped: s_.seq = kSqStep; break;
+    case kSqStopped: seq_enter_step(); break;
     case kSqStep: s_.seq = kSqStopped; break;
     case kSqPlay: s_.seq = kSqRec; break;
     case kSqRec: s_.seq = kSqPlay; break;
@@ -1871,6 +1897,18 @@ void Engine::seq_hold() {
   }
   sq_edit_ = -1;
   if (s_.menu_level) seq_notice(kSmState);
+}
+
+// Entra no passo a passo. Um padrão sem acordes começa do zero: comprimento 1 e o cursor no 1; cada
+// passo gravado no fim acrescenta um (seq_cursor_take).
+void Engine::seq_enter_step() {
+  s_.seq = kSqStep;
+  bool any = false;
+  for (const Step& st : pat().step) any = any || st.kind == kStepChord;
+  if (any) return;
+  pat().length = 1;
+  s_.seq_cursor = 0;
+  seq_dirty_ = true;
 }
 
 // Toca do passo 1: já, ou, com o loop andando, na próxima barra dele (ESPERA).
@@ -2055,8 +2093,7 @@ void Engine::seq_key_start() {
   if (s_.mode != kModeSeq) return;
   int len = clampi(pat().length, 1, kSeqSteps);
   if (s_.seq == kSqStep) {
-    sq_edit_ = clampi(s_.seq_cursor, 0, len - 1);
-    s_.seq_cursor = (uint8_t)((sq_edit_ + 1) % len);
+    sq_edit_ = seq_cursor_take();
   } else if (s_.seq == kSqRec) {
     sq_edit_count_ = seq_nearest();
     sq_edit_ = (int)(sq_edit_count_ % (uint32_t)len);
@@ -2089,11 +2126,19 @@ void Engine::seq_write(int i, const Step& st) {
 }
 
 // Grava no cursor e avança (SEQ > pausa, liga; HOLD e SOM + clique no passo a passo).
-void Engine::seq_cursor_write(const Step& st) {
-  int len = clampi(pat().length, 1, kSeqSteps);
-  int i = clampi(s_.seq_cursor, 0, len - 1);
-  seq_write(i, st);
-  s_.seq_cursor = (uint8_t)((i + 1) % len);
+void Engine::seq_cursor_write(const Step& st) { seq_write(seq_cursor_take(), st); }
+
+// O passo que o passo a passo grava: o do cursor. No passo novo (depois do último), o comprimento cresce
+// e ele começa como pausa. O cursor avança: do último passo, para o passo novo; com 16, volta ao 1.
+int Engine::seq_cursor_take() {
+  Pattern& p = pat();
+  int i = clampi(s_.seq_cursor, 0, seq_slots(p) - 1);
+  if (i >= p.length) {
+    p.length = (uint8_t)(i + 1);
+    seq_write(i, Step{});
+  }
+  s_.seq_cursor = (uint8_t)((i + 1) % seq_slots(p));
+  return i;
 }
 
 // HOLD + clique (liga) e SOM + clique (pausa) no SEQ: no passo a passo, no cursor, que avança; ao vivo,
@@ -2112,10 +2157,50 @@ void Engine::seq_mark(uint8_t kind) {
   }
 }
 
-// MODO + girar e SEQ > passo: o cursor, em ciclo dentro do comprimento.
+// ← ou → no passo a passo, sem tecla: a direção, com o tempo contado do começo dela. As outras (as
+// diagonais também, que escolhem o tipo antes da tecla) e o centro cancelam.
+void Engine::seq_dir_start() {
+  int d = s_.joy == kDirRight ? 1 : s_.joy == kDirLeft ? -1 : 0;
+  if (d == sq_dir_) return;
+  if (s_.overlay == kOvSeq && s_.seq_msg == kSmMove) s_.overlay = kOvNone;
+  sq_dir_ = (int8_t)d;
+  sq_dir_at_ = now_;
+}
+
+// Para onde o cursor vai: ← e → em ciclo pelos passos e o passo novo; → no passo novo (-1) acrescenta
+// uma pausa ao padrão, até 16.
+int Engine::seq_dir_target() const {
+  const Pattern& p = s_.seq_bank.pat[s_.seq_bank.active];
+  int n = seq_slots(p), c = s_.seq_cursor;
+  if (sq_dir_ > 0 && c >= p.length) return -1;
+  return ((c + sq_dir_) % n + n) % n;
+}
+
+// ← ou → segurado: o progresso a partir de 150 ms e, em 0,5 s, o passo; segurando, mais um a cada
+// 0,5 s. Toque rápido não faz nada. Uma tecla, sair do PASSO ou do SEQ cancelam.
+void Engine::seq_dir_tick(uint32_t now_ms) {
+  if (!sq_dir_) return;
+  if (s_.mode != kModeSeq || s_.seq != kSqStep || stack_n_ > 0) {
+    sq_dir_ = 0;
+    if (s_.overlay == kOvSeq && s_.seq_msg == kSmMove) s_.overlay = kOvNone;
+    return;
+  }
+  uint32_t t = now_ms - sq_dir_at_;
+  if (t >= kFnLongMs) {
+    sq_dir_at_ = now_ms;
+    if (seq_dir_target() < 0) seq_cursor_write(Step{});
+    else seq_move(sq_dir_);
+    seq_notice(kSmCursor, s_.seq_cursor);
+  } else if (t >= kHoldShowMs) {
+    s_.hold_press = (uint8_t)(t * 100 / kFnLongMs);
+    seq_notice(kSmMove, seq_dir_target());
+  }
+}
+
+// MODO + girar e SEQ > passo: o cursor, em ciclo pelos passos do comprimento e o passo novo.
 void Engine::seq_move(int d) {
-  int len = clampi(pat().length, 1, kSeqSteps);
-  s_.seq_cursor = (uint8_t)(((s_.seq_cursor + d) % len + len) % len);
+  int n = seq_slots(pat());
+  s_.seq_cursor = (uint8_t)(((s_.seq_cursor + d) % n + n) % n);
 }
 
 // SEQ > copiar passo: o passo do cursor vai para o seguinte, e o cursor vai junto (clicar de novo copia
@@ -2128,9 +2213,9 @@ void Engine::seq_copy() {
   seq_notice(kSmCopied, j);
 }
 
-// SEQ > apagar passo: o passo vira pausa. Uma pausa só avisa.
+// SEQ > apagar passo: o passo vira pausa. Uma pausa (ou o passo novo) só avisa.
 void Engine::seq_clear(int i) {
-  if (pat().step[i].kind == kStepRest) {
+  if (i >= pat().length || pat().step[i].kind == kStepRest) {
     seq_notice(kSmEmpty, i);
     return;
   }
@@ -2152,13 +2237,22 @@ void Engine::seq_clear_all() {
   seq_notice(kSmCleared, -1);
 }
 
-// Os ajustes do padrão (SEQ > comprimento, divisão, swing, gate, padrão). Tocando, valem já: a posição
-// não muda, e o passo que toca passa a ser o dela no padrão novo, sem redisparar.
+// Os ajustes do padrão (SEQ > comprimento, aparar, divisão, swing, gate, padrão). Tocando, valem já: a
+// posição não muda, e o passo que toca passa a ser o dela no padrão novo, sem redisparar. Aparar corta
+// as pausas do fim (as ligas ficam), até 1 passo; sem pausas no fim, só avisa.
 void Engine::seq_set(int item, int d) {
   SeqBank& sb = s_.seq_bank;
   Pattern& p = pat();
   switch (item) {
     case kMiSeqLength: p.length = (uint8_t)clampi(p.length + d, 1, kSeqSteps); break;
+    case kMiSeqTrim:
+      if (seq_trimmed(p) == p.length) {
+        seq_notice(kSmTrimmed, -1);
+        return;
+      }
+      p.length = (uint8_t)seq_trimmed(p);
+      seq_notice(kSmTrimmed, p.length);
+      break;
     case kMiSeqDiv: p.div = (uint8_t)clampi(p.div + d, 0, kNumSeqDivs - 1); break;
     case kMiSeqSwing: p.swing = (uint8_t)clampi(p.swing + d, kSeqSwingMin, kSeqSwingMax); break;
     case kMiSeqGate: p.gate = (uint8_t)clampi(p.gate + 5 * d, kSeqGateMin, kSeqGateMax); break;
@@ -2167,7 +2261,7 @@ void Engine::seq_set(int item, int d) {
   }
   seq_dirty_ = true;
   Pattern& np = pat();
-  s_.seq_cursor = (uint8_t)clampi(s_.seq_cursor, 0, np.length - 1);
+  s_.seq_cursor = (uint8_t)clampi(s_.seq_cursor, 0, seq_slots(np) - 1);
   if (seq_playing()) {
     uint32_t c, ph, len;
     seq_locate(np, sq_units_, c, ph, len);
@@ -2273,12 +2367,14 @@ void Engine::enc_click() {
           seq_cursor_write(st);
         } else if (id == kMiSeqCopy) {
           seq_copy();
+        } else if (id == kMiSeqTrim) {
+          seq_set(id, 0);
         } else if (id == kMiSeqClear || id == kMiSeqClearAll) {
           // Como no LOOP: o segundo clique apaga (girar cancela); sem nada a apagar, só avisa.
           int cur = clampi(s_.seq_cursor, 0, kSeqSteps - 1);
           bool has = false;
           for (int i = 0; i < kSeqSteps; i++)
-            if ((id == kMiSeqClearAll || i == cur) && pat().step[i].kind != kStepRest) has = true;
+            if ((id == kMiSeqClearAll || (i == cur && i < pat().length)) && pat().step[i].kind != kStepRest) has = true;
           if (!s_.confirm && has) {
             s_.confirm = true;
           } else {
@@ -2417,7 +2513,7 @@ void Engine::menu_turn(int d) {
       case kMiSeqCursor: seq_move(d); break;
       case kMiSeqLock: {  // as direções do modo do joystick ativo (no EXPRESSAO, só "solta")
         Step& st = pat().step[clampi(s_.seq_cursor, 0, kSeqSteps - 1)];
-        if (st.kind != kStepChord) break;
+        if (st.kind != kStepChord || s_.seq_cursor >= pat().length) break;
         int dir = joy_map_types(s_.joy_map) ? ((st.dir + d) % kDirCount + kDirCount) % kDirCount : kDirCenter;
         st.dir = (uint8_t)dir;
         st.map = dir != kDirCenter ? s_.joy_map : (uint8_t)kMapDefault;
@@ -2464,7 +2560,9 @@ static bool moved(int a, int b, int step) { return a - b > step || b - a > step 
 // EXPRESSAO, o mesmo no acorde e, para baixo, o filtro fechando (o brilho do acorde até 0). Manda no
 // máximo a cada 5 ms e só o que mudou; fora dos dois, volta tudo a zero na última camada modulada.
 void Engine::modulate(const InputState& in, uint32_t now_ms) {
-  int layer = s_.mode == kModeNote ? kLayerNote : (s_.joy_map == kMapExpr ? kLayerChord : -1);
+  // No passo a passo sem tecla, o joystick é o cursor: não modula.
+  bool cursor = s_.mode == kModeSeq && s_.seq == kSqStep && stack_n_ == 0;
+  int layer = s_.mode == kModeNote ? kLayerNote : (s_.joy_map == kMapExpr && !cursor ? kLayerChord : -1);
   int16_t bend = 0;
   uint8_t vib = 0, dark = 0;
   if (layer >= 0) {
@@ -2511,6 +2609,7 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
   fn_long(now_ms);
   loop_sync();
   joy_hold(now_ms);
+  seq_dir_tick(now_ms);
   if (s_.menu_level && (int32_t)(now_ms - s_.menu_until) >= 0) {
     s_.menu_level = 0;
     s_.confirm = false;

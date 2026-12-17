@@ -59,6 +59,10 @@ constexpr uint64_t kSeqBarUnits = 4ull * 96 * kSeqPulseUnits;  // um compasso de
 // swing, contado da barra, o passo par fica mais longo e o ímpar começa atrasado.
 void seq_locate(const Pattern& p, uint64_t u, uint32_t& count, uint32_t& phase, uint32_t& len);
 bool seq_has_chords(const Pattern& p);  // algum acorde nos passos do comprimento
+// Os lugares do cursor: os passos do comprimento e, abaixo de 16, o passo novo logo depois do último
+// (gravar nele acrescenta o passo ao padrão).
+int seq_slots(const Pattern& p);
+int seq_trimmed(const Pattern& p);  // o comprimento sem as pausas do fim (SEQ > aparar), no mínimo 1
 
 // Formato gravado (versão 1), num bloco próprio, separado dos sons e dos presets, em little-endian:
 //   0  "OCSQ"                         marca
