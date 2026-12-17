@@ -303,7 +303,7 @@ def main():
             Client(link, a.verbose).update(image, reboot=not a.no_reboot)
         finally:
             link.close()
-    except UpdateError as e:
+    except (UpdateError, OSError) as e:  # o SerialException do pyserial é um OSError
         print(f"erro: {e}", file=sys.stderr)
         return 1
     return 0

@@ -4,6 +4,8 @@
 #   make sim     simulador: build/sim/index.html (abre direto no navegador), com o visualizador 3D ao lado
 #   make serve   serve o simulador em http://localhost:8000
 #   make esp     compila o firmware da placa (ESP-IDF)
+#   make flash PORT=...    grava pela serial da DEV-KIT (CH343P): a primeira vez e a recuperação
+#   make update PORT=...   atualiza pela USB-C da caixa (a serial "OpenChord serial"), sem abrir nada
 #   make toolchains   instala emsdk e ESP-IDF em build/toolchains do checkout principal
 # As toolchains ficam fora do git, no checkout principal, compartilhadas pelos worktrees.
 
@@ -21,7 +23,7 @@ USB_HDR := $(wildcard $(FW)/usb/*.h)
 INCLUDES := -I$(FW)/core -I$(FW)/sim -I$(ROOT)/bench/dsp -I$(FW)/esp32p4/main
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 
-.PHONY: test sim serve esp flash toolchains clean
+.PHONY: test sim serve esp flash update toolchains clean
 
 test: $(B)/tests/test_core $(B)/tests/test_usb $(B)/tests/ota_device
 	$(B)/tests/test_core
@@ -96,6 +98,14 @@ flash:
 	@test -n "$(PORT)" || { echo "informe a porta: make flash PORT=/dev/cu.usbmodemXXXX"; exit 1; }
 	@$(FRESH_SDKCONFIG)
 	$(call IDFPY,-p $(PORT) flash monitor)
+
+# Atualiza pela USB-C da caixa com o build atual: make update PORT=/dev/cu.usbmodemXXXX. Roda com o
+# Python do ESP-IDF, que já tem o pyserial (firmware/tools/openchord_update.py).
+update:
+	@test -n "$(PORT)" || { echo "informe a porta: make update PORT=/dev/cu.usbmodemXXXX"; exit 1; }
+	@test -f $(B)/esp32p4/openchord.bin || { echo "falta o build: rode make esp"; exit 1; }
+	PATH="$(TC)/bin:$$PATH" IDF_TOOLS_PATH=$(TC)/espressif \
+	  bash -c '. $(IDF)/export.sh >/dev/null && python $(FW)/tools/openchord_update.py --port $(PORT) $(B)/esp32p4/openchord.bin'
 
 toolchains:
 	$(ROOT)/tools/toolchains.sh all
