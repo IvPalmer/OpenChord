@@ -4763,10 +4763,11 @@ static void test_loop_hints() {
   const char* click = control_hint(kHintJoyClick, kModeLoop);
   CHECK(strstr(click, "fecha o loop") && strstr(click, "soma na trilha") && strstr(click, "segurar 0,5 s: para"));
   CHECK(strstr(control_hint(kHintModo, kModeLoop), "trilha do loop"));
+  // O simulador lista os modos até a legenda vazia.
   bool all = true;
   for (int m = 0; m < kNumModes; m++)
     for (int c = 0; c < kNumHints; c++) all = all && control_hint(c, m)[0];
-  CHECK(all);
+  CHECK(all && !control_hint(kHintJoyClick, kNumModes)[0] && !control_hint(kHintModo, -1)[0]);
 }
 
 // Pior caso do looper: o pior caso de todos os efeitos (8 + 8 vozes FM) com as 4 trilhas tocando e

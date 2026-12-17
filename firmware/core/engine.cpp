@@ -60,6 +60,7 @@ const char* loop_state_name(int st) {
 }
 
 const char* control_hint(int control, int m) {
+  if (m < 0 || m >= kNumModes) return "";
   if (control == kHintJoyClick) {
     if (m == kModeLoop) return "clique (ao soltar): arma, fecha o loop, soma na trilha, toca; segurar 0,5 s: para";
     if (m == kModeSeq) return "clique: transporte do SEQ (em breve)";
