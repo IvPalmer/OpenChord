@@ -235,7 +235,12 @@ void preset_text(const EngineState& e, int p, char* out, int max) {
 
 void seq_step_text(const EngineState& e, int i, char* out, int max) {
   StrBuf b(out, max);
-  const Step& st = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].step[clampi(i, 0, kSeqSteps - 1)];
+  const Pattern& p = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)];
+  const Step& st = p.step[clampi(i, 0, kSeqSteps - 1)];
+  if (i >= p.length) {  // o passo novo, depois do último
+    b.add("novo");
+    return;
+  }
   if (st.kind != kStepChord) {
     b.add(st.kind == kStepTie ? "liga" : "pausa");
     return;
@@ -360,7 +365,8 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     }
     case kMiSeqLock: {
       const Step& st = sp.step[cur];
-      if (st.kind != kStepChord) b.add(st.kind == kStepTie ? "liga" : "pausa");
+      if (cur >= sp.length) b.add("novo");
+      else if (st.kind != kStepChord) b.add(st.kind == kStepTie ? "liga" : "pausa");
       else b.add(st.dir == kDirCenter ? "solta" : joy_label(st.map, (JoyDir)st.dir));
       break;
     }
@@ -1848,7 +1854,7 @@ void Engine::seq_click() {
   switch (s_.seq) {
     case kSqStopped:
       if (any) seq_begin();
-      else s_.seq = kSqStep;
+      else seq_enter_step();
       break;
     case kSqStep:
       if (any) seq_begin();
@@ -1863,7 +1869,7 @@ void Engine::seq_click() {
 // entra no passo a passo ou sai dele; na ESPERA, desiste (para).
 void Engine::seq_hold() {
   switch (s_.seq) {
-    case kSqStopped: s_.seq = kSqStep; break;
+    case kSqStopped: seq_enter_step(); break;
     case kSqStep: s_.seq = kSqStopped; break;
     case kSqPlay: s_.seq = kSqRec; break;
     case kSqRec: s_.seq = kSqPlay; break;
@@ -1871,6 +1877,18 @@ void Engine::seq_hold() {
   }
   sq_edit_ = -1;
   if (s_.menu_level) seq_notice(kSmState);
+}
+
+// Entra no passo a passo. Um padrão sem acordes começa do zero: comprimento 1 e o cursor no 1; cada
+// passo gravado no fim acrescenta um (seq_cursor_take).
+void Engine::seq_enter_step() {
+  s_.seq = kSqStep;
+  bool any = false;
+  for (const Step& st : pat().step) any = any || st.kind == kStepChord;
+  if (any) return;
+  pat().length = 1;
+  s_.seq_cursor = 0;
+  seq_dirty_ = true;
 }
 
 // Toca do passo 1: já, ou, com o loop andando, na próxima barra dele (ESPERA).
@@ -2055,8 +2073,7 @@ void Engine::seq_key_start() {
   if (s_.mode != kModeSeq) return;
   int len = clampi(pat().length, 1, kSeqSteps);
   if (s_.seq == kSqStep) {
-    sq_edit_ = clampi(s_.seq_cursor, 0, len - 1);
-    s_.seq_cursor = (uint8_t)((sq_edit_ + 1) % len);
+    sq_edit_ = seq_cursor_take();
   } else if (s_.seq == kSqRec) {
     sq_edit_count_ = seq_nearest();
     sq_edit_ = (int)(sq_edit_count_ % (uint32_t)len);
@@ -2089,11 +2106,19 @@ void Engine::seq_write(int i, const Step& st) {
 }
 
 // Grava no cursor e avança (SEQ > pausa, liga; HOLD e SOM + clique no passo a passo).
-void Engine::seq_cursor_write(const Step& st) {
-  int len = clampi(pat().length, 1, kSeqSteps);
-  int i = clampi(s_.seq_cursor, 0, len - 1);
-  seq_write(i, st);
-  s_.seq_cursor = (uint8_t)((i + 1) % len);
+void Engine::seq_cursor_write(const Step& st) { seq_write(seq_cursor_take(), st); }
+
+// O passo que o passo a passo grava: o do cursor. No passo novo (depois do último), o comprimento cresce
+// e ele começa como pausa. O cursor avança: do último passo, para o passo novo; com 16, volta ao 1.
+int Engine::seq_cursor_take() {
+  Pattern& p = pat();
+  int i = clampi(s_.seq_cursor, 0, seq_slots(p) - 1);
+  if (i >= p.length) {
+    p.length = (uint8_t)(i + 1);
+    seq_write(i, Step{});
+  }
+  s_.seq_cursor = (uint8_t)((i + 1) % seq_slots(p));
+  return i;
 }
 
 // HOLD + clique (liga) e SOM + clique (pausa) no SEQ: no passo a passo, no cursor, que avança; ao vivo,
@@ -2112,10 +2137,10 @@ void Engine::seq_mark(uint8_t kind) {
   }
 }
 
-// MODO + girar e SEQ > passo: o cursor, em ciclo dentro do comprimento.
+// MODO + girar e SEQ > passo: o cursor, em ciclo pelos passos do comprimento e o passo novo.
 void Engine::seq_move(int d) {
-  int len = clampi(pat().length, 1, kSeqSteps);
-  s_.seq_cursor = (uint8_t)(((s_.seq_cursor + d) % len + len) % len);
+  int n = seq_slots(pat());
+  s_.seq_cursor = (uint8_t)(((s_.seq_cursor + d) % n + n) % n);
 }
 
 // SEQ > copiar passo: o passo do cursor vai para o seguinte, e o cursor vai junto (clicar de novo copia
@@ -2128,9 +2153,9 @@ void Engine::seq_copy() {
   seq_notice(kSmCopied, j);
 }
 
-// SEQ > apagar passo: o passo vira pausa. Uma pausa só avisa.
+// SEQ > apagar passo: o passo vira pausa. Uma pausa (ou o passo novo) só avisa.
 void Engine::seq_clear(int i) {
-  if (pat().step[i].kind == kStepRest) {
+  if (i >= pat().length || pat().step[i].kind == kStepRest) {
     seq_notice(kSmEmpty, i);
     return;
   }
@@ -2167,7 +2192,7 @@ void Engine::seq_set(int item, int d) {
   }
   seq_dirty_ = true;
   Pattern& np = pat();
-  s_.seq_cursor = (uint8_t)clampi(s_.seq_cursor, 0, np.length - 1);
+  s_.seq_cursor = (uint8_t)clampi(s_.seq_cursor, 0, seq_slots(np) - 1);
   if (seq_playing()) {
     uint32_t c, ph, len;
     seq_locate(np, sq_units_, c, ph, len);
@@ -2278,7 +2303,7 @@ void Engine::enc_click() {
           int cur = clampi(s_.seq_cursor, 0, kSeqSteps - 1);
           bool has = false;
           for (int i = 0; i < kSeqSteps; i++)
-            if ((id == kMiSeqClearAll || i == cur) && pat().step[i].kind != kStepRest) has = true;
+            if ((id == kMiSeqClearAll || (i == cur && i < pat().length)) && pat().step[i].kind != kStepRest) has = true;
           if (!s_.confirm && has) {
             s_.confirm = true;
           } else {
@@ -2417,7 +2442,7 @@ void Engine::menu_turn(int d) {
       case kMiSeqCursor: seq_move(d); break;
       case kMiSeqLock: {  // as direções do modo do joystick ativo (no EXPRESSAO, só "solta")
         Step& st = pat().step[clampi(s_.seq_cursor, 0, kSeqSteps - 1)];
-        if (st.kind != kStepChord) break;
+        if (st.kind != kStepChord || s_.seq_cursor >= pat().length) break;
         int dir = joy_map_types(s_.joy_map) ? ((st.dir + d) % kDirCount + kDirCount) % kDirCount : kDirCenter;
         st.dir = (uint8_t)dir;
         st.map = dir != kDirCenter ? s_.joy_map : (uint8_t)kMapDefault;

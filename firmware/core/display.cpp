@@ -82,10 +82,12 @@ static void mode_param_text(char* out, int max, const EngineState& e) {
     case kModeStrum: b.add_int(e.strum_ms).add("ms ").add(e.strum_down ? "desce" : "sobe"); break;
     case kModeArp: b.add(kDivisions[e.arp_div].name).add(" ").add(arp_pattern_name(e.arp_pattern)); break;
     case kModeRepeat: b.add(kDivisions[e.rep_div].name).add(" ").add_int(e.rep_gate).add("%"); break;
-    case kModeSeq:  // o cursor
-      b.add("passo ").add_int(e.seq_cursor + 1).add("/");
-      b.add_int(e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].length);
+    case kModeSeq: {  // o cursor
+      int len = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].length;
+      if (e.seq_cursor >= len) b.add("passo novo");
+      else b.add("passo ").add_int(e.seq_cursor + 1).add("/").add_int(len);
       break;
+    }
     case kModeLoop: {
       int t = clampi(e.loop_track, 0, kLoopTracks - 1);
       b.add("trilha ").add_int(t + 1).add(" ");
@@ -423,6 +425,7 @@ static void draw_seq(Display& d, const EngineState& e) {
     if (i == e.seq_play) d.fill(x + 1, 21, 6, 2);
     if (i == e.seq_cursor) d.fill(x + 1, 33, 6, 2);
   }
+  if (e.seq_cursor >= len && e.seq_cursor < kSeqSteps) d.fill(e.seq_cursor * 8 + 1, 33, 6, 2);  // o passo novo
   if (e.seq_play >= 0 && e.chord_on) {
     d.text(0, 37, e.chord_name);
   } else if (!seq_has_chords(p) && e.seq != kSqStep) {

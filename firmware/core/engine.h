@@ -273,7 +273,7 @@ struct EngineState {
   // Sequenciador (seq.h). Os padrões vão para a flash num bloco próprio; o estado, não.
   SeqBank seq_bank = {};
   uint8_t seq = kSqStopped;  // SeqState
-  uint8_t seq_cursor = 0;    // passo do cursor (MODO + girar, SEQ > passo), dentro do comprimento
+  uint8_t seq_cursor = 0;    // passo do cursor (MODO + girar, SEQ > passo): no comprimento ou no passo novo
   int8_t seq_play = -1;      // passo que toca (-1: parado)
   uint8_t seq_msg = kSmState;  // kOvSeq: qual aviso
 
@@ -450,6 +450,7 @@ class Engine {
   void seq_notice(SeqMsg m, int arg = 0);
   void seq_click();
   void seq_hold();
+  void seq_enter_step();
   void seq_begin();
   void seq_start(bool lock, int64_t off);
   void seq_stop();
@@ -461,6 +462,7 @@ class Engine {
   void seq_mark(uint8_t kind);
   void seq_write(int i, const Step& st);
   void seq_cursor_write(const Step& st);
+  int seq_cursor_take();
   void seq_move(int d);
   void seq_copy();
   void seq_clear(int i);

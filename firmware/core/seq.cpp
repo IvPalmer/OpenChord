@@ -28,6 +28,11 @@ bool seq_has_chords(const Pattern& p) {
   return false;
 }
 
+int seq_slots(const Pattern& p) {
+  int len = p.length < 1 ? 1 : p.length > kSeqSteps ? kSeqSteps : p.length;
+  return len < kSeqSteps ? len + 1 : kSeqSteps;
+}
+
 static uint32_t fnv1a(const uint8_t* p, int n) {
   uint32_t h = 2166136261u;
   for (int i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;

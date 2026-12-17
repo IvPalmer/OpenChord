@@ -5062,11 +5062,11 @@ static void test_seq_step_entry() {
   b.release(3);
   seq_step_text(e, 4, t, sizeof t);
   CHECK_STR(t, "F/A");
-  CHECK(e.seq_cursor == 5 && p.step[4].bass == 5);
-  // MODO + girar: o cursor, em volta dentro do comprimento, com o aviso do passo.
-  b.with_red([&] { b.turn(-6); });
-  CHECK(e.seq_cursor == 15 && e.mode == kModeSeq && e.overlay == kOvSeq && e.seq_msg == kSmCursor);
-  b.with_red([&] { b.turn(2); });
+  CHECK(e.seq_cursor == 5 && p.step[4].bass == 5 && p.length == 5);  // o padrão vazio cresce a cada passo
+  // MODO + girar: o cursor, em volta pelos 5 passos e o passo novo, com o aviso do passo.
+  b.with_red([&] { b.turn(-1); });
+  CHECK(e.seq_cursor == 4 && e.mode == kModeSeq && e.overlay == kOvSeq && e.seq_msg == kSmCursor);
+  b.with_red([&] { b.turn(3); });
   CHECK(e.seq_cursor == 1 && e.ov_arg == 1);
   // Uma tecla no cursor 2 regrava o G7 por cima.
   b.press(6);
@@ -5081,6 +5081,71 @@ static void test_seq_step_entry() {
   CHECK(e.seq == kSqStopped);
   b.with_fn(0, [&] { b.click_joy(); });
   CHECK(e.overlay == kOvSeq && e.seq_msg == kSmRecOnly && p.step[2].kind == kStepTie);
+}
+
+static void test_seq_auto_length() {
+  printf("seq: comprimento automático no passo a passo (1, 6, 4, 5 dá 4 passos; até 16) (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  const Pattern& p = active_pat(e);
+  enter_seq(b);
+  // O padrão vazio começa com comprimento 1, mesmo com o comprimento do menu em 16.
+  CHECK(p.length == 16);
+  b.click_joy();
+  CHECK(e.seq == kSqStep && p.length == 1 && e.seq_cursor == 0);
+  const int keys[] = {0, 5, 3, 4};
+  for (int k : keys) {
+    b.press(k);
+    b.release(k);
+  }
+  // Cada passo gravado no fim acrescenta um: o cursor fica no passo novo, depois do último.
+  CHECK(p.length == 4 && e.seq_cursor == 4 && p.step[1].degree == 5 && p.step[3].degree == 4);
+  char t[16];
+  seq_step_text(e, 4, t, sizeof t);
+  CHECK_STR(t, "novo");
+  b.run(1500);  // sem aviso por cima
+  to_frame(b);
+  CHECK(screen_has(b.dev, "passo novo") && lit(b.dev, 4 * 8 + 1, 33));
+  // Tocando, o passo novo não toca: a volta é de 4 passos.
+  b.click_joy();
+  int seen = 0;
+  for (int t2 = 0; t2 < 600; t2++, b.run(1)) seen = e.seq_play > seen ? e.seq_play : seen;
+  CHECK(seen == 3 && p.length == 4);
+  b.click_joy();
+  // Liga e pausa no fim também contam (HOLD + clique, SOM + clique).
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStep && p.length == 4 && e.seq_cursor == 4);  // com acordes, não recomeça
+  b.with_fn(0, [&] { b.click_joy(); });
+  b.with_fn(1, [&] { b.click_joy(); });
+  CHECK(p.length == 6 && p.step[4].kind == kStepTie && p.step[5].kind == kStepRest && e.seq_cursor == 6);
+  // Num passo do meio, não cresce; o cursor só avança.
+  b.with_red([&] { b.turn(-4); });
+  CHECK(e.seq_cursor == 2);
+  b.press(6);
+  b.release(6);
+  CHECK(p.length == 6 && e.seq_cursor == 3 && p.step[2].degree == 6);
+  // Até 16: no último, o cursor volta ao 1, sem crescer.
+  b.with_red([&] { b.turn(3); });
+  for (int i = 0; i < 10; i++) {
+    b.press(0);
+    b.release(0);
+  }
+  CHECK(p.length == 16 && e.seq_cursor == 0);
+  // Um padrão com passos guardados depois do comprimento: o passo novo começa como pausa.
+  Bench c;
+  const EngineState& ec = c.dev.engine();
+  Pattern q;
+  q.length = 2;
+  q.step[0] = chord_step(0);
+  q.step[2] = chord_step(3);  // guardado
+  load_pattern(c, q);
+  enter_seq(c);
+  c.hold_joy(600);
+  c.with_red([&] { c.turn(1); });
+  c.with_fn(0, [&] { c.click_joy(); });  // liga no 2, o último: o cursor vai para o passo novo
+  CHECK(active_pat(ec).length == 2 && ec.seq_cursor == 2);
+  c.with_fn(1, [&] { c.click_joy(); });
+  CHECK(active_pat(ec).length == 3 && active_pat(ec).step[2].kind == kStepRest && ec.seq_cursor == 3);
 }
 
 static void test_seq_timing() {
@@ -5206,7 +5271,7 @@ static void test_seq_length() {
   seq_menu(b, 8);  // comprimento
   b.click_enc();
   b.turn(-1);
-  CHECK(active_pat(e).length == 2 && e.seq_cursor == 1 && e.seq == kSqPlay && e.seq_play < 2);
+  CHECK(active_pat(e).length == 2 && e.seq_cursor == 2 && e.seq == kSqPlay && e.seq_play < 2);  // no passo novo
   b.turn(20);
   CHECK(active_pat(e).length == 16);
   char v[16];
@@ -5948,6 +6013,7 @@ int main(int argc, char** argv) {
   test_loop_render_cost();
   test_seq_codec();
   test_seq_step_entry();
+  test_seq_auto_length();
   test_seq_timing();
   test_seq_length();
   test_seq_transport();
