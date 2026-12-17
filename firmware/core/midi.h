@@ -71,4 +71,27 @@ class MidiOut {
   uint32_t count_ = 0;
 };
 
+// Uma porta de saída MIDI da placa: o jack TRS (UART) ou a USB-MIDI (issue #7). Recebe só mensagens
+// inteiras, as mesmas que a fila entrega.
+struct MidiSink {
+  virtual void midi_write(const uint8_t* bytes, int n) = 0;
+
+ protected:
+  ~MidiSink() = default;
+};
+
+// Esvazia a fila de src (quem tem midi_pop, a Device ou um teste) e manda os mesmos bytes, na mesma
+// ordem, para cada porta. A lógica do MIDI fica uma só, na Engine; as portas só copiam. Devolve quantos
+// bytes saíram da fila.
+template <class Source>
+int midi_fanout(Source& src, MidiSink* const* sinks, int num_sinks) {
+  uint8_t buf[64];
+  int total = 0, n;
+  while ((n = src.midi_pop(buf, (int)sizeof buf)) > 0) {
+    for (int i = 0; i < num_sinks; i++) sinks[i]->midi_write(buf, n);
+    total += n;
+  }
+  return total;
+}
+
 }  // namespace openchord
