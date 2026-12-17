@@ -82,10 +82,12 @@ static void mode_param_text(char* out, int max, const EngineState& e) {
     case kModeStrum: b.add_int(e.strum_ms).add("ms ").add(e.strum_down ? "desce" : "sobe"); break;
     case kModeArp: b.add(kDivisions[e.arp_div].name).add(" ").add(arp_pattern_name(e.arp_pattern)); break;
     case kModeRepeat: b.add(kDivisions[e.rep_div].name).add(" ").add_int(e.rep_gate).add("%"); break;
-    case kModeSeq:  // o cursor
-      b.add("passo ").add_int(e.seq_cursor + 1).add("/");
-      b.add_int(e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].length);
+    case kModeSeq: {  // o cursor
+      int len = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].length;
+      if (e.seq_cursor >= len) b.add("passo novo");
+      else b.add("passo ").add_int(e.seq_cursor + 1).add("/").add_int(len);
       break;
+    }
     case kModeLoop: {
       int t = clampi(e.loop_track, 0, kLoopTracks - 1);
       b.add("trilha ").add_int(t + 1).add(" ");
@@ -233,7 +235,33 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
           break;
         case kSmHold:  // clique segurado no SEQ: soltar antes do fim é o clique
           t.add("SEGURE: SEQ");
-          v.add(e.seq == kSqStopped ? "PASSO A PASSO" : e.seq == kSqStep ? "SAI DO PASSO" : "PARA");
+          v.add(e.seq == kSqStopped ? "PASSO A PASSO" : e.seq == kSqStep ? "SAI DO PASSO"
+                : e.seq == kSqPlay ? "GRAVA"
+                : e.seq == kSqRec  ? "SO TOCA"
+                                   : "PARA");
+          pct = e.hold_press;
+          break;
+        case kSmTrimmed:
+          if (a < 0) {
+            t.add("APARAR");
+            v.add("NADA");
+          } else {
+            t.add("APARADO");
+            v.add_int(a).add(a == 1 ? " PASSO" : " PASSOS");
+          }
+          break;
+        case kSmMove: {  // ← ou → segurado no passo a passo: para onde o cursor vai
+          int len = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].length;
+          t.add("SEGURE: CURSOR");
+          if (a < 0) v.add("+ PAUSA");
+          else if (a >= len) v.add("NOVO");
+          else v.add("PASSO ").add_int(a + 1);
+          pct = e.hold_press;
+          break;
+        }
+        case kSmHoldClear:  // SOM + clique segurado: soltar antes do fim é a pausa
+          t.add("SEGURE: APAGA");
+          v.add("PADRAO ").put(pat);
           pct = e.hold_press;
           break;
         case kSmRecOnly: t.add("LIGA E PAUSA"); v.add("so gravando"); break;
@@ -262,7 +290,9 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
   d.fill(6, 12, 116, 42, false);
   d.frame(6, 12, 116, 42);
   centered(d, 16, title, 1);
-  centered(d, pct >= 0 ? 27 : 30, value, 2);
+  // Valor que não cabe em 2x na caixa ("PASSO A PASSO") vai em 1x.
+  if (Display::text_width(value, 2) <= 112) centered(d, pct >= 0 ? 27 : 30, value, 2);
+  else centered(d, pct >= 0 ? 31 : 34, value, 1);
   if (pct >= 0) bar(d, 14, 45, 100, pct);
 }
 
@@ -418,6 +448,7 @@ static void draw_seq(Display& d, const EngineState& e) {
     if (i == e.seq_play) d.fill(x + 1, 21, 6, 2);
     if (i == e.seq_cursor) d.fill(x + 1, 33, 6, 2);
   }
+  if (e.seq_cursor >= len && e.seq_cursor < kSeqSteps) d.fill(e.seq_cursor * 8 + 1, 33, 6, 2);  // o passo novo
   if (e.seq_play >= 0 && e.chord_on) {
     d.text(0, 37, e.chord_name);
   } else if (!seq_has_chords(p) && e.seq != kSqStep) {
