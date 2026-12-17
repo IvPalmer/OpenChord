@@ -62,6 +62,7 @@ bool seq_has_chords(const Pattern& p);  // algum acorde nos passos do compriment
 // Os lugares do cursor: os passos do comprimento e, abaixo de 16, o passo novo logo depois do último
 // (gravar nele acrescenta o passo ao padrão).
 int seq_slots(const Pattern& p);
+int seq_trimmed(const Pattern& p);  // o comprimento sem as pausas do fim (SEQ > aparar), no mínimo 1
 
 // Formato gravado (versão 1), num bloco próprio, separado dos sons e dos presets, em little-endian:
 //   0  "OCSQ"                         marca

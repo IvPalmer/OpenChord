@@ -5549,13 +5549,13 @@ static void test_seq_menu_edit() {
   b.click_enc(520);
   // SEQ > apagar passo pede o segundo clique; girar cancela; uma pausa só avisa.
   b.with_red([&] { b.turn(-3); });  // cursor no 1
-  b.turn(9);  // apagar passo
+  b.turn(10);  // apagar passo
   b.click_enc();
   CHECK(e.confirm && p.step[0].kind == kStepChord);
   to_frame(b);
   CHECK(screen_has(b.dev, "APAGAR O PASSO 1") && screen_has(b.dev, "Cmaj7", 2) && screen_has(b.dev, "clique: apaga"));
   b.turn(1);
-  CHECK(!e.confirm && p.step[0].kind == kStepChord && e.menu_item == 13);
+  CHECK(!e.confirm && p.step[0].kind == kStepChord && e.menu_item == 14);
   b.click_enc();
   b.click_enc();
   CHECK(!e.confirm && p.step[0].kind == kStepRest && e.overlay == kOvSeq && e.seq_msg == kSmCleared);
@@ -5575,6 +5575,46 @@ static void test_seq_menu_edit() {
   CHECK(e.seq == kSqStopped && !seq_has_chords(p) && p.length == 8 && p.gate == 40 && e.seq_msg == kSmCleared);
   b.click_enc();
   CHECK(!e.confirm && e.seq_msg == kSmEmpty);
+  b.menu_close();
+}
+
+static void test_seq_trim() {
+  printf("seq: SEQ > aparar corta as pausas do fim, tocando também (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  const Pattern& p = active_pat(e);
+  Pattern q;
+  q.length = 8;
+  q.step[0] = chord_step(0);
+  q.step[2] = chord_step(3);
+  q.step[3] = mark_step(kStepTie);  // a liga fica
+  q.step[9] = chord_step(4);        // guardado depois do comprimento: não conta
+  load_pattern(b, q);
+  enter_seq(b);
+  b.with_red([&] { b.turn(7); });  // cursor no 8
+  b.click_joy();
+  CHECK(e.seq == kSqPlay);
+  seq_menu(b, 9);  // aparar
+  CHECK(kMenuPages[kPageSeq].items[e.menu_item] == kMiSeqTrim);
+  char v[16];
+  Engine::menu_value(e, kMiSeqTrim, v, sizeof v);
+  CHECK_STR(v, "8>4");
+  b.click_enc();
+  to_frame(b);
+  CHECK(p.length == 4 && e.seq == kSqPlay && e.seq_play < 4 && e.seq_cursor == 4);  // o cursor no passo novo
+  CHECK(e.overlay == kOvSeq && e.seq_msg == kSmTrimmed && screen_has(b.dev, "APARADO") &&
+        screen_has(b.dev, "4 PASSOS", 2));
+  // Sem pausas no fim, só avisa.
+  b.click_enc();
+  Engine::menu_value(e, kMiSeqTrim, v, sizeof v);
+  CHECK(p.length == 4 && e.seq_msg == kSmTrimmed && e.ov_arg == -1 && strcmp(v, "4") == 0);
+  // Um padrão só de pausas fica com 1 passo.
+  b.menu_close();
+  b.click_joy();
+  load_pattern(b, Pattern{});
+  seq_menu(b, 9);
+  b.click_enc();
+  CHECK(p.length == 1);
   b.menu_close();
 }
 
@@ -6094,6 +6134,7 @@ int main(int argc, char** argv) {
   test_seq_step_entry();
   test_seq_auto_length();
   test_seq_joy_cursor();
+  test_seq_trim();
   test_seq_timing();
   test_seq_length();
   test_seq_transport();

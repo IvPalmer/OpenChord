@@ -94,6 +94,7 @@ enum SeqMsg : uint8_t {
   kSmCleared,  // apagado (ov_arg: o passo; -1: o padrão)
   kSmEmpty,    // apagar o que já está vazio (idem)
   kSmCopied,   // copiado (ov_arg: o passo de destino)
+  kSmTrimmed,  // aparado (ov_arg: o comprimento novo; -1: sem pausas no fim)
   kSmMove,     // ← ou → segurado no passo a passo: o progresso (ov_arg: o passo de destino; -1: + pausa)
 };
 
@@ -149,7 +150,7 @@ enum MenuItemId : uint8_t {
   kMiPresetLoad, kMiPresetSave,                                                 // PRESET
   kMiDimTime, kMiSleepTime, kMiBattery, kMiUsb,                                 // SISTEMA
   kMiSeqTransport, kMiSeqStop, kMiSeqStepRec, kMiSeqCursor, kMiSeqLock, kMiSeqRest, kMiSeqTie,
-  kMiSeqCopy, kMiSeqLength, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
+  kMiSeqCopy, kMiSeqLength, kMiSeqTrim, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
   kMiSeqClearAll,                                                               // SEQ (da MODO)
   kMiSubOsc, kMiSubEnv, kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx,
   kMiSubFavs, kMiSubSeq,                                                        // subpáginas

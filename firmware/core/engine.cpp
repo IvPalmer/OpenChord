@@ -43,8 +43,8 @@ const MenuPage kMenuPages[kNumMenuPages] = {
                     P(kSpChorus), P(kSpDelay)}, kPageSound},
     {"FAVORITOS", 7, {kMiFav1, kMiFav1 + 1, kMiFav1 + 2, kMiFav1 + 3, kMiFav1 + 4, kMiFav1 + 5, kMiFav1 + 6}, kPageSound},
     // Subpágina da MODO: o sequenciador.
-    {"SEQ", 15, {kMiSeqTransport, kMiSeqStop, kMiSeqStepRec, kMiSeqCursor, kMiSeqLock, kMiSeqRest, kMiSeqTie,
-                 kMiSeqCopy, kMiSeqLength, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
+    {"SEQ", 16, {kMiSeqTransport, kMiSeqStop, kMiSeqStepRec, kMiSeqCursor, kMiSeqLock, kMiSeqRest, kMiSeqTie,
+                 kMiSeqCopy, kMiSeqLength, kMiSeqTrim, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
                  kMiSeqClearAll}, kPageMode},
 };
 #undef P
@@ -155,6 +155,7 @@ const char* menu_item_name(int id) {
     case kMiSeqTie: return "liga";
     case kMiSeqCopy: return "copiar passo";
     case kMiSeqLength: return "comprimento";
+    case kMiSeqTrim: return "aparar";
     case kMiSeqDiv: return "divisao";
     case kMiSeqSwing: return "swing";
     case kMiSeqGate: return "gate";
@@ -182,7 +183,8 @@ bool menu_item_is_action(int id) {
   return id == kMiClearLocks || id == kMiTap || id == kMiBattery || id == kMiUsb || menu_submenu(id) >= 0 ||
          id == kMiLoopTransport || id == kMiLoopStop || id == kMiLoopUndo || id == kMiLoopClear ||
          id == kMiLoopClearAll || id == kMiSeqTransport || id == kMiSeqStop || id == kMiSeqStepRec ||
-         id == kMiSeqRest || id == kMiSeqTie || id == kMiSeqCopy || id == kMiSeqClear || id == kMiSeqClearAll;
+         id == kMiSeqRest || id == kMiSeqTie || id == kMiSeqCopy || id == kMiSeqClear || id == kMiSeqClearAll ||
+         id == kMiSeqTrim;
 }
 
 int menu_submenu(int id) { return id >= kMiSubOsc && id <= kMiSubSeq ? kNumRootPages + (id - kMiSubOsc) : -1; }
@@ -375,6 +377,12 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiSeqClear: b.add_int(cur + 1); break;
     case kMiSeqCopy: b.add_int(cur + 1).add(">").add_int((cur + 1) % clampi(sp.length, 1, kSeqSteps) + 1); break;
     case kMiSeqLength: b.add_int(sp.length); break;
+    case kMiSeqTrim: {  // o comprimento e, com pausas no fim, o que fica: "8>4"
+      int n = seq_trimmed(sp);
+      b.add_int(sp.length);
+      if (n != sp.length) b.add(">").add_int(n);
+      break;
+    }
     case kMiSeqDiv: b.add(kSeqDivs[clampi(sp.div, 0, kNumSeqDivs - 1)].name); break;
     case kMiSeqSwing:
       if (sp.swing <= kSeqSwingMin) b.add("reto");
@@ -2224,13 +2232,22 @@ void Engine::seq_clear_all() {
   seq_notice(kSmCleared, -1);
 }
 
-// Os ajustes do padrão (SEQ > comprimento, divisão, swing, gate, padrão). Tocando, valem já: a posição
-// não muda, e o passo que toca passa a ser o dela no padrão novo, sem redisparar.
+// Os ajustes do padrão (SEQ > comprimento, aparar, divisão, swing, gate, padrão). Tocando, valem já: a
+// posição não muda, e o passo que toca passa a ser o dela no padrão novo, sem redisparar. Aparar corta
+// as pausas do fim (as ligas ficam), até 1 passo; sem pausas no fim, só avisa.
 void Engine::seq_set(int item, int d) {
   SeqBank& sb = s_.seq_bank;
   Pattern& p = pat();
   switch (item) {
     case kMiSeqLength: p.length = (uint8_t)clampi(p.length + d, 1, kSeqSteps); break;
+    case kMiSeqTrim:
+      if (seq_trimmed(p) == p.length) {
+        seq_notice(kSmTrimmed, -1);
+        return;
+      }
+      p.length = (uint8_t)seq_trimmed(p);
+      seq_notice(kSmTrimmed, p.length);
+      break;
     case kMiSeqDiv: p.div = (uint8_t)clampi(p.div + d, 0, kNumSeqDivs - 1); break;
     case kMiSeqSwing: p.swing = (uint8_t)clampi(p.swing + d, kSeqSwingMin, kSeqSwingMax); break;
     case kMiSeqGate: p.gate = (uint8_t)clampi(p.gate + 5 * d, kSeqGateMin, kSeqGateMax); break;
@@ -2345,6 +2362,8 @@ void Engine::enc_click() {
           seq_cursor_write(st);
         } else if (id == kMiSeqCopy) {
           seq_copy();
+        } else if (id == kMiSeqTrim) {
+          seq_set(id, 0);
         } else if (id == kMiSeqClear || id == kMiSeqClearAll) {
           // Como no LOOP: o segundo clique apaga (girar cancela); sem nada a apagar, só avisa.
           int cur = clampi(s_.seq_cursor, 0, kSeqSteps - 1);

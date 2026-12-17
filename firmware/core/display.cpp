@@ -241,6 +241,15 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
                                    : "PARA");
           pct = e.hold_press;
           break;
+        case kSmTrimmed:
+          if (a < 0) {
+            t.add("APARAR");
+            v.add("NADA");
+          } else {
+            t.add("APARADO");
+            v.add_int(a).add(a == 1 ? " PASSO" : " PASSOS");
+          }
+          break;
         case kSmMove: {  // ← ou → segurado no passo a passo: para onde o cursor vai
           int len = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].length;
           t.add("SEGURE: CURSOR");
