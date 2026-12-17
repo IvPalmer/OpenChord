@@ -83,7 +83,7 @@ extern "C" bool tud_audio_tx_done_isr(uint8_t, uint16_t, uint8_t, uint8_t, uint8
     s_ring.drain();
     s_pacer.reset();
   }
-  int16_t pkt[2 * kAudioMaxFrames];
+  static int16_t pkt[2 * kAudioMaxFrames];  // fora da pilha da interrupção (1,5 KB)
   UacPacket p = s_pacer.next(s_ring.fill());
   int got = s_ring.pop(pkt, p.from_ring);
   for (int i = 2 * got; i < 2 * p.frames; i++) pkt[i] = 0;
