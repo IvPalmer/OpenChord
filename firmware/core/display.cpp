@@ -241,6 +241,15 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
                                    : "PARA");
           pct = e.hold_press;
           break;
+        case kSmMove: {  // ← ou → segurado no passo a passo: para onde o cursor vai
+          int len = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].length;
+          t.add("SEGURE: CURSOR");
+          if (a < 0) v.add("+ PAUSA");
+          else if (a >= len) v.add("NOVO");
+          else v.add("PASSO ").add_int(a + 1);
+          pct = e.hold_press;
+          break;
+        }
         case kSmRecOnly: t.add("LIGA E PAUSA"); v.add("so gravando"); break;
         case kSmCleared:
           t.add("APAGADO");

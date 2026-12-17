@@ -5148,6 +5148,85 @@ static void test_seq_auto_length() {
   CHECK(active_pat(ec).length == 3 && active_pat(ec).step[2].kind == kStepRest && ec.seq_cursor == 3);
 }
 
+static void test_seq_joy_cursor() {
+  printf("seq: ← e → segurados andam com o cursor no passo a passo; → no passo novo acrescenta (issue #8)\n");
+  Bench b;
+  const EngineState& e = b.dev.engine();
+  const Pattern& p = active_pat(e);
+  Pattern q;
+  q.length = 4;
+  for (int i = 0; i < 4; i++) q.step[i] = chord_step(i);
+  load_pattern(b, q);
+  enter_seq(b);
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStep && e.seq_cursor == 0);
+  // Toque rápido: nada.
+  b.joy(1, 0);
+  b.run(100);
+  b.joy(0, 0);
+  CHECK(e.seq_cursor == 0 && !(e.overlay == kOvSeq && e.seq_msg == kSmMove));
+  // Segurar: o progresso a partir de 150 ms, com o destino; em 0,5 s, o passo.
+  b.joy(1, 0);
+  b.run(290);
+  CHECK(e.overlay == kOvSeq && e.seq_msg == kSmMove && e.ov_arg == 1 && e.hold_press >= 50 && e.seq_cursor == 0);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "SEGURE: CURSOR") && screen_has(b.dev, "PASSO 2", 2));
+  b.run(220);
+  CHECK(e.seq_cursor == 1 && e.seq_msg == kSmCursor);
+  // Continuando segurado, mais um a cada 0,5 s.
+  b.run(1000);
+  CHECK(e.seq_cursor == 3);
+  b.joy(0, 0);
+  // → no último vai para o passo novo; no passo novo, acrescenta uma pausa.
+  b.joy(1, 0);
+  b.run(510);
+  CHECK(e.seq_cursor == 4 && p.length == 4);
+  b.run(300);
+  to_frame(b);
+  CHECK(e.seq_msg == kSmMove && e.ov_arg == -1 && screen_has(b.dev, "+ PAUSA", 2));
+  b.run(200);
+  CHECK(p.length == 5 && p.step[4].kind == kStepRest && e.seq_cursor == 5);
+  b.joy(0, 0);
+  // ←: de volta, e do 1 para o último lugar (o passo novo).
+  b.joy(-1, 0);
+  b.run(510);
+  b.joy(0, 0);
+  CHECK(e.seq_cursor == 4 && p.length == 5);
+  b.with_red([&] { b.turn(2); });
+  CHECK(e.seq_cursor == 0);
+  b.joy(-1, 0);
+  b.run(510);
+  b.joy(0, 0);
+  CHECK(e.seq_cursor == 5);
+  // Com HOLD, o acorde que fica não muda de tipo pelo joystick sem tecla.
+  b.with_red([&] { b.turn(-1); });
+  b.tap_fn(0);
+  b.press(0);
+  b.release(0);
+  CHECK(e.hold && e.chord_on && e.chord_dir == kDirCenter && e.seq_cursor == 5);
+  b.joy(0, 1);
+  b.run(600);
+  b.joy(0, 0);
+  CHECK(e.chord_dir == kDirCenter && e.seq_cursor == 5 && p.step[4].dir == kDirCenter);
+  b.tap_fn(0);
+  // Com tecla, a direção continua sendo o tipo e o cursor não anda.
+  b.with_red([&] { b.turn(-2); });
+  CHECK(e.seq_cursor == 3);
+  b.press(1);
+  b.joy(1, 0);
+  b.run(600);
+  b.release(1);
+  b.joy(0, 0);
+  CHECK(e.seq_cursor == 4 && p.step[3].degree == 1 && p.step[3].dir == kDirRight);
+  // Fora do passo a passo, ← e → não mexem no cursor.
+  b.hold_joy(600);
+  CHECK(e.seq == kSqStopped);
+  b.joy(1, 0);
+  b.run(600);
+  b.joy(0, 0);
+  CHECK(e.seq_cursor == 4);
+}
+
 static void test_seq_timing() {
   printf("seq: tempo de cada divisão, swing, gate, liga e pausa (issue #8)\n");
   // Divisões a 120 BPM, gate 50: um passo a cada 125, 250 e 500 ms, soltando na metade.
@@ -6014,6 +6093,7 @@ int main(int argc, char** argv) {
   test_seq_codec();
   test_seq_step_entry();
   test_seq_auto_length();
+  test_seq_joy_cursor();
   test_seq_timing();
   test_seq_length();
   test_seq_transport();

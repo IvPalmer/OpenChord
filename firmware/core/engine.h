@@ -94,6 +94,7 @@ enum SeqMsg : uint8_t {
   kSmCleared,  // apagado (ov_arg: o passo; -1: o padrão)
   kSmEmpty,    // apagar o que já está vazio (idem)
   kSmCopied,   // copiado (ov_arg: o passo de destino)
+  kSmMove,     // ← ou → segurado no passo a passo: o progresso (ov_arg: o passo de destino; -1: + pausa)
 };
 
 // Legendas do clique do joystick e do MODO no modo m, para o simulador (o painel mostra ao passar o
@@ -464,6 +465,9 @@ class Engine {
   void seq_cursor_write(const Step& st);
   int seq_cursor_take();
   void seq_move(int d);
+  void seq_dir_start();
+  void seq_dir_tick(uint32_t now_ms);
+  int seq_dir_target() const;
   void seq_copy();
   void seq_clear(int i);
   void seq_clear_all();
@@ -555,6 +559,9 @@ class Engine {
   Step sq_cur_ = {};
   int sq_edit_ = -1;
   uint32_t sq_edit_count_ = 0;
+  // ← ou → segurado no passo a passo, sem tecla: a direção (-1, 0, 1) e desde quando.
+  int8_t sq_dir_ = 0;
+  uint32_t sq_dir_at_ = 0;
   Mode joy_mode_ = kModeChord;  // o modo em que o clique do joystick foi apertado
   // Passos do arpejo e do repeat: quanto do passo já passou, em pulsos (kPpq) × 60 000, inteiro.
   uint32_t seq_ms_ = 0, seq_pos_ = 0;

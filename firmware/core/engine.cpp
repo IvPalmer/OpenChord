@@ -433,6 +433,7 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   sq_ms_ = sq_count_ = sq_phase_ = 0;
   sq_len_ = 1;
   sq_edit_ = -1;
+  sq_dir_ = 0;
   s_.loop_ok = synth_ && synth_->looper().ok();
   loop_sent_ = synth_ ? synth_->looper().applied() : 0;
   loop_limits_ = synth_ ? synth_->looper().limits() : 0;
@@ -498,6 +499,12 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       break;
     case kEvJoyDir:
       s_.joy = (JoyDir)ev.a;
+      // No passo a passo, sem tecla, ← e → segurados andam com o cursor (seq_dir_tick), e o joystick
+      // não mexe no acorde (nem no que ficou em hold).
+      if (s_.mode == kModeSeq && s_.seq == kSqStep && stack_n_ == 0) {
+        seq_dir_start();
+        break;
+      }
       // No NOTA e no EXPRESSAO o joystick é contínuo (modulate): não mexe no acorde.
       if (s_.mode == kModeNote || !joy_map_types(s_.joy_map)) break;
       center_pending_ = false;
@@ -2137,6 +2144,46 @@ void Engine::seq_mark(uint8_t kind) {
   }
 }
 
+// ← ou → no passo a passo, sem tecla: a direção, com o tempo contado do começo dela. As outras (as
+// diagonais também, que escolhem o tipo antes da tecla) e o centro cancelam.
+void Engine::seq_dir_start() {
+  int d = s_.joy == kDirRight ? 1 : s_.joy == kDirLeft ? -1 : 0;
+  if (d == sq_dir_) return;
+  if (s_.overlay == kOvSeq && s_.seq_msg == kSmMove) s_.overlay = kOvNone;
+  sq_dir_ = (int8_t)d;
+  sq_dir_at_ = now_;
+}
+
+// Para onde o cursor vai: ← e → em ciclo pelos passos e o passo novo; → no passo novo (-1) acrescenta
+// uma pausa ao padrão, até 16.
+int Engine::seq_dir_target() const {
+  const Pattern& p = s_.seq_bank.pat[s_.seq_bank.active];
+  int n = seq_slots(p), c = s_.seq_cursor;
+  if (sq_dir_ > 0 && c >= p.length) return -1;
+  return ((c + sq_dir_) % n + n) % n;
+}
+
+// ← ou → segurado: o progresso a partir de 150 ms e, em 0,5 s, o passo; segurando, mais um a cada
+// 0,5 s. Toque rápido não faz nada. Uma tecla, sair do PASSO ou do SEQ cancelam.
+void Engine::seq_dir_tick(uint32_t now_ms) {
+  if (!sq_dir_) return;
+  if (s_.mode != kModeSeq || s_.seq != kSqStep || stack_n_ > 0) {
+    sq_dir_ = 0;
+    if (s_.overlay == kOvSeq && s_.seq_msg == kSmMove) s_.overlay = kOvNone;
+    return;
+  }
+  uint32_t t = now_ms - sq_dir_at_;
+  if (t >= kFnLongMs) {
+    sq_dir_at_ = now_ms;
+    if (seq_dir_target() < 0) seq_cursor_write(Step{});
+    else seq_move(sq_dir_);
+    seq_notice(kSmCursor, s_.seq_cursor);
+  } else if (t >= kHoldShowMs) {
+    s_.hold_press = (uint8_t)(t * 100 / kFnLongMs);
+    seq_notice(kSmMove, seq_dir_target());
+  }
+}
+
 // MODO + girar e SEQ > passo: o cursor, em ciclo pelos passos do comprimento e o passo novo.
 void Engine::seq_move(int d) {
   int n = seq_slots(pat());
@@ -2489,7 +2536,9 @@ static bool moved(int a, int b, int step) { return a - b > step || b - a > step 
 // EXPRESSAO, o mesmo no acorde e, para baixo, o filtro fechando (o brilho do acorde até 0). Manda no
 // máximo a cada 5 ms e só o que mudou; fora dos dois, volta tudo a zero na última camada modulada.
 void Engine::modulate(const InputState& in, uint32_t now_ms) {
-  int layer = s_.mode == kModeNote ? kLayerNote : (s_.joy_map == kMapExpr ? kLayerChord : -1);
+  // No passo a passo sem tecla, o joystick é o cursor: não modula.
+  bool cursor = s_.mode == kModeSeq && s_.seq == kSqStep && stack_n_ == 0;
+  int layer = s_.mode == kModeNote ? kLayerNote : (s_.joy_map == kMapExpr && !cursor ? kLayerChord : -1);
   int16_t bend = 0;
   uint8_t vib = 0, dark = 0;
   if (layer >= 0) {
@@ -2536,6 +2585,7 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
   fn_long(now_ms);
   loop_sync();
   joy_hold(now_ms);
+  seq_dir_tick(now_ms);
   if (s_.menu_level && (int32_t)(now_ms - s_.menu_until) >= 0) {
     s_.menu_level = 0;
     s_.confirm = false;
