@@ -93,12 +93,13 @@ uint16_t EspHal::joy_read_raw(uint8_t axis) {
 bool EspHal::gpio_level(openchord::Pin pin) { return gpio_get_level(kInputs[pin]) != 0; }
 
 // Dados do usuário na NVS (partição nvs da tabela padrão), namespace "openchord", um blob por área:
-// "sons" (slots de som e favoritos) e "presets" (P1–P4, a sessão salva e os tempos do SISTEMA). A NVS
+// "sons" (slots de som e favoritos), "presets" (P1–P4, a sessão salva e os tempos do SISTEMA) e "seq"
+// (os 4 padrões do sequenciador; grava só com o SEQ parado). A NVS
 // é iniciada no app_main. Gravar na flash desliga o cache dos dois núcleos por alguns ms: a tarefa de
 // áudio pode perder um bloco (a DMA repete silêncio). Só grava quando o usuário grava um slot ou um
 // preset, troca um favorito ou um tempo, e na bateria crítica.
 static constexpr const char* kNvsNs = "openchord";
-static const char* const kNvsKeys[openchord::kNumStoreAreas] = {"sons", "presets"};
+static const char* const kNvsKeys[openchord::kNumStoreAreas] = {"sons", "presets", "seq"};
 
 int EspHal::storage_read(openchord::StoreArea area, uint8_t* buf, int max) {
   if (area >= openchord::kNumStoreAreas) return 0;

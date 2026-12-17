@@ -5,7 +5,8 @@
 //   render()        quando o áudio pede amostras (tarefa de áudio)
 //   midi_pop()      bytes MIDI para a UART ou o Web MIDI
 //   framebuffer()   os 1024 bytes da tela, quando frame_id() muda
-// Os dados do usuário (slots de som e favoritos; presets e os tempos do SISTEMA, num bloco à parte) são
+// Os dados do usuário (slots de som e favoritos; presets e os tempos do SISTEMA; os padrões do SEQ, cada
+// um num bloco à parte) são
 // lidos da HAL no init() e gravados pelo control_tick() quando mudam, fora da edição de um valor no
 // menu. A energia (power.h) é decidida aqui e a plataforma age conforme power_state():
 //   kPowerDim       contraste baixo no OLED

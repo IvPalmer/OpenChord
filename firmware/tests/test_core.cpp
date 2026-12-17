@@ -824,14 +824,13 @@ static void test_mode_select() {
   printf("modos pelo vermelho (issue #8)\n");
   Bench b;
   const EngineState& e = b.dev.engine();
-  const Mode order[] = {kModeNote, kModeStrum, kModeArp, kModeRepeat, kModeLoop, kModeChord};
+  const Mode order[] = {kModeNote, kModeStrum, kModeArp, kModeRepeat, kModeSeq, kModeLoop, kModeChord};
   for (Mode m : order) {
     b.tap_fn(2);
     CHECK(e.mode == m && e.overlay == kOvMode);
   }
   // Vermelho + tecla 1–7: modo direto. A tecla não toca, nem ao soltar, e o soltar do vermelho
-  // não avança o modo. 6 (SEQ) ainda não existe: avisa "em breve" e o modo fica. 7 é o LOOP (o estilo
-  // do acorde fica).
+  // não avança o modo. 6 é o SEQ e 7 o LOOP (nos dois, o estilo do acorde fica).
   b.with_red([&] { b.press(3); b.release(3); });
   CHECK(e.mode == kModeArp && e.style == kModeArp && !e.chord_on);
   b.with_red([&] { b.press(1); b.release(1); });
@@ -839,7 +838,7 @@ static void test_mode_select() {
   b.with_red([&] { b.press(4); b.release(4); });
   CHECK(e.mode == kModeRepeat);
   b.with_red([&] { b.press(5); b.release(5); });
-  CHECK(e.mode == kModeRepeat && e.overlay == kOvSoon && e.soon == kSoonMode && e.ov_arg == kModeSeq);
+  CHECK(e.mode == kModeSeq && e.style == kModeRepeat && e.overlay == kOvMode);
   b.with_red([&] { b.press(6); b.release(6); });
   CHECK(e.mode == kModeLoop && e.style == kModeRepeat && e.overlay == kOvMode);
   b.with_red([&] { b.press(0); b.release(0); });
@@ -1358,7 +1357,7 @@ static void test_hold_and_note_mode() {
   CHECK(!b.dev.engine().chord_on);
   CHECK(b.count(0x80, -1, mark) == 4);
   // Desligar o hold solta o acorde retido.
-  for (int i = 0; i < 5; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → LOOP → ACORDE
+  for (int i = 0; i < 6; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → SEQ → LOOP → ACORDE
   CHECK(b.dev.engine().mode == kModeChord);
   b.press(1);
   b.release(1);
@@ -1588,7 +1587,7 @@ static void test_joy_maps() {
     if (b.midi[i] == 0xE0) last_bend = b.midi[i + 1] | (b.midi[i + 2] << 7);
   CHECK(e.mode == kModeNote && last_bend == 8192 && b.count(0xE1, -1, mark) >= 1);
   b.joy(0, 0);
-  for (int i = 0; i < 5; i++) b.tap_fn(2);
+  for (int i = 0; i < 6; i++) b.tap_fn(2);
   CHECK(e.mode == kModeChord);
 }
 
@@ -1611,7 +1610,7 @@ static void test_function_shift() {
   b.tap_fn(1);
   CHECK(b.dev.engine().sound[kLayerNote] == 6);
   // Vermelho + girar: oitava do acorde.
-  for (int i = 0; i < 5; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → LOOP → ACORDE
+  for (int i = 0; i < 6; i++) b.tap_fn(2);  // NOTA → STRUM → ARP → REPEAT → SEQ → LOOP → ACORDE
   b.hal.set_fn(2, true);
   b.run(6);
   b.turn(1);
@@ -1839,7 +1838,7 @@ static void test_v2_taps() {
   b.release(1);
 }
 
-// Mapa v2: o encoder não depende da tecla; favoritos; SEQ e LOOP em breve.
+// Mapa v2: o encoder não depende da tecla; favoritos; todos os modos existem.
 static void test_v2_encoder_and_favorites() {
   printf("mapa v2: encoder sempre tom e escala, favoritos (issue #8)\n");
   Bench b;
@@ -1895,8 +1894,8 @@ static void test_v2_encoder_and_favorites() {
   Bench b14(14);
   b14.with_fn(1, [&] { b14.press(9); b14.release(9); });
   CHECK(b14.dev.engine().sound[kLayerChord] == 2 && b14.midi_n == 0);
-  // O SEQ ainda não existe; o toque do vermelho o pula. O LOOP existe.
-  CHECK(mode_ready(kModeRepeat) && !mode_ready(kModeSeq) && mode_ready(kModeLoop));
+  // Todos os modos existem (o LOOP sem memória é pulado à parte).
+  CHECK(mode_ready(kModeRepeat) && mode_ready(kModeSeq) && mode_ready(kModeLoop) && !mode_ready(kNumModes));
   CHECK_STR(mode_name(kModeSeq), "SEQ");
   CHECK_STR(mode_name(kModeLoop), "LOOP");
 }
@@ -1922,12 +1921,12 @@ static void test_v2_menu() {
   b.click_enc();
   b.turn(1);
   CHECK(e.mode == kModeNote && e.overlay == kOvNone);
-  b.turn(5);  // STRUM, ARP, REPEAT e, pulando o SEQ, LOOP e ACORDE
+  b.turn(6);  // STRUM, ARP, REPEAT, SEQ, LOOP e ACORDE
   CHECK(e.mode == kModeChord);
   b.turn(-1);
   CHECK(e.mode == kModeLoop);
   b.turn(-1);
-  CHECK(e.mode == kModeRepeat);
+  CHECK(e.mode == kModeSeq);
   b.turn(2);  // LOOP e ACORDE
   CHECK(e.mode == kModeChord);
   b.click_enc();
@@ -4742,6 +4741,8 @@ static void test_loop_no_memory() {
   CHECK(screen_has(b.dev, "sem memoria"));
   // O toque do MODO pula o LOOP.
   b.with_red([&] { b.press(4); b.release(4); });
+  b.tap_fn(2);
+  CHECK(e.mode == kModeSeq);
   b.tap_fn(2);
   CHECK(e.mode == kModeChord);
   char v[16];

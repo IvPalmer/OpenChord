@@ -74,6 +74,10 @@ static void mode_param_text(char* out, int max, const EngineState& e) {
     case kModeStrum: b.add_int(e.strum_ms).add("ms ").add(e.strum_down ? "desce" : "sobe"); break;
     case kModeArp: b.add(kDivisions[e.arp_div].name).add(" ").add(arp_pattern_name(e.arp_pattern)); break;
     case kModeRepeat: b.add(kDivisions[e.rep_div].name).add(" ").add_int(e.rep_gate).add("%"); break;
+    case kModeSeq:  // o cursor
+      b.add("passo ").add_int(e.seq_cursor + 1).add("/");
+      b.add_int(e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].length);
+      break;
     case kModeLoop: {
       int t = clampi(e.loop_track, 0, kLoopTracks - 1);
       b.add("trilha ").add_int(t + 1).add(" ");
@@ -144,8 +148,7 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
     }
     case kOvLocksCleared: t.add("TRAVAS"); v.add("limpas"); break;
     case kOvSoon:
-      if (e.soon == kSoonTransport) t.add("TRANSPORTE DO ").add(mode_name(e.ov_arg));
-      else t.add("MODO ").add(mode_name(e.ov_arg));
+      t.add("MODO ").add(mode_name(e.ov_arg));
       v.add("em breve");
       break;
     case kOvFav:
@@ -211,6 +214,36 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
       }
       break;
     }
+    case kOvSeq: {
+      int a = e.ov_arg;
+      char pat = (char)('A' + clampi(e.seq_bank.active, 0, kSeqPatterns - 1));
+      switch (e.seq_msg) {
+        case kSmState: t.add("SEQ"); v.add(seq_state_name(e.seq)); break;
+        case kSmCursor:
+          t.add("PASSO ").add_int(a + 1);
+          seq_step_text(e, a, value, sizeof value);
+          break;
+        case kSmHold:  // clique segurado no SEQ: soltar antes do fim é o clique
+          t.add("SEGURE: SEQ");
+          v.add(e.seq == kSqStopped ? "PASSO A PASSO" : e.seq == kSqStep ? "SAI DO PASSO" : "PARA");
+          pct = e.hold_press;
+          break;
+        case kSmRecOnly: t.add("LIGA E PAUSA"); v.add("so gravando"); break;
+        case kSmCleared:
+          t.add("APAGADO");
+          if (a < 0) v.add("PADRAO ").put(pat);
+          else v.add("PASSO ").add_int(a + 1);
+          break;
+        case kSmEmpty:
+          if (a < 0) t.add("PADRAO ").put(pat);
+          else t.add("PASSO ").add_int(a + 1);
+          v.add("vazio");
+          break;
+        case kSmCopied: t.add("COPIADO"); v.add("PASSO ").add_int(a + 1); break;
+        default: return;
+      }
+      break;
+    }
     case kOvHoldPress:  // cinza segurado com uma tecla: soltar antes do fim é oitava -1
       t.add("SEGURE: HOLD");
       v.add(e.hold ? "DESLIGA" : "LIGA");
@@ -230,8 +263,18 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
 static void draw_confirm(Display& d, const EngineState& e, int id) {
   char title[24], what[16];
   StrBuf t(title, sizeof title);
-  bool clear = id == kMiLoopClear || id == kMiLoopClearAll;
-  if (clear) {
+  bool clear = id == kMiLoopClear || id == kMiLoopClearAll || id == kMiSeqClear || id == kMiSeqClearAll;
+  if (id == kMiSeqClear) {
+    // Apagar no SEQ: o passo do cursor e o que tem nele, ou quantos passos o padrão tem.
+    t.add("APAGAR O PASSO ").add_int(e.seq_cursor + 1);
+    seq_step_text(e, e.seq_cursor, what, sizeof what);
+  } else if (id == kMiSeqClearAll) {
+    int n = 0;
+    for (const Step& st : e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].step) n += st.kind != kStepRest;
+    t.add("APAGAR O PADRAO ").put((char)('A' + clampi(e.seq_bank.active, 0, kSeqPatterns - 1)));
+    StrBuf w(what, sizeof what);
+    w.add_int(n).add(n == 1 ? " PASSO" : " PASSOS");
+  } else if (clear) {
     // Apagar no looper: a trilha escolhida, ou quantas trilhas o loop tem.
     StrBuf w(what, sizeof what);
     if (id == kMiLoopClear) {
@@ -343,11 +386,43 @@ static void loop_position(char* out, int max, const EngineState& e) {
   if (e.loop_len) b.add("/").add_int(loop_bars_near(e.loop_len, bpm));
 }
 
+// Modo SEQ: o estado, o padrão e a divisão; os passos do comprimento, 8 px cada (cheio: acorde; traço:
+// liga; ponto: pausa), com o que toca marcado em cima e o cursor embaixo; e o acorde do passo (tocando,
+// o que soa; parado, o do cursor). y 12–45; as duas linhas de baixo são as de sempre.
+static void draw_seq(Display& d, const EngineState& e) {
+  const Pattern& p = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)];
+  d.text(0, 12, seq_state_name(e.seq));
+  char buf[24];
+  StrBuf b(buf, sizeof buf);
+  b.put((char)('A' + clampi(e.seq_bank.active, 0, kSeqPatterns - 1))).add(" ");
+  b.add(kSeqDivs[clampi(p.div, 0, kNumSeqDivs - 1)].name);
+  if (p.swing > kSeqSwingMin) b.add(" sw");
+  d.text(127 - Display::text_width(buf), 12, buf);
+  int len = clampi(p.length, 1, kSeqSteps);
+  for (int i = 0; i < len; i++) {
+    int x = i * 8;
+    uint8_t kind = p.step[i].kind;
+    if (kind == kStepChord) d.fill(x + 1, 24, 6, 7);
+    else if (kind == kStepTie) d.fill(x, 26, 8, 3);
+    else d.fill(x + 3, 27, 2, 2);
+    if (i == e.seq_play) d.fill(x + 1, 21, 6, 2);
+    if (i == e.seq_cursor) d.fill(x + 1, 33, 6, 2);
+  }
+  if (e.seq_play >= 0 && e.chord_on) {
+    d.text(0, 37, e.chord_name);
+  } else if (!seq_has_chords(p) && e.seq != kSqStep) {
+    d.text(0, 37, "clique: passo a passo");
+  } else {
+    seq_step_text(e, e.seq_play >= 0 ? e.seq_play : e.seq_cursor, buf, sizeof buf);
+    d.text(0, 37, buf);
+  }
+}
+
 // Modo LOOP, com loop (ou gravando o primeiro): o estado, a volta com a marca de cada compasso, a
 // posição e o acorde, e as trilhas (cheia: com conteúdo; contorno: muda; ponto: gravando; traço: a
 // escolhida). Volta 1–4 em y 12–55; a última linha é a de sempre.
 static void draw_loop(Display& d, const EngineState& e, bool flats) {
-  centered(d, 12, loop_state_name(e.loop), 2);
+  centered(d, 12, e.loop_cue ? "ESPERA" : loop_state_name(e.loop), 2);
   int bpm = e.bpm > 0 ? e.bpm : 120;
   d.frame(0, 29, 128, 5);
   if (e.loop_len) {
@@ -410,6 +485,8 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
   bool loop_body = e.mode == kModeLoop && e.loop != kLoopEmpty && e.loop != kLoopArmed;
   if (loop_body) {
     draw_loop(d, e, flats);
+  } else if (e.mode == kModeSeq) {
+    draw_seq(d, e);
   } else if (e.mode == kModeLoop) {
     // Sem loop: o que o clique faz, e que o loop não fica salvo.
     centered(d, 12, loop_state_name(e.loop), 2);

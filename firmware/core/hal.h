@@ -18,7 +18,7 @@ enum Pin : uint8_t {
 };
 
 // Blocos gravados.
-enum StoreArea : uint8_t { kStoreSounds, kStorePresets, kNumStoreAreas };
+enum StoreArea : uint8_t { kStoreSounds, kStorePresets, kStoreSeq, kNumStoreAreas };
 
 struct Hal {
   // Seleciona o canal do CD74HC4067 (S0..S3) e espera o sinal assentar.
@@ -32,9 +32,9 @@ struct Hal {
   // Nível elétrico do pino (true = alto).
   virtual bool gpio_level(Pin pin) = 0;
   // Memória que sobrevive ao desligar (NVS na placa, localStorage no simulador), em blocos
-  // separados: os sons do usuário (sound.h, store_encode) e os presets com os ajustes do SISTEMA
-  // (preset.h, preset_encode). storage_read devolve quantos bytes leu (0: nada gravado, erro ou maior
-  // que max); storage_write devolve se gravou.
+  // separados: os sons do usuário (sound.h, store_encode), os presets com os ajustes do SISTEMA
+  // (preset.h, preset_encode) e os padrões do SEQ (seq.h, seq_encode). storage_read devolve quantos
+  // bytes leu (0: nada gravado, erro ou maior que max); storage_write devolve se gravou.
   virtual int storage_read(StoreArea area, uint8_t* buf, int max) = 0;
   virtual bool storage_write(StoreArea area, const uint8_t* buf, int len) = 0;
   // Um computador montou o aparelho pela USB (issue #7: TinyUSB na USB OTG, tud_mounted() e os
