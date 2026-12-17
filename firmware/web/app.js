@@ -362,6 +362,7 @@
   // ------------------------------------------------------------------ joystick
   const joy = $('#joystick'), cap = $('#joycap');
   let joyPtr = null;
+  let modoAtual = 0;  // o modo do aparelho, da depuração (engine.h, Mode)
   // As 8 direções em volta do joystick, com o que cada uma faz no mapa ativo (do firmware).
   function legendasJoy() {
     joy.querySelectorAll('.dir').forEach((e) => e.remove());
@@ -388,13 +389,35 @@
     cap.classList.add('click');
     setTimeout(() => { send({ t: 'joysw', d: 0 }); cap.classList.remove('click'); }, 80);
   }
+  // Toque rápido parado: clique de 80 ms. No SEQ e no LOOP o clique é o transporte e segurar 0,5 s
+  // para; lá, o dedo ou o mouse parado (até 4 px) por 300 ms aperta o clique e o segura até soltar, e o
+  // núcleo decide pelo tempo apertado, como no encoder. Depois do aperto a direção ainda vale, como na
+  // placa. Nos outros modos o clique vale ao apertar (STOP, trava) e segurar não muda nada: lá o dedo
+  // parado não aperta, para que pousar antes de arrastar não solte o acorde.
+  const soltarClique = (p) => {
+    clearTimeout(p.timer);
+    if (!p.pushed) return false;
+    p.pushed = false;
+    send({ t: 'joysw', d: 0 });
+    cap.classList.remove('click');
+    return true;
+  };
   joy.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     powerOn();
     joy.setPointerCapture(e.pointerId);
+    if (joyPtr) soltarClique(joyPtr);  // outro dedo no joystick: o de antes não fica apertado
     const r = joy.getBoundingClientRect();
-    joyPtr = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: r.width / 3,
-      x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 };
+    const p = joyPtr = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: r.width / 3,
+      x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0, pushed: false };
+    if (MODES[modoAtual] === 'SEQ' || MODES[modoAtual] === 'LOOP') {
+      p.timer = setTimeout(() => {
+        if (joyPtr !== p || p.moved > 4) return;
+        p.pushed = true;
+        send({ t: 'joysw', d: 1 });
+        cap.classList.add('click');
+      }, 300);
+    }
   });
   joy.addEventListener('pointermove', (e) => {
     if (!joyPtr || e.pointerId !== joyPtr.id) return;
@@ -403,7 +426,7 @@
   });
   const joyUp = (e) => {
     if (!joyPtr || e.pointerId !== joyPtr.id) return;
-    if (joyPtr.moved <= 4 && performance.now() - joyPtr.t0 < 350) clickJoy();
+    if (!soltarClique(joyPtr) && joyPtr.moved <= 4 && performance.now() - joyPtr.t0 < 350) clickJoy();
     joyPtr = null;
     setJoy(0, 0);
   };
@@ -460,6 +483,7 @@
     for (let k = 0; k < keyEls.length; k++) { keyEls[k].classList.remove('down'); send({ t: 'key', i: k, d: 0 }); }
     for (let f = 0; f < 3; f++) send({ t: 'fn', i: f, d: 0 });
     for (const a in arrows) arrows[a] = false;
+    if (joyPtr) { soltarClique(joyPtr); joyPtr = null; }
     setJoy(0, 0);
   });
 
@@ -560,6 +584,7 @@
   function updateDebug(d, chord, sounds) {
     if (!info) return;
     if (d[DBG.joyMap] !== mapaJoy) { mapaJoy = d[DBG.joyMap]; legendasJoy(); }  // JOYSTICK > modo
+    modoAtual = d[DBG.mode];
     if (d[DBG.mode] !== modoDicas) dicasModo(d[DBG.mode]);
     const flats = d[DBG.flats];
     // Multiplexador.
