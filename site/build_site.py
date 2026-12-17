@@ -41,6 +41,7 @@ try:
         '/*MONTAGEM*/': (site / 'montagem.js').read_text(encoding='utf-8'),
         '/*SOM*/': (site / 'som.js').read_text(encoding='utf-8'),
         '/*TOCAR*/': (site / 'tocar.js').read_text(encoding='utf-8'),
+        '/*ANIMACAO*/': (site / 'animacao.js').read_text(encoding='utf-8'),
         '/*SITE*/': (site / 'site.js').read_text(encoding='utf-8'),
         '__WASM__': base64.b64encode((sim / 'core.wasm').read_bytes()).decode('ascii'),
         '__WORKLET__': json.dumps(worklet),

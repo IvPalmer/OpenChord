@@ -35,11 +35,11 @@ const OpenChordMontagem = (() => {
   }
   const CENAS = [
     { id: 'inicio', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 90 },
-    { id: 'por-dentro', pecas: [], aberto: 1, casco: .18, azimute: 28, elevacao: 32 },
-    { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .18, azimute: 38, elevacao: 40 },
-    { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .18, azimute: -25, elevacao: 38 },
-    { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .18, azimute: -38, elevacao: 35 },
-    { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 20, elevacao: 50 },
+    { id: 'por-dentro', pecas: [], aberto: 1, casco: .18, azimute: 12, elevacao: 32 },
+    { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .18, azimute: 18, elevacao: 40 },
+    { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .18, azimute: 8, elevacao: 38 },
+    { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .18, azimute: -8, elevacao: 35 },
+    { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 12, elevacao: 50 },
     { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 90 },
   ];
   const ETIQUETAS = {
@@ -99,10 +99,10 @@ const OpenChordMontagem = (() => {
     return { left: 0, top: Math.ceil(melhor[0]), right: largura, bottom: Math.floor(melhor[1]) };
   }
   function posicaoRolagem(secoes, altura) {
-    const centros = secoes.map((s) => s.top + s.height / 2), meio = altura / 2;
-    let i = 0;
-    while (i < centros.length - 2 && centros[i + 1] < meio) i++;
-    return i + Math.max(0, Math.min(1, (meio - centros[i]) / (centros[i + 1] - centros[i])));
+    const meio=altura/2;let i=0;
+    while(i<secoes.length-2 && secoes[i+1].top+secoes[i+1].height/2<meio)i++;
+    const a=secoes[i].top+secoes[i].height/2,b=secoes[i+1].top+secoes[i+1].height/2;
+    return i+Math.max(0,Math.min(1,(meio-a)/(b-a)));
   }
   function enquadrarTransicao(pontos, tangente, aspecto, area, largura, altura, preferido = null) {
     // Resolve o quadro atual inteiro; interpolar distâncias prontas não garante os limites.
@@ -123,19 +123,25 @@ const OpenChordMontagem = (() => {
     };
   }
 
-  function interpolar(posicao) {
+  function interpolar(posicao, saida = null) {
     const p = Math.max(0, Math.min(CENAS.length - 1, posicao));
     const i = Math.min(CENAS.length - 2, Math.floor(p)), a = CENAS[i], b = CENAS[i + 1];
     const t = p - i, u = t * t * (3 - 2 * t);
-    const estado = { id: u < .5 ? a.id : b.id, foco: {}, indice: i, mistura: u };
-    for (const k of ['aberto', 'casco', 'azimute', 'elevacao']) estado[k] = a[k] + (b[k] - a[k]) * u;
-    for (const nome of PASSOS.flatMap((p) => p.pecas)) {
-      const peso = (c) => !c.pecas.length || c.pecas.includes(nome) ? 1 : .3;
-      estado.foco[nome] = peso(a) + (peso(b) - peso(a)) * u;
+    const estado = saida ?? { foco: {} }; estado.id=u<.5?a.id:b.id;estado.indice=i;estado.mistura=u;
+    for (const k of CAMPOS_CENA) estado[k] = a[k] + (b[k] - a[k]) * u;
+    for (const nome of NOMES) {
+      const pa=!a.pecas.length||a.pecas.includes(nome)?1:.3,pb=!b.pecas.length||b.pecas.includes(nome)?1:.3;
+      estado.foco[nome]=pa+(pb-pa)*u;
     }
     return estado;
   }
+  const CAMPOS_CENA=['aberto','casco','azimute','elevacao'];
+  const NOMES=PASSOS.flatMap(p=>p.pecas);
+  function separacaoPeca(p,i,n){
+    const atraso=n>1?.28*i/(n-1):0,t=Math.max(0,Math.min(1,(p-atraso)/.72));
+    return 1-(1-t)**3;
+  }
   const explosao = (t, e) => Math.max(1 - t, e);
-  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas };
+  return { PASSOS, explodir, linhaDoTempo, controle, explosao, CENAS, ETIQUETAS, interpolar, etiquetas, enquadrar, traduzir, areaLivre, posicaoRolagem, enquadrarTransicao, etiquetasDoEstado, reservarEtiquetas, separacaoPeca };
 })();
 if (typeof module === 'object' && module.exports) module.exports = OpenChordMontagem;

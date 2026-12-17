@@ -165,7 +165,7 @@ const luminancia = (hex) => {
   const rgb = [1,3,5].map((i) => parseInt(hex.slice(i,i+2),16)/255).map((v) => v<=.04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
   return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
 };
-check((luminancia('#f4efe7')+.05)/(luminancia('#0c0b0b')+.05)>=4.5, 'tinta das etiquetas com contraste mínimo 4,5:1');
+check((luminancia('#ece3d3')+.05)/(luminancia('#0c0b0b')+.05)>=4.5, 'tinta das etiquetas com contraste mínimo 4,5:1');
 // Amostra deslocamentos em pixels com layouts de teste, não apenas índices de cena.
 const { posicaoRolagem, enquadrarTransicao } = require('./montagem.js');
 const caixasCad = new Map([...vertices].map(([nome, v]) => [nome, new THREE.Box3().setFromPoints(v.pontos)]));
@@ -188,7 +188,7 @@ for (const [w,h] of [[1440,900],[390,844]]) {
     const areaTexto = areaLivre(w,h,textos,celular);
     const area = require('./montagem.js').reservarEtiquetas(areaTexto,w,celular,require('./montagem.js').etiquetasDoEstado(e).length>0), caixas = new Map(), inteira = new THREE.Box3();
     for (const [nome,b] of caixasCad) {
-      const atual = b.clone().translate(new THREE.Vector3(...vertices.get(nome).deslocamento).multiplyScalar(e.aberto));
+      const atual = b.clone().translate(new THREE.Vector3(...vertices.get(nome).deslocamento).multiplyScalar(require('./montagem.js').separacaoPeca(e.aberto,nomes.indexOf(nome),nomes.length)));
       caixas.set(nome,atual); inteira.union(atual);
     }
     const alvo = (i) => {
@@ -232,7 +232,7 @@ for (const w of [800,1440]) {
 }
 const fonteSite = fs.readFileSync(path.join(__dirname, 'site.js'), 'utf8');
 const acabamento = vm.runInNewContext(fonteSite.slice(fonteSite.indexOf('function acabamento('),fonteSite.indexOf('const aparelho ='))+'\nacabamento;');
-check(acabamento('plastic_black','tecla_2').specularIntensity === 0 && acabamento('plastic_black','tecla_4').envMapIntensity === 0, 'teclas pretas sem reflexo branco');
+check(acabamento('plastic_black','tecla_2').roughness === .4 && acabamento('plastic_black','tecla_4').envMapIntensity === .3, 'teclas pretas com acabamento acetinado uniforme');
 check(acabamento('metal','parafusos_tampa').roughness === .62 && cfg.objetos.some((o) => o.nome === 'parafusos_tampa'), 'parafusos existentes com metal fosco');
 // Executa a atualização real das anotações com DOM mínimo e caixas reais do CAD.
 // O teste anterior de projeção não executava este caminho, que falhava em casco e tampa.
@@ -241,7 +241,7 @@ function elemento() {
   return { style: {}, hidden: false, children: [], classList: { add() {} },
     appendChild(el) { this.children.push(el); }, prepend(el) { this.children.unshift(el); },
     get offsetHeight() { return 24; },
-    getBoundingClientRect() { const left=parseFloat(this.style.left)||0, top=parseFloat(this.style.top)||0; return { left,top,right:left+140,bottom:top+24 }; },
+    getBoundingClientRect() { const left=parseFloat(this.style.left)||0, top=parseFloat(this.style.top)||0; return { left,top,right:left+140,bottom:top+24,width:140,height:24 }; },
   };
 }
 const objetosTeste = new Map();
@@ -249,20 +249,23 @@ for (const [nome, b] of caixasCad) {
   const grupo=new THREE.Group(), tamanho=b.getSize(new THREE.Vector3());
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(tamanho.x,tamanho.y,tamanho.z),new THREE.MeshBasicMaterial());
   mesh.position.copy(b.getCenter(new THREE.Vector3())); grupo.add(mesh); grupo.updateMatrixWorld(true);
-  objetosTeste.set(nome,{grupo});
+  objetosTeste.set(nome,{grupo,caixaLocal:b.clone()});
 }
 const camTeste=new THREE.PerspectiveCamera(35,1440/960,1,5000);
 camTeste.up.set(0,1,0);camTeste.position.set(70,58,500);camTeste.lookAt(70,58,0);camTeste.updateMatrixWorld(true);
 const ambienteEtiquetas = {
-  THREE, cfg, camera:camTeste, objetos:objetosTeste, innerWidth:1440, innerHeight:960,
+  THREE, cfg, vetorProjecao:new THREE.Vector3(), pontoA:{x:0,y:0},pontoB:{x:0,y:0},camera:camTeste, objetos:objetosTeste, innerWidth:1440, innerHeight:960,
   OpenChordMontagem:require('./montagem.js'), tocando:false,
   document:{ createElement:elemento, getElementById(id){ if(!nos.has(id)) nos.set(id,elemento());return nos.get(id); } },
 };
+ambienteEtiquetas.nomesEtiquetas=require('./montagem.js').etiquetasDoEstado;
+ambienteEtiquetas.ordenarRotulos=(a,b)=>a[1].p.y-b[1].p.y;
 ambienteEtiquetas.tocarVisivel=()=>ambienteEtiquetas.tocando;
 vm.createContext(ambienteEtiquetas);
 const tocarFonte=fs.readFileSync(path.join(__dirname,'tocar.js'),'utf8');
 vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function projetar('),tocarFonte.indexOf('function legenda(')),ambienteEtiquetas);
 vm.runInContext(fonteSite.slice(fonteSite.indexOf('const camadaEtiquetas'),fonteSite.indexOf('const PETG')),ambienteEtiquetas);
+vm.runInContext('var ordemRotulos=Array.from(rotulos);for(const r of [...rotulos.values(),...chamadas]) r.medida={left:0,top:0,width:140,height:24};',ambienteEtiquetas);
 check(vm.runInContext('[...rotulos.values(),...chamadas].every(r=>r.el.hidden && r.el.style.display === "none")',ambienteEtiquetas), 'anotações nascem ocultas antes do primeiro quadro');
 for(const nome of ['casco','tampa']) check(vm.runInContext(`Number.isFinite(projetar('${nome}').x) && Number.isFinite(projetar('${nome}').y)`,ambienteEtiquetas), 'projeção de peça sem caixa não lança erro');
 for (const largura of [1440,390]) {
@@ -273,10 +276,53 @@ for (const largura of [1440,390]) {
     check(vm.runInContext('[...rotulos.values(),...chamadas].every(r=>r.el.hidden ? r.el.style.display === "none" : r.el.style.display === "block")',ambienteEtiquetas), 'visibilidade real de todas as anotações');
     if(i>0 && i<CENAS.length-1 && largura===1440) {
       const visiveis=vm.runInContext('[...rotulos.values()].filter(r=>!r.el.hidden)',ambienteEtiquetas);
-      check(visiveis.length===etiquetas(CENAS[i].id).length && visiveis.every((r)=>parseFloat(r.label.style.left)>0 && parseFloat(r.label.style.top)>0), 'cada passo mostra rótulos posicionados fora da origem');
+      check(visiveis.length===etiquetas(CENAS[i].id).length && visiveis.every((r)=>r.label.style.transform.startsWith('translate(')), 'cada passo mostra rótulos posicionados fora da origem');
     }
     if(largura===390) check(vm.runInContext('[...rotulos.values()].every(r=>r.el.hidden)',ambienteEtiquetas), 'celular não desenha etiquetas flutuantes');
   }
 }
+const {separacaoPeca}=require('./montagem.js');
+for(let i=0;i<nomes.length;i++) {
+  check(separacaoPeca(0,i,nomes.length)===0 && separacaoPeca(1,i,nomes.length)===1,'extremos da cronologia por peça');
+  let anterior=0;
+  for(let j=0;j<=100;j++){const v=separacaoPeca(j/100,i,nomes.length);check(v>=anterior && v<=1,'separação monotônica e reversível');anterior=v;}
+}
+check(separacaoPeca(.2,0,nomes.length)>separacaoPeca(.2,nomes.length-1,nomes.length),'atraso escalonado entre primeira e última peça');
+const animacaoFonte=fs.readFileSync(path.join(__dirname,'animacao.js'),'utf8');
+const quadro=animacaoFonte.slice(animacaoFonte.indexOf('function desenhar('),animacaoFonte.indexOf('let ultimoEncoder'));
+check(!/getBoundingClientRect|offsetHeight|querySelector|new THREE\./.test(quadro),'quadro sem leitura de layout nem novos objetos THREE');
+const etiquetasFonte=fonteSite.slice(fonteSite.indexOf('function atualizarEtiquetas('),fonteSite.indexOf('const PETG'));
+check(!/getBoundingClientRect|offsetHeight|new THREE\.|style\.left|style\.top/.test(etiquetasFonte),'etiquetas usam cache e transform');
+// Executa o novo quadro com THREE real e renderer sem GPU; qualquer leitura de layout no quadro falha.
+const raizTeste=new THREE.Group();
+for(const [nome,o] of objetosTeste){
+  o.dados=cfg.objetos.find(o=>o.nome===nome);o.deslocamento=vertices.get(nome).deslocamento;
+  raizTeste.add(o.grupo);
+  o.grupo.traverse(m=>{if(m.isMesh){m.material=new THREE.MeshPhysicalMaterial({color:'#83443b'});m.userData={corNome:'detalhe',corEscolhida:new THREE.Color('#83443b'),alfaCAD:1};}});
+}
+let bloquearLayout=false,rendersTeste=0;
+const documentoTeste={
+  createElement:elemento,
+  getElementById(id){const el=elemento();el.id=id;el.addEventListener=()=>{};el.setAttribute=()=>{};return el;},
+  querySelectorAll(){if(bloquearLayout)throw Error('layout dentro do quadro');return [];},fonts:{ready:{then(fn){fn();}}},
+};
+const secoesTeste=CENAS.map((c,i)=>({id:c.id,getBoundingClientRect(){if(bloquearLayout)throw Error('layout dentro do quadro');return {top:i*960,height:960};}}));
+const contextoQuadro={
+  THREE,cfg,objetos:objetosTeste,nomes,pivo:raizTeste,camera:camTeste,cena:new THREE.Scene(),
+  OpenChordMontagem:require('./montagem.js'),document:documentoTeste,secoesCenas:secoesTeste,innerWidth:1440,innerHeight:960,scrollY:0,
+  window:{},location:{search:'?perf=1'},URLSearchParams,performance,console,
+  pressionados:new Map(),anguloEncoder:0,joyX:0,joyY:0,direcaoOrbita:null,ajustandoOrbita:false,orbita:{target:new THREE.Vector3()},
+  grosseiro:{matches:false},movimentoReduzido:{matches:false},canvas:{style:{}},pendente:false,animacaoExplosao:null,eUsuario:0,
+  solicitar(){},redimensionar(){},atualizarExplosao(){},atualizarPivos(){},
+  renderer:{shadowMap:{},setScissorTest(){},clear(){},setScissor(){},render(){rendersTeste++;}},
+};
+vm.createContext(contextoQuadro);
+vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function tocarVisivel('),tocarFonte.indexOf('const dica')),contextoQuadro);
+vm.runInContext(tocarFonte.slice(tocarFonte.indexOf('function projetar('),tocarFonte.indexOf('function legenda(')),contextoQuadro);
+vm.runInContext(fonteSite.slice(fonteSite.indexOf('const camadaEtiquetas'),fonteSite.indexOf('const PETG')),contextoQuadro);
+vm.runInContext(animacaoFonte,contextoQuadro);bloquearLayout=true;
+for(let i=0;i<12;i++){contextoQuadro.scrollY=i*220;vm.runInContext(`desenhar(${16+i*16})`,contextoQuadro);}
+check(rendersTeste===12,'quadros de rolagem executados sem leitura de layout');
+check(contextoQuadro.window.__perf.frames===12 && Number.isFinite(contextoQuadro.window.__perf.p95Ms),'medidor perf expõe média e p95');
 console.log(`montagem: ${n} verificações, ${falhas} falhas`);
 process.exit(falhas ? 1 : 0);

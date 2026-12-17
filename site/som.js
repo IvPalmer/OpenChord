@@ -1,6 +1,7 @@
 // Copiado de firmware/web/app.js; manter em sincronia com a partida e a memória do simulador.
 let ctx = null, node = null, starting = null, info = null;
 let d = [], chord = '', sounds = [];
+let ultimoMaskVisual = -1;
 const MODES = ['chord', 'note', 'strum', 'arp', 'repeat', 'seq', 'loop'];
 const outbox = [];
 const send = (m) => node ? node.port.postMessage(m) : outbox.push(m);
@@ -121,13 +122,14 @@ function fromWorklet(m) {
     document.getElementById('acorde').textContent = d[47] ? chord : '';
     document.getElementById('acorde-inicio').textContent = d[47] ? chord : '';
     document.getElementById('modo').textContent = MODES[d[38]] || '';
-    for (let i = 0; i < 7; i++) objetos.get(`tecla_${i + 1}`).grupo.traverse((mesh) => {
+    const mudouTeclas = ultimoMaskVisual !== d[62]; ultimoMaskVisual = d[62];
+    if (mudouTeclas) for (let i = 0; i < 7; i++) objetos.get(`tecla_${i + 1}`).grupo.traverse((mesh) => {
       if (mesh.isMesh) { const acesa = d[62] & (1 << i);
         const clara = mesh.userData.corNome === 'plastic_white';
         mesh.material.emissive.set(acesa ? '#e0805f' : clara ? '#fff2d8' : '#000000');
         mesh.material.emissiveIntensity = acesa ? .22 : clara ? .12 : 0; }
     });
-    solicitar();
+    if (mudouTeclas) solicitar();
   } else if (m.t === 'store') gravarBloco(m.area, m.bytes);
   else if (m.t === 'error') document.getElementById('msg').textContent = 'Core error: ' + m.msg;
 }
