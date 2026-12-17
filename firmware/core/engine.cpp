@@ -75,8 +75,8 @@ const char* control_hint(int control, int m) {
   if (control == kHintJoyClick) {
     if (m == kModeLoop) return "clique (ao soltar): arma, fecha o loop, soma na trilha, toca; segurar 0,5 s: para";
     if (m == kModeSeq)
-      return "clique (ao soltar): toca, grava ao vivo, volta a tocar; segurar 0,5 s: para (parado: passo a "
-             "passo); HOLD + clique: liga; SOM + clique: pausa";
+      return "clique (ao soltar): toca e para; segurar 0,5 s: tocando, grava ao vivo e volta a só tocar "
+             "(parado: passo a passo); HOLD + clique: liga; SOM + clique: pausa";
     return "clique: STOP; com tecla: trava o acorde";
   }
   if (control == kHintModo) {
@@ -1813,7 +1813,8 @@ void Engine::loop_sync() {
 }
 
 // O clique do joystick segurado no LOOP e no SEQ: o progresso a partir de 150 ms e, em 0,5 s, o
-// segurar (para; no SEQ parado, entra no passo a passo ou sai dele).
+// segurar (no LOOP, para; no SEQ, seq_hold: grava ao vivo ou volta a só tocar, e parado, entra no
+// passo a passo ou sai dele).
 void Engine::joy_hold(uint32_t now_ms) {
   if (!joy_down_ || joy_long_) return;
   uint32_t t = now_ms - joy_at_;
@@ -1839,8 +1840,9 @@ void Engine::seq_notice(SeqMsg m, int arg) {
   show(kOvSeq);
 }
 
-// O clique do joystick no SEQ (e SEQ > transporte): PARADO e PASSO → TOCANDO do passo 1 (com o padrão
-// vazio, do PARADO entra no PASSO, e do PASSO volta ao PARADO); TOCANDO ⇄ GRAVANDO; na ESPERA, desiste.
+// O clique do joystick no SEQ (e SEQ > transporte) toca e para: PARADO e PASSO → TOCANDO do passo 1
+// (com o padrão vazio, do PARADO entra no PASSO, e do PASSO volta ao PARADO); TOCANDO, GRAVANDO ou
+// ESPERA → para.
 void Engine::seq_click() {
   bool any = seq_has_chords(pat());
   switch (s_.seq) {
@@ -1852,22 +1854,21 @@ void Engine::seq_click() {
       if (any) seq_begin();
       else s_.seq = kSqStopped;
       break;
-    case kSqWait: s_.seq = kSqStopped; break;
-    case kSqPlay: s_.seq = kSqRec; break;
-    case kSqRec:
-      s_.seq = kSqPlay;
-      sq_edit_ = -1;
-      break;
-    default: break;
+    default: seq_stop(); break;
   }
   if (s_.menu_level) seq_notice(kSmState);
 }
 
-// Segurar o clique 0,5 s (e SEQ > parar): parado, entra no passo a passo ou sai dele; andando, para.
+// Segurar o clique 0,5 s: tocando, a gravação ao vivo liga ou desliga (TOCANDO ⇄ GRAVANDO); parado,
+// entra no passo a passo ou sai dele; na ESPERA, desiste (para).
 void Engine::seq_hold() {
-  if (s_.seq == kSqStopped) s_.seq = kSqStep;
-  else if (s_.seq == kSqStep) s_.seq = kSqStopped;
-  else seq_stop();
+  switch (s_.seq) {
+    case kSqStopped: s_.seq = kSqStep; break;
+    case kSqStep: s_.seq = kSqStopped; break;
+    case kSqPlay: s_.seq = kSqRec; break;
+    case kSqRec: s_.seq = kSqPlay; break;
+    default: seq_stop(); break;
+  }
   sq_edit_ = -1;
   if (s_.menu_level) seq_notice(kSmState);
 }
@@ -2259,8 +2260,10 @@ void Engine::enc_click() {
         else if (id == kMiLoopTransport) loop_click();
         else if (id == kMiSeqTransport) seq_click();
         else if (id == kMiSeqStop) {
+          // Parado: só avisa. No passo a passo, sai dele; andando, para (como o clique).
           if (s_.seq == kSqStopped) seq_notice(kSmState);
-          else seq_hold();
+          else if (s_.seq == kSqStep) seq_hold();
+          else seq_click();
         } else if (id == kMiSeqStepRec) {
           if (s_.seq != kSqStopped && s_.seq != kSqStep) seq_stop();
           seq_hold();

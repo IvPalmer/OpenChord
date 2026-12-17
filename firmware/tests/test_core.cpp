@@ -5077,7 +5077,7 @@ static void test_seq_step_entry() {
   // Fora da gravação, HOLD + clique só avisa.
   b.click_joy();
   CHECK(e.seq == kSqPlay);
-  b.hold_joy(600);
+  b.click_joy();
   CHECK(e.seq == kSqStopped);
   b.with_fn(0, [&] { b.click_joy(); });
   CHECK(e.overlay == kOvSeq && e.seq_msg == kSmRecOnly && p.step[2].kind == kStepTie);
@@ -5213,7 +5213,7 @@ static void test_seq_length() {
   Engine::menu_value(e, kMiSeqLength, v, sizeof v);
   CHECK_STR(v, "16");
   b.menu_close();
-  b.hold_joy(600);
+  b.click_joy();
   // O SEQ toca no estilo do último modo de acorde: do ARP, cada passo sai arpejado (uma nota por vez).
   Bench a;
   const EngineState& ea = a.dev.engine();
@@ -5232,7 +5232,7 @@ static void test_seq_length() {
 }
 
 static void test_seq_transport() {
-  printf("seq: transporte no clique (ao soltar; segurar 0,5 s para) e os itens do menu (issue #8)\n");
+  printf("seq: o clique toca e para; segurar grava ao vivo ou entra no passo a passo; itens do menu (issue #8)\n");
   Bench b;
   const EngineState& e = b.dev.engine();
   enter_seq(b);
@@ -5259,19 +5259,35 @@ static void test_seq_transport() {
   b.hal.set_joy_sw(false);
   b.run(6);
   CHECK(e.seq == kSqPlay && e.seq_play == 0 && b.count(0x90, -1, mark) > 0 && e.overlay != kOvSeq);
-  b.click_joy();
+  // Tocando: segurar liga a gravação ao vivo (o aviso diz GRAVA) e, de novo, volta a só tocar.
+  b.hal.set_joy_sw(true);
+  b.run(300);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "SEGURE: SEQ") && screen_has(b.dev, "GRAVA", 2) && e.seq == kSqPlay);
+  b.run(300);
+  b.hal.set_joy_sw(false);
+  b.run(6);
   CHECK(e.seq == kSqRec);
-  b.click_joy();
+  b.hold_joy(600);
   CHECK(e.seq == kSqPlay);
-  b.hold_joy(600);
+  // O clique para, tocando ou gravando.
+  b.click_joy();
   CHECK(e.seq == kSqStopped && e.seq_play == -1 && !e.chord_on);
-  // Parado com acordes: segurar entra no passo a passo; o clique ali toca do passo 1.
-  b.hold_joy(600);
+  // Parado com acordes: segurar entra no passo a passo (o aviso, em 1x, diz PASSO A PASSO); o clique
+  // ali toca do passo 1.
+  b.hal.set_joy_sw(true);
+  b.run(300);
+  to_frame(b);
+  CHECK(screen_has(b.dev, "PASSO A PASSO"));
+  b.run(300);
+  b.hal.set_joy_sw(false);
+  b.run(6);
   CHECK(e.seq == kSqStep);
   b.click_joy();
   CHECK(e.seq == kSqPlay && e.seq_play == 0);
+  b.hold_joy(600);
+  CHECK(e.seq == kSqRec);
   b.click_joy();
-  b.hold_joy(600);  // gravando: para
   CHECK(e.seq == kSqStopped);
   // Cada atalho tem item: transporte, parar, gravar passo (o MODO + girar é SEQ > passo).
   seq_menu(b, 0);
@@ -5315,8 +5331,9 @@ static void test_seq_live_rec() {
   int mark = b.midi_n;
   b.click_joy();
   uint32_t t0 = b.midi_t[b.find(0x90, -1, mark)];
-  b.click_joy();
+  b.hold_joy(600);  // tocando, segurar grava ao vivo
   CHECK(e.seq == kSqRec);
+  t0 += 1000;  // duas voltas de 500 ms depois: o segurar já terminou
   // No começo do passo 3 (250 ms), a tecla 4 grava ali e, segurada até o 4, escreve a liga nele.
   b.run((int)(t0 + 255 - b.dev.now_ms()));
   b.hal.set_key(3, true);
@@ -5335,7 +5352,7 @@ static void test_seq_live_rec() {
   b.with_fn(1, [&] { b.click_joy(); });
   CHECK(p.step[0].kind == kStepRest && e.seq == kSqRec);
   // De volta ao TOCANDO, a tecla só toca.
-  b.click_joy();
+  b.hold_joy(600);
   b.press(1);
   b.release(1);
   CHECK(e.seq == kSqPlay && p.step[1].kind == kStepRest && p.step[0].kind == kStepRest);
@@ -5366,7 +5383,7 @@ static void test_seq_menu_edit() {
   // Tocando, o passo sai com a trava.
   b.click_joy();
   CHECK_STR(e.chord_name, "Cmaj7");
-  b.hold_joy(600);
+  b.click_joy();
   // SEQ > copiar passo: o 1 vai para o 2 e o cursor vai junto.
   b.turn(3);  // copiar passo
   b.click_enc();
@@ -5441,7 +5458,7 @@ static void test_seq_midi() {
   CHECK(b.count(0x90, -1, mark) > 0 && b.count(0x91, -1, mark) == 0 && b.count(0x81, -1, mark) == 0);
   // Parar manda o stop; o clock segue livre no BPM.
   mark = b.midi_n;
-  b.hold_joy(600);
+  b.click_joy();
   CHECK(e.seq == kSqStopped && b.count(kMidiStop, -1, mark) == 1);
   mark = b.midi_n;
   b.run(1000);
@@ -5460,7 +5477,7 @@ static void test_seq_midi() {
   b.run((int)(t0 + 2010 - b.dev.now_ms()));
   st = b.find(kMidiStart, -1, mark);
   CHECK(st >= 0 && b.midi_t[st] == t0 + 2000);
-  b.hold_joy(600);
+  b.click_joy();
 }
 
 static void test_seq_with_loop() {
@@ -5514,7 +5531,7 @@ static void test_seq_with_loop() {
     CHECK(e.loop == kLoopPlay && !e.loop_cue && e.seq_play == 0);
     // Parar o SEQ deixa o loop tocando.
     enter_seq(b);
-    b.hold_joy(600);
+    b.click_joy();
     CHECK(e.seq == kSqStopped && e.loop == kLoopPlay);
   }
   {
@@ -5542,7 +5559,7 @@ static void test_seq_with_loop() {
     printf("  SEQ na espera: começa com o loop em %u de %u quadros\n", e.loop_pos, e.loop_len);
     CHECK(e.seq == kSqPlay && e.seq_play == 0 && (e.loop_pos < 48 * 3 || e.loop_pos > e.loop_len - 48 * 3));
     b.run(3000);
-    b.hold_joy(600);
+    b.click_joy();
     b.run(1000);
     int clocks = b.count(kMidiClock, -1, mark), expect = (int)((b.dev.now_ms() - t_mark) * 48 / 1000);
     printf("  clock do loop ao SEQ e de volta: %d pulsos (esperado ~%d)\n", clocks, expect);
@@ -5597,12 +5614,12 @@ static void test_seq_store() {
   CHECK(e.seq == kSqPlay && b.hal.store_writes(kStoreSeq) > 0);
   uint32_t w = b.hal.store_writes(kStoreSeq);
   // Tocando não grava: a mudança espera o SEQ parar.
-  b.click_joy();
+  b.hold_joy(600);  // tocando, segurar grava ao vivo
   b.run(300);
   b.with_fn(1, [&] { b.click_joy(); });
   b.run(500);
   CHECK(b.hal.store_writes(kStoreSeq) == w);
-  b.hold_joy(600);
+  b.click_joy();
   CHECK(b.hal.store_writes(kStoreSeq) == w + 1);
   CHECK(b.hal.store_writes(kStorePresets) == preset_writes && b.hal.store_writes(kStoreSounds) == sound_writes);
   CHECK(b.hal.store_len(kStoreSeq) == kSeqStoreSize);
@@ -5654,7 +5671,7 @@ static void test_seq_power_and_screen() {
     b.click_joy();
     b.run(70000);
     CHECK(e.seq == kSqPlay && b.dev.power_state() != kPowerSleep && (b.dev.power().blocks() & kBlockTransport));
-    b.hold_joy(600);
+    b.click_joy();
     b.run(61000);
     CHECK(b.dev.power_state() == kPowerSleep);
   }
@@ -5695,7 +5712,7 @@ static void test_seq_power_and_screen() {
   to_frame(b);
   CHECK(e.seq_play == 0 && screen_has(d, "TOCANDO") && lit(d, 1, 21) && !lit(d, 9, 21) && screen_has(d, "C"));
   // Comprimento 4: só 4 células.
-  b.hold_joy(600);
+  b.click_joy();
   p.length = 4;
   load_pattern(b, p);
   b.run(1500);
@@ -5754,7 +5771,7 @@ static void test_seq_power_and_screen() {
 static void test_seq_hints_and_modes() {
   printf("seq: legendas no simulador e os outros modos com o SEQ (issue #8)\n");
   const char* click = control_hint(kHintJoyClick, kModeSeq);
-  CHECK(strstr(click, "toca") && strstr(click, "grava ao vivo") && strstr(click, "segurar 0,5 s: para") &&
+  CHECK(strstr(click, "toca e para") && strstr(click, "segurar 0,5 s: tocando, grava ao vivo") &&
         strstr(click, "HOLD + clique: liga") && strstr(click, "SOM + clique: pausa"));
   CHECK(strstr(control_hint(kHintModo, kModeSeq), "passo do SEQ"));
   CHECK(!strstr(control_hint(kHintJoyClick, kModeChord), "SEQ"));
@@ -5800,7 +5817,7 @@ static void test_seq_hints_and_modes() {
   b.with_red([&] { b.turn(1); });
   CHECK(e.seq_cursor == 0 && e.bpm == bpm);
   enter_seq(b);
-  b.hold_joy(600);
+  b.click_joy();
   CHECK(e.seq == kSqStopped);
 }
 
