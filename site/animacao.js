@@ -133,3 +133,5 @@ function desenhar(agora){
 let ultimoEncoder=0,ultimoJoyX=0,ultimoJoyY=0;
 document.getElementById('transparent').addEventListener('click',e=>{transparente=!transparente;e.currentTarget.setAttribute('aria-pressed',transparente);solicitar();});
 redimensionar();document.fonts.ready.then(()=>{medirLayout();solicitar();});
+
+iniciarTelaSilenciosa();

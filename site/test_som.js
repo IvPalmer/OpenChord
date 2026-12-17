@@ -2,7 +2,8 @@
 const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
-const fonte = fs.readFileSync(require('node:path').join(__dirname, 'som.js'), 'utf8');
+const compartilhado = fs.readFileSync(require('node:path').join(__dirname, '../firmware/web/audio.js'), 'utf8');
+const fonte = compartilhado + '\n' + fs.readFileSync(require('node:path').join(__dirname, 'som.js'), 'utf8');
 async function testar(falhaBlob) {
   const mensagens = [], modulos = [], eventos = {}, memoria = new Map();
   const elementos = new Map();
@@ -46,6 +47,29 @@ async function testar(falhaBlob) {
   assert.equal(elementos.get('power').textContent, 'Sound on');
   vm.runInContext("fromWorklet({t:'error', msg:'teste'})", sandbox);
   assert.equal(elementos.get('msg').textContent, 'Core error: teste');
+  // Usa a ligação real do simulador: variante, controles e restauração continuam locais.
+  const app = fs.readFileSync(require('node:path').join(__dirname, '../firmware/web/app.js'), 'utf8');
+  const ligacao = app.slice(app.indexOf('  let midiOut ='), app.indexOf('  function fromWorklet('));
+  elementos.get('power').textContent = '';
+  sandbox.document.getElementById('bat').value = '3750';
+  sandbox.document.getElementById('jack').checked = true;
+  sandbox.document.getElementById('usb').checked = false;
+  sandbox.WASM_B64 = btoa('wasm'); sandbox.WORKLET_SRC = '// worklet';
+  const resultado = await vm.runInContext(`(async () => {
+    let ctx = null, node = null; const variant = 14, touch = false;
+    const $ = (s) => document.getElementById(s.slice(1));
+    const fromWorklet = () => {};
+    ${ligacao}
+    restaurando = true; gravarBloco(2, new Uint8Array([9]));
+    await powerOn(); return { contexto: ctx.state, node: !!node };
+  })()`, sandbox);
+  assert.equal(opcoes.processorOptions.keys, 14);
+  assert.equal(resultado.contexto, 'running'); assert.equal(resultado.node, true);
+  assert.equal(memoria.has('openchord.seq'), false);
+  assert.equal(JSON.stringify(mensagens.slice(-3)), JSON.stringify([{t:'bat',mv:3750},{t:'jack',v:1},{t:'usb',v:0}]));
+  assert.equal(elementos.get('power').textContent, 'Som ligado');
+  assert.equal(elementos.get('msg').textContent, 'Passe o mouse sobre um controle para ver o que ele faz.');
+
 }
 (async () => {
   await testar(false); await testar(true);
@@ -72,3 +96,37 @@ async function testar(falhaBlob) {
   assert.deepEqual(removidas, ['openchord.cores']);
   console.log('cores do site: leitura sem escrita e contrato de persistência passaram');
 }
+
+// A prévia usa o mesmo binário que o primeiro bloco silencioso do worklet.
+(async () => {
+  const wasm = fs.readFileSync(require('node:path').join(__dirname, '../build/sim/core.wasm'));
+  let frame = null, desenhos = 0, contextos = 0;
+  const elementos = new Map();
+  const ambiente = {
+    WebAssembly, Uint8Array, DataView, atob, btoa, Blob, console,
+    wasmBase64: wasm.toString('base64'), codigoWorklet: '',
+    window: { addEventListener() {} },
+    localStorage: { getItem() { return null; } },
+    document: { getElementById(id) { if (!elementos.has(id)) elementos.set(id, { textContent: '', addEventListener() {} }); return elementos.get(id); } },
+    AudioContext: class { constructor() { contextos++; } },
+    drawOled(fb) { frame = new Uint8Array(fb); desenhos++; },
+  };
+  vm.createContext(ambiente); vm.runInContext(fonte, ambiente);
+  await vm.runInContext('iniciarTelaSilenciosa()', ambiente);
+  assert.equal(contextos, 0);
+  assert.equal(frame.length, 1024);
+  assert.ok(frame.some((b) => b !== 0));
+  const modulo = await WebAssembly.compile(wasm), imports = {};
+  for (const imp of WebAssembly.Module.imports(modulo)) {
+    imports[imp.module] ||= {};
+    if (imp.kind === 'function') imports[imp.module][imp.name] = () => 0;
+  }
+  const instancia = await WebAssembly.instantiate(modulo, imports), e = instancia.exports;
+  e._initialize?.(); e.sim_init(7); e.sim_battery(3900); e.sim_jack(0); e.sim_usb(0); e.sim_process(128);
+  assert.deepEqual(frame, new Uint8Array(e.memory.buffer, e.sim_framebuffer(), 1024));
+  vm.runInContext('fromWorklet({t:"fb",fb:new Uint8Array(1024)})', ambiente);
+  const antes = desenhos;
+  await vm.runInContext('iniciarTelaSilenciosa()', ambiente);
+  assert.equal(desenhos, antes);
+  console.log('OLED: quadro inicial real, sem AudioContext, e transferência exclusiva para o worklet passaram');
+})().catch((e) => { console.error(e); process.exitCode = 1; });

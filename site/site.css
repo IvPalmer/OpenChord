@@ -1,91 +1,67 @@
-:root { color-scheme: light; background: #fff; color: #1d1d1f; font: 18px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, system-ui, sans-serif; }
+:root { color-scheme: light; font: 18px/1.5 'Zalando Sans', sans-serif; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 #cena { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 main, footer { position: relative; pointer-events: none; }
 section { padding: 8svh 6vw; }
-h1, h2 { font-weight: 600; letter-spacing: -.045em; line-height: 1.05; margin: 0 0 24px; }
-h1 { font-size: clamp(52px, 7vw, 96px); margin-bottom: 16px; }
+h1, h2 { line-height: 1.05; margin: 0 0 24px; }
+h1 { margin-bottom: 16px; }
 h2 { font-size: clamp(32px, 3.8vw, 48px); max-width: min(360px, 32vw); }
-p { margin: 0; max-width: min(360px, 32vw); color: #6e6e73; }
+p { margin: 0; max-width: min(360px, 32vw); color: var(--ink); }
 #inicio { height: 100svh; position: relative; padding-top: 5svh; text-align: center; }
-#inicio header p { max-width: none; }
-.inicio-legenda { position: absolute; bottom: 4svh; left: 5%; width: 90%; font-size: 15px; }
-.inicio-legenda p { max-width: none; }
-#acorde-inicio { min-height: 1.5em; color: #1d1d1f; }
+#acorde-inicio { min-height: 1.5em; color: var(--ink); }
 .capitulo { min-height: 105svh; display: flex; flex-direction: column; justify-content: center; }
 #tocar { min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; text-align: center; padding-top: 60svh; padding-bottom: 5svh; }
 .capitulo p { max-width: min(360px, 32vw); }
 #tocar p { max-width: 600px; }
 button, input, a { pointer-events: auto; }
-button { font: inherit; font-size: 14px; color: #fff; background: #9c5324; border: 0; border-radius: 24px; padding: 9px 18px; cursor: pointer; }
-button:focus-visible, input:focus-visible { outline: 2px solid #9c5324; outline-offset: 4px; }
+button { font: inherit; font-size: 14px; color: var(--ink); background: none; border: 0; border-radius: 0; padding: 9px 18px; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--rust); outline-offset: 4px; }
 #power, #cores-abrir { margin: 0; }
 #acorde { font-size: 16px; line-height: 1.1; }
 #modo, #ajuda-tocar, #msg { font-size: 14px; }
-#msg { color: #9c5324; }
-.explosao { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 13px; }
-#explode { accent-color: #9c5324; width: 120px; }
-#cores-painel { width: min(460px, 94vw); padding: 16px; background: #f5f5f7; border-radius: 18px; text-align: left; }
+#msg { color: var(--rust); }
+#explode { accent-color: var(--rust); width: 120px; }
 .cor-alvo { display: flex; gap: 5px; align-items: center; margin-bottom: 10px; font-size: 13px; }
 .cor-alvo label { width: 54px; flex-shrink: 0; }
 .cor-alvo button { padding: 0; height: 22px; width: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1px #0002; }
 .cor-alvo input { width: 30px; height: 24px; padding: 0; border: 0; background: none; }
-#dica-controle { position: fixed; z-index: 5; max-width: 280px; padding: 10px 14px; border-radius: 10px; background: #ece3d3; color: #1d1d1f; box-shadow: none; font-size: 13px; pointer-events: none; }
+#dica-controle { position: fixed; z-index: 5; max-width: 280px; padding: 10px 14px; border-radius: 10px; background: #ece3d3; color: var(--ink); box-shadow: none; font-size: 13px; pointer-events: none; }
 #etiquetas { position: fixed; inset: 0; pointer-events: none; }
-#etiquetas svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.etiqueta { position: absolute; font-size: 13px; line-height: 18px; width: 150px; color: #6e6e73; background: #ffffffde; }
-footer { padding: 30px 6vw; background: #fff; font-size: 13px; }
+footer { padding: 30px 6vw; font-size: 13px; }
 footer p { max-width: none; }
-footer small { color: #6e6e73; }
+footer small { color: var(--ink); }
 @media (max-width: 699px) {
   :root { font-size: 17px; }
   section { padding: 64svh 7vw 6svh; }
   #inicio { padding-top: 5svh; }
-  #inicio header p { font-size: 15px; }
   #tocar { padding-top: 58svh; }
-  .explosao { flex-wrap: wrap; justify-content: center; gap: 8px; }
-  .explosao label { max-width: 90px; }
-  .etiqueta { width: 140px; font-size: 11px; line-height: 15px; }
   .cor-alvo { gap: 4px; }
   .cor-alvo button { width: 20px; height: 20px; }
 }
 
 .comandos-tocar { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
 .estado-som { display: flex; flex-direction: column; min-width: 60px; max-width: 100px; }
-.separacao { display: flex; flex-direction: column; align-items: center; font-size: 11px; }
+.separacao { display: flex; flex-direction: column; align-items: center; font-size: 12px; }
 #ajuda-tocar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#cores-painel { margin-top: 12px; }
 @media (max-width: 699px) {
   .capitulo h2, .capitulo p { max-width: 100%; }
   .comandos-tocar { gap: 5px; }
-  .comandos-tocar button { font-size: 11px; padding: 8px 9px; white-space: nowrap; }
+  .comandos-tocar button { font-size: 12px; padding: 8px 9px; white-space: nowrap; }
   .estado-som { min-width: 36px; max-width: 56px; }
   #acorde { font-size: 12px; overflow-wrap: anywhere; }
-  #modo { font-size: 10px; }
+  #modo { font-size: 12px; }
   #explode { width: 62px; }
-  .separacao { font-size: 10px; }
+  .separacao { font-size: 12px; }
   #tocar { padding-left: 3vw; padding-right: 3vw; }
 }
 /* A luz retoma o PETG; o branco preserva a leitura. */
-h1, h2 { font-family: 'Sora', sans-serif; font-variation-settings: 'wdth' 105; letter-spacing: -.03em; text-wrap: balance; }
-h1 { font-size: clamp(64px, 10vw, 96px); font-weight: 750; line-height: .95; }
-h2 { font-weight: 650; }
+h1, h2 { text-wrap: balance; }
 #inicio { text-align: left; }
-#inicio header { position: absolute; left: 6vw; bottom: 14svh; max-width: 88vw; }
-#inicio header p { max-width: 360px; font-size: 17px; margin-top: 20px; }
-.inicio-legenda { left: 6vw; bottom: 4svh; width: 88vw; }
 button { transition: background-color .15s ease; }
-button:hover { background-color: #7c3f20; }
 button:disabled { opacity: .5; cursor: default; }
 ::selection { background: #83443b; color: #fff8ed; }
 input { caret-color: #83443b; }
-@media (max-width: 699px) {
-  h1 { font-size: clamp(48px, 13.8vw, 64px); font-variation-settings: 'wdth' 100; }
-  #inicio header { left: 7vw; bottom: 15svh; }
-  #inicio header p { max-width: 280px; font-size: 16px; line-height: 1.45; }
-  .inicio-legenda { left: 7vw; width: 86vw; font-size: 13px; }
-}
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 @font-face { font-family: Sora; src: url('fontes/Sora.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
 @font-face { font-family: 'Zalando Sans'; src: url('fontes/ZalandoSans.woff2') format('woff2'); font-weight: 400 500; font-display: swap; }
@@ -123,8 +99,6 @@ a:hover { color: var(--rust); }
 .callout-keys { right: 2%; top: 49%; }
 #etiquetas { z-index: 2; }
 .capitulo { background: none; }
-button { background: var(--rust); border-radius: 20px; }
-#cores-painel { background: #efddd8; box-shadow: none; }
 footer { background: var(--ground); }
 ::selection { background: var(--rust); color: var(--ground); }
 :focus-visible { outline: 2px solid var(--rust); outline-offset: 4px; }
@@ -136,7 +110,7 @@ input { accent-color: var(--rust); caret-color: var(--rust); }
   #inicio h1 { left: 5%; top: 72%; font-size: 49px; }
   #inicio .subline { left: 5%; top: 81%; font-size: 22px; white-space: normal; width: 90%; }
   #inicio .convite { left: 5%; top: 89%; font-size: 12px; white-space: normal; width: 90%; }
-  #inicio .footnote { left: 5%; top: 94%; font-size: 11px; }
+  #inicio .footnote { left: 5%; top: 94%; font-size: 12px; }
   .mobile-controls { display: block; position: absolute; top: 56%; left: 5%; padding: 0; margin: 0; list-style: none; font: 300 13px/1.8 'Overpass Mono', monospace; }
   #acorde-inicio { top: 53%; left: 5%; font-size: 13px; }
   .anotacao { font-size: 12px; }
@@ -152,11 +126,14 @@ input { accent-color: var(--rust); caret-color: var(--rust); }
 @media (min-width: 700px) and (max-width: 999px) { .anotacao span:not([class]) { max-width: 148px; } }
 @media (max-width: 699px) {
   .etiquetas-mobile { display: block; list-style: none; padding: 0; margin: 0 0 24px; color: var(--ink); font: 300 13px/1.8 'Overpass Mono', monospace; }
-  .comandos-tocar { font-size: 11px; }
+  .comandos-tocar { font-size: 12px; }
 }
-#cores-painel { font-family: 'Overpass Mono', monospace; font-weight: 300; }
 
 .anotacao span:not([class]) { left: 0; top: 0; }
 .fio { width: 1px; }
 #transparent[aria-pressed="true"] { color: var(--rust); text-decoration-style: double; }
 @media (max-width: 699px) { .comandos-tocar { flex-wrap: wrap; row-gap: 10px; } }
+
+#cores-painel { width: min(460px, 94vw); margin-top: 12px; padding: 12px 0 0; border-top: 1px solid var(--ink); background: none; border-radius: 0; box-shadow: none; text-align: left; font: 300 13px/1.5 'Overpass Mono', monospace; text-transform: lowercase; }
+#cores-painel .cor-alvo { padding-bottom: 8px; }
+@media (max-width: 699px) { footer, footer small, #modo, .separacao, .comandos-tocar, #inicio .footnote { font-size: 12px; } }

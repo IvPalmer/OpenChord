@@ -313,7 +313,7 @@ const contextoQuadro={
   window:{},location:{search:'?perf=1'},URLSearchParams,performance,console,
   pressionados:new Map(),anguloEncoder:0,joyX:0,joyY:0,direcaoOrbita:null,ajustandoOrbita:false,orbita:{target:new THREE.Vector3()},
   grosseiro:{matches:false},movimentoReduzido:{matches:false},canvas:{style:{}},pendente:false,animacaoExplosao:null,eUsuario:0,
-  solicitar(){},redimensionar(){},atualizarExplosao(){},atualizarPivos(){},
+  solicitar(){},redimensionar(){},atualizarExplosao(){},atualizarPivos(){},iniciarTelaSilenciosa(){},
   renderer:{shadowMap:{},setScissorTest(){},clear(){},setScissor(){},render(){rendersTeste++;}},
 };
 vm.createContext(contextoQuadro);

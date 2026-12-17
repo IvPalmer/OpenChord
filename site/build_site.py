@@ -39,6 +39,7 @@ try:
         '/*DADOS*/': json.dumps(base, ensure_ascii=False).replace('</', '<\\/'),
         '/*CORES*/': cores.read_text(encoding='utf-8'),
         '/*MONTAGEM*/': (site / 'montagem.js').read_text(encoding='utf-8'),
+        '/*AUDIO*/': (cores.parent / 'audio.js').read_text(encoding='utf-8'),
         '/*SOM*/': (site / 'som.js').read_text(encoding='utf-8'),
         '/*TOCAR*/': (site / 'tocar.js').read_text(encoding='utf-8'),
         '/*ANIMACAO*/': (site / 'animacao.js').read_text(encoding='utf-8'),
