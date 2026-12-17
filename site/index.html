@@ -5,26 +5,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenChord</title>
-<meta name="claude:search" content="Apresentação do OpenChord, um sintetizador de acordes de bolso com firmware aberto. Role para acompanhar a montagem em 3D, das peças internas às teclas. A página tem fundo escuro quente, textos curtos e um aparelho que se monta ao rolar.">
+<meta name="claude:search" content="OpenChord é um sintetizador de acordes de bolso com firmware aberto. Toque no aparelho 3D na abertura ou no fim da página. Role para abrir o gabinete e conhecer o processador, o circuito de som, a energia e os controles. A apresentação usa fundo branco, iluminação de estúdio e etiquetas nas peças.">
 <style>/*CSS*/</style>
 </head>
 <body>
 <canvas id="cena" aria-label="Modelo tridimensional do OpenChord, da vista explodida ao aparelho montado"></canvas>
 <main>
-<section class="introducao"><h1>OpenChord</h1><p>Sintetizador de acordes de bolso, com firmware aberto. Ele se monta enquanto você rola, e no fim dá para tocar.</p><a class="rolar" href="#montagem">Role para montar ↓</a></section>
+<section id="inicio"><header><h1>OpenChord</h1><p>Sintetizador de acordes de bolso, com firmware aberto.</p></header><div class="inicio-legenda"><p class="convite">Toque nas teclas. Role para ver por dentro.</p><p id="acorde-inicio" aria-live="polite"></p></div></section>
 <div id="montagem">
-<section class="capitulo" id="casco"><h2>O casco</h2><p>O casco impresso abriga as torres para os parafusos M2 e as aberturas das portas.</p></section>
-<section class="capitulo" id="energia"><h2>Energia</h2><p>A entrada USB-C, o MH-CD42, a LiPo e a chave ficam no fundo do gabinete.</p></section>
-<section class="capitulo" id="som"><h2>O caminho do som</h2><p>O PCM5102 e o TDA1308 dividem o fundo com o multiplexador e os jacks de áudio e MIDI.</p></section>
-<section class="capitulo" id="cerebro"><h2>ESP32-P4</h2><p>A DEV-KIT da Waveshare roda o firmware: o mesmo núcleo que alimenta o simulador web.</p></section>
-<section class="capitulo" id="controles"><h2>Os controles</h2><p>O bloco de teclas, o encoder, o alto-falante, as funções e a OLED se unem à tampa antes do fechamento.</p></section>
-<section class="capitulo" id="tampa"><h2>Fechar a tampa</h2><p>Quatro parafusos M2 prendem a tampa aos cantos do casco.</p></section>
-<section class="capitulo" id="teclas"><h2>O último encaixe</h2><p>As sete capas entram nas hastes das chaves, e o knob encaixa no eixo do encoder.</p></section>
+<section class="capitulo" id="por-dentro"><h2>Por dentro</h2><p>O casco e a tampa impressos abrigam as placas, a bateria e os controles. Abra o conjunto para acompanhar o circuito.</p></section>
+<section class="capitulo" id="cerebro"><h2>O núcleo do instrumento.</h2><p>O ESP32-P4, na DEV-KIT da Waveshare, roda o firmware. Nesta página, o mesmo núcleo da placa toca compilado para WebAssembly.</p></section>
+<section class="capitulo" id="som"><h2>Do digital ao som.</h2><p>O PCM5102 faz a conversão digital para analógico. O TDA1308 atende o fone; o gabinete reúne o alto-falante e os jacks de áudio e MIDI.</p></section>
+<section class="capitulo" id="energia"><h2>Energia no gabinete.</h2><p>A LiPo fica no fundo, junto do MH-CD42 de carga. A entrada USB-C e a chave liga/desliga ficam acessíveis pelas paredes.</p></section>
+<section class="capitulo" id="controles"><h2>Teclas, joystick e encoder.</h2><p>Chaves MX com capas impressas, joystick KY-023 e encoder KY-040 formam os controles. A OLED e os botões de função completam a interface.</p></section>
 </div>
 <section id="tocar"><h2>Toque</h2><div id="acorde" aria-live="polite"></div><p id="modo">ACORDE</p>
 <button id="power" type="button">Ligar o som</button><p id="ajuda-tocar"></p><p id="msg" role="status"></p>
-<div class="explosao"><button id="explodir" type="button">Explodir</button><label for="explode">Separação das peças</label><input id="explode" type="range" min="0" max="1" step="0.01" value="0"></div></section>
+<div class="explosao"><button id="explodir" type="button">Explodir</button><label for="explode">Separação das peças</label><input id="explode" type="range" min="0" max="1" step="0.01" value="0"></div><button id="cores-abrir" type="button" aria-expanded="false" aria-controls="cores-painel">Cores</button><div id="cores-painel" hidden><div id="cores-alvos"></div><button id="cores-padrao" type="button">Cores do modelo</button></div></section>
 </main>
+<div id="etiquetas" aria-hidden="true"></div>
 <div id="dica-controle" role="tooltip" hidden></div>
 <footer><p>OpenChord, projeto aberto de sintetizador de acordes.</p><small>three.js e OrbitControls: licença MIT, © 2010–2024 three.js authors. Texto completo no código desta página.</small></footer>
 <script type="module">

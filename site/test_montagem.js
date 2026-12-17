@@ -41,5 +41,27 @@ for (const t of [0, .25, .5, 1]) for (const e of [0, .3, 1]) {
   const v = explosao(t, e);
   check(v >= e && v >= 1 - t && (v === e || v === 1 - t), 'máximo do scroll e do usuário');
 }
+const { CENAS, ETIQUETAS, interpolar } = require('./montagem.js');
+const modelo = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const ids = [...modelo.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+check(new Set(ids).size === ids.length, 'ids únicos em todo o HTML');
+for (const cena of CENAS) {
+  check(ids.filter((id) => id === cena.id).length === 1, `${cena.id}: seção única no HTML`);
+  for (const nome of cena.pecas) check(cfg.objetos.some((o) => o.nome === nome), `${nome}: foco existe no CAD`);
+}
+for (const nome of Object.keys(ETIQUETAS)) check(cfg.objetos.some((o) => o.nome === nome), `${nome}: etiqueta existe no CAD`);
+for (let i = 1; i < CENAS.length - 1; i++) {
+  const antes = interpolar(i - 1e-6), limite = interpolar(i), depois = interpolar(i + 1e-6);
+  for (const chave of ['aberto', 'casco', 'azimute', 'elevacao']) {
+    check(Math.abs(antes[chave] - limite[chave]) < 1e-6 && Math.abs(depois[chave] - limite[chave]) < 1e-6, `${chave}: continuidade no limite ${i}`);
+  }
+  for (const nome of nomes) check(Math.abs(antes.foco[nome] - depois.foco[nome]) < 1e-6, `${nome}: foco contínuo`);
+}
+for (let i = 0; i < CENAS.length; i++) {
+  const estado = interpolar(i);
+  check(estado.aberto === CENAS[i].aberto && estado.casco === CENAS[i].casco, 'valores exatos nos centros das cenas');
+  check(Object.values(estado.foco).every((f) => f >= .2 && f <= 1), 'opacidade limitada');
+}
+check(interpolar(-10).aberto === 0 && interpolar(100).aberto === 0, 'extremos montados');
 console.log(`montagem: ${n} verificações, ${falhas} falhas`);
 process.exit(falhas ? 1 : 0);

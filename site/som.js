@@ -121,6 +121,7 @@ function fromWorklet(m) {
   else if (m.t === 'dbg') {
     d = m.d; chord = m.chord; sounds = m.sounds;
     document.getElementById('acorde').textContent = d[47] ? chord : '';
+    document.getElementById('acorde-inicio').textContent = d[47] ? chord : '';
     document.getElementById('modo').textContent = MODES[d[38]] || '';
     for (let i = 0; i < 7; i++) objetos.get(`tecla_${i + 1}`).grupo.traverse((mesh) => {
       if (mesh.isMesh) { mesh.material.emissive.set('#e0805f'); mesh.material.emissiveIntensity = d[62] & (1 << i) ? .22 : 0; }

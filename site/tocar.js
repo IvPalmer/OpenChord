@@ -1,8 +1,10 @@
 const tocar = document.getElementById('tocar');
 const grosseiro = matchMedia('(pointer: coarse)');
-function tocarVisivel(minimo = 0) {
-  const r = tocar.getBoundingClientRect();
-  return Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top)) > innerHeight * minimo;
+function tocarVisivel(minimo = .5) {
+  return ['inicio', 'tocar'].some((id) => {
+    const r = document.getElementById(id).getBoundingClientRect();
+    return Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top)) >= innerHeight * minimo;
+  });
 }
 const dica = document.getElementById('dica-controle');
 const dedos = new Map(), pressionados = new Map();
@@ -28,6 +30,7 @@ function valorExplosao(v) {
 }
 range.addEventListener('input', () => { animacaoExplosao = null; valorExplosao(+range.value); });
 document.getElementById('explodir').addEventListener('click', () => {
+  if (movimentoReduzido.matches) { animacaoExplosao = null; valorExplosao(eUsuario > .5 ? 0 : 1); return; }
   animacaoExplosao = { inicio: performance.now(), de: eUsuario, para: eUsuario > .5 ? 0 : 1 };
   solicitar();
 });
@@ -213,6 +216,7 @@ addEventListener('blur', () => {
 });
 function ajudaTocar() {
   document.getElementById('ajuda-tocar').textContent = grosseiro.matches ? 'Toque nas teclas; vários dedos valem. Arraste o joystick e gire o knob.' : 'Toque no modelo ou use 1–7, Z/X/C, A/S, D, setas e Enter/Espaço.';
+  document.querySelector('.convite').textContent = grosseiro.matches ? 'Toque nas teclas com os dedos. Role para ver por dentro.' : 'Toque nas teclas. Role para ver por dentro.';
   solicitar();
 }
 grosseiro.addEventListener('change', ajudaTocar);
