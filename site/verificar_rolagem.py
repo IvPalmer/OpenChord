@@ -333,10 +333,22 @@ async def testar_sim_palco(browser, base, artefato, largura, altura):
             frame = page.main_frame
         assert frame, 'Iframe de simulador ausente'
         await frame.wait_for_selector('#tela-cheia')
+        await frame.wait_for_function('window.__simPalco')
+        assert await frame.evaluate('document.documentElement.scrollWidth<=innerWidth'), 'Estouro horizontal'
+        assert await frame.locator('.top').count() == 0 or not await frame.locator('.top').is_visible(), 'Menu superior visível'
+        normal = await frame.locator('#device').bounding_box()
+        vw0,vh0 = await frame.evaluate('[innerWidth,innerHeight]')
+        if altura>largura:
+            assert normal['width']/vw0>=.94 and normal['height']/vh0>=.85, 'Vertical não preenche tela'
+            claras=await frame.locator('#keys .key.branca').all()
+            for tecla_clara in claras:
+                assert (await tecla_clara.bounding_box())['height']/vh0>=.30, 'Tecla clara pequena'
+        else:
+            assert normal['height']/vh0>=.90, 'Largo não preenche altura'
         await frame.locator('#tela-cheia').click()
         await frame.wait_for_function('window.__simPalco?.().ativo')
         await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
-        for seletor in ['header','.top-actions','#debug','.abas']:
+        for seletor in ['#debug','.abas']:
             assert not await frame.locator(seletor).first.is_visible(), seletor+' visível'
         b = await frame.locator('#device').bounding_box()
         vw,vh = await frame.evaluate('[innerWidth,innerHeight]')
@@ -354,9 +366,10 @@ async def testar_sim_palco(browser, base, artefato, largura, altura):
             assert await frame.evaluate('__simPalco().ultimaTecla') == 0, 'Toque não alcançou a tecla'
         finally:
             await toque.send('Input.dispatchTouchEvent', {'type':'touchEnd','touchPoints':[]})
-        await frame.locator('#sim-palco-sair').click()
+        await frame.locator('#tela-cheia').click()
         await frame.wait_for_function('!__simPalco().ativo')
-        assert await frame.locator('header').is_visible(), 'Saída não restaurou cabeçalho'
+        assert await frame.locator('#tela-cheia').get_attribute('aria-label') == 'Tela cheia', 'Ícone não restaurado'
+        assert await frame.evaluate('document.documentElement.scrollWidth<=innerWidth'), 'Estouro após saída'
         assert await frame.locator('#debug').is_visible(), 'Saída não restaurou debug'
         if artefato:
             await page.wait_for_function("!document.documentElement.classList.contains('palco-moldura')")
@@ -376,6 +389,7 @@ async def executar(base, args):
             for artefato in (False, True):
                 for largura, altura in [(390, 844), (844, 390)]:
                     await testar_palco(browser, base, artefato, largura, altura)
+                for largura, altura in [(390,844),(360,640),(844,390),(1440,900)]:
                     await testar_sim_palco(browser, base, artefato, largura, altura)
         finally:
             await browser.close()

@@ -2,28 +2,25 @@
 (() => {
   const $=s=>document.querySelector(s),raiz=document.documentElement,power=$('#power');
   let ativo=false,y=0,altura='',foco=null,fullscreen=false;
-  const entrada=document.createElement('button');entrada.id='tela-cheia';entrada.textContent='Tela cheia';entrada.type='button';$('.top-actions').append(entrada);
-  const pilula=document.createElement('div');pilula.id='sim-palco';
-  pilula.innerHTML='<button type="button" id="sim-palco-som">Ligar o som</button><button type="button" id="sim-palco-sair" aria-label="Sair da tela cheia">✕</button>';
-  document.body.append(pilula);
+  const entrada=document.createElement('button');entrada.id='tela-cheia';entrada.type='button';
+  const icone=sair=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="${sair?'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5':'M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5'}"/></svg>`;
+  const atualizarIcone=()=>{entrada.innerHTML=icone(ativo);entrada.setAttribute('aria-label',ativo?'Sair da tela cheia':'Tela cheia');};
+  document.querySelector('.device-wrap').append(entrada);atualizarIcone();
   const avisar=()=>{if(parent!==window)parent.postMessage({tipo:'openchord.palco',ativo},'*');};
   const ajustar=()=>dispatchEvent(new Event('resize'));
   function sair(voltar=true){
-    if(!ativo)return;ativo=false;raiz.classList.remove('sim-palco');document.body.style.minHeight=altura;
+    if(!ativo)return;ativo=false;atualizarIcone();raiz.classList.remove('sim-palco');document.body.style.minHeight=altura;
     dispatchEvent(new Event('blur'));avisar();ajustar();scrollTo({top:y,behavior:'instant'});foco?.focus({preventScroll:true});
     if(fullscreen&&document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});fullscreen=false;
     if(voltar&&history.state?.simPalco)history.back();
   }
   entrada.addEventListener('click',()=>{
-    if(ativo)return;y=scrollY;altura=document.body.style.minHeight;foco=document.activeElement;
+    if(ativo){sair();return;}y=scrollY;altura=document.body.style.minHeight;foco=document.activeElement;
     document.body.style.minHeight=raiz.scrollHeight+'px';history.pushState({...history.state,simPalco:true},'');
-    ativo=true;raiz.classList.add('sim-palco');avisar();if(!power.classList.contains('on'))power.click();
+    ativo=true;atualizarIcone();raiz.classList.add('sim-palco');avisar();if(!power.classList.contains('on'))power.click();
     try{raiz.requestFullscreen?.()?.then(()=>{if(ativo)fullscreen=true;else document.exitFullscreen?.().catch(()=>{});}).catch(()=>{});}catch(_){/* Iframe sem permissão: layout fixo permanece. */}
     ajustar();$('#device').setAttribute('tabindex','-1');$('#device').focus({preventScroll:true});
   });
-  $('#sim-palco-sair').addEventListener('click',()=>sair());$('#sim-palco-som').addEventListener('click',()=>power.click());
-  const sincronizar=()=>{$('#sim-palco-som').textContent=power.textContent;};
-  new MutationObserver(sincronizar).observe(power,{childList:true,characterData:true,subtree:true});sincronizar();
   addEventListener('keydown',e=>{if(ativo&&e.key==='Escape'){e.preventDefault();sair();}});
   addEventListener('popstate',()=>sair(false));
   document.addEventListener('fullscreenchange',()=>{if(ativo&&fullscreen&&!document.fullscreenElement)sair();});
