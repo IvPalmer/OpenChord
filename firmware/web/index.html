@@ -44,7 +44,8 @@
     <tr><td>setas</td><td>joystick. Modos de acorde: o que o modo do joystick (menu JOYSTICK) dá a cada direção: tipo do acorde, empréstimo de outra escala ou tensões (as 8 direções do modo aparecem com o mouse ou o dedo no joystick), com a tecla apertada ou sobre o acorde em hold; em hold, a direção fica até a próxima. No expressão, bend, vibrato e filtro no acorde. Modo nota: ←→ bend, ↑ vibrato</td></tr>
     <tr><td><kbd>Enter</kbd></td><td>clique do joystick: STOP (solta o acorde em hold, as notas, o arpejo e o repeat). Com uma tecla apertada e o joystick numa direção: trava na tecla o acorde dessa direção, no modo do joystick; no centro, destrava. Segurando <kbd>C</kbd> (MODO): tap tempo (2 toques já valem). No LOOP, o transporte: arma, fecha o loop, soma na trilha, toca; segurar 0,5 s: para. No SEQ, o transporte (ao soltar): toca, grava ao vivo, volta a tocar; segurar 0,5 s: para (parado: passo a passo); com HOLD: liga; com SOM: pausa</td></tr>
     <tr><td><kbd>A</kbd> / <kbd>S</kbd></td><td>encoder, sempre (com ou sem tecla, em qualquer modo): tom. Segurando <kbd>D</kbd> (apertar o encoder): escala</td></tr>
-    <tr><td><kbd>D</kbd> clique</td><td>menu: clique abre e entra, <kbd>A</kbd>/<kbd>S</kbd> navegam ou mudam, segurar <kbd>D</kbd> 0,5 s volta. TOCAR: tom, escala, modo, hold, volume, oitavas. ACORDE: condução, baixo, 2 teclas, a oitava, a inversão e a trava de cada tecla, limpar travas. MODO: strum, arp, repeat, seq. TEMPO: bpm, tap, clock out (MIDI, 24 PPQN). SOM: som e brilho de cada camada, 7 favoritos. LOOP: transporte, trilha, nível, mudo, pan, compassos, desfazer, apagar. JOYSTICK: o modo do joystick. PRESET: carregar e gravar P1–P4. SISTEMA: escurecer, dormir, bateria, USB</td></tr>
+    <tr><td><kbd>D</kbd> clique</td><td>menu: clique abre e entra, <kbd>A</kbd>/<kbd>S</kbd> navegam ou mudam. TOCAR: tom, escala, modo, hold, volume, oitavas. ACORDE: condução, baixo, 2 teclas, a oitava, a inversão e a trava de cada tecla, limpar travas. MODO: strum, arp, repeat, seq. TEMPO: bpm, tap, clock out (MIDI, 24 PPQN). SOM: som e brilho de cada camada, 7 favoritos. LOOP: transporte, trilha, nível, mudo, pan, compassos, desfazer, apagar. JOYSTICK: o modo do joystick. PRESET: carregar e gravar P1–P4. SISTEMA: escurecer, dormir, bateria, USB</td></tr>
+    <tr><td>voltar do menu</td><td>segure <kbd>D</kbd> (o clique do encoder) 0,5 s, sem girar: volta um nível; no primeiro, fecha o menu. Parado, o menu fecha sozinho em 8 s</td></tr>
     <tr><td><kbd>Z</kbd> HOLD</td><td>toque: HOLD liga/desliga. Segurar + encoder: volume. Segurar + <kbd>1</kbd>…<kbd>4</kbd>: preset P1–P4 (grave no menu PRESET)</td></tr>
     <tr><td><kbd>X</kbd> SOM</td><td>toque: próximo som da camada do modo. Segurar + encoder: brilho. Segurar + <kbd>1</kbd>…<kbd>7</kbd>: som favorito (configure no menu SOM)</td></tr>
     <tr><td><kbd>C</kbd> MODO</td><td>toque: próximo modo (o acorde em hold continua). Segurar + <kbd>1</kbd>…<kbd>7</kbd>: ACORDE, NOTA, STRUM, ARP, REPEAT, SEQ, LOOP. Segurar + encoder: parâmetro do modo (oitava do acorde ou das notas, velocidade do strum, divisão do arp e do repeat; no SEQ, o passo; no LOOP, a trilha). Segurar + <kbd>Enter</kbd> em ritmo: tap tempo</td></tr>
@@ -154,6 +155,11 @@
         <span id="midi-clock"></span>
       </div>
       <ol class="midi-log" id="midi-log"></ol>
+    </section>
+
+    <section>
+      <h3>Memória <small>guardada neste navegador, como a NVS da placa</small></h3>
+      <button id="restaurar" class="restaurar">Restaurar padrão</button>
     </section>
   </aside>
 </main>
