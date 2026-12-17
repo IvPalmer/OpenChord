@@ -10,6 +10,8 @@ a leitura completa do manual, do código do site e dos clones (issue #1).
   (comprada).
 - O firmware roda no simulador web e compila para a placa (issue #5); ainda não foi testado no
   hardware.
+- USB-C da caixa composta (issue #7): serial com logs e atualização (com rollback), áudio UAC2 de
+  48 kHz e MIDI ao lado do TRS; testada só no host e no simulador.
 
 ## Mapa
 
@@ -19,8 +21,8 @@ a leitura completa do manual, do código do site e dos clones (issue #1).
 | `docs/research/2026-12-15-site-e-simulador.md` | Código do simulador da home, do Companion App e do updater |
 | `docs/research/2026-12-15-clones.md` | LoChord, brickchord, BRKCHRD e PiChord: o que cada um ensina e o que a licença permite |
 | `docs/research/2026-12-15-benchmark-p4-daisy.md` | Benchmark de DSP sem hardware: carga completa no ESP32-P4 contra o Daisy Seed (código em `bench/dsp/`) |
-| `docs/plans/2026-12-16-firmware.md` | Firmware: núcleo portátil em C++, simulador web (WASM) com painel de depuração, camada ESP-IDF, presets P1–P4, energia (escurecer, repouso, bateria), modos do joystick (empréstimo, tensões, expressão), looper de 4 trilhas com mixer, sequenciador de 16 passos de acorde, pinos e o que conferir na placa |
-| `firmware/` | Código do firmware; `make sim` gera o simulador, `make test` roda os testes, `make esp` compila para a placa |
+| `docs/plans/2026-12-16-firmware.md` | Firmware: núcleo portátil em C++, simulador web (WASM) com painel de depuração, camada ESP-IDF, presets P1–P4, energia (escurecer, repouso, bateria), modos do joystick (empréstimo, tensões, expressão), looper de 4 trilhas com mixer, sequenciador de 16 passos de acorde, USB composta (serial, áudio, MIDI, atualização e partições), pinos e o que conferir na placa |
+| `firmware/` | Código do firmware; `make sim` gera o simulador, `make test` roda os testes, `make esp` compila para a placa, `make update PORT=...` atualiza pela USB-C da caixa |
 | `docs/plans/2026-12-15-plataforma.md` | Comparação de plataformas; decisão de 2026-12-16 pelo ESP32-P4 |
 | `docs/plans/2026-12-15-modelo-3d.md` | Modelo 3D paramétrico (CadQuery): lista de peças, cotas com fonte, achados, decisões e pendências do gabinete. Arranjo v2l (escolhido em 2026-12-16): acordes em 7 chaves MX Redragon num bloco (1-3-5-7 na frente, 2-4-6 atrás), funções e OLED numa fileira atrás do bloco, encoder atrás do joystick; folga mínima de 1,5 entre corpos; só parafusos M2 avulsos, 4 na tampa (torre suspensa no canto de trás à direita); pinagem do header conferida contra a imagem "Pin Definitions"; áudio PCM5102 → TDA1308, energia MH-CD42 sem OR; caixa 143,78 × 116,91 × 32,4 |
 | `hardware/cad/` | Código do modelo; `exports/visualizador.html` abre o 3D interativo no navegador |
