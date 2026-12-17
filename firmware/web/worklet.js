@@ -34,11 +34,12 @@ class OpenChordProcessor extends AudioWorkletProcessor {
       .catch((err) => this.port.postMessage({ t: 'error', msg: String(err) }));
   }
 
+  // Strings do núcleo, em UTF-8 (as legendas têm acentos). O escopo do worklet pode não ter TextDecoder.
   str(ptr) {
     const u8 = new Uint8Array(this.mem.buffer);
     let s = '';
-    while (u8[ptr]) s += String.fromCharCode(u8[ptr++]);
-    return s;
+    while (u8[ptr]) s += '%' + u8[ptr++].toString(16).padStart(2, '0');
+    return decodeURIComponent(s);
   }
 
   // stores: [sons, presets], os blocos que a página guardou (localStorage), lidos pelo aparelho ao
