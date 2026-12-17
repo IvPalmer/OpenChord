@@ -3,15 +3,15 @@
 body { margin: 0; }
 #cena { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 main, footer { position: relative; pointer-events: none; }
-section { padding: 8svh 6vw; }
+section > .pagina { position: relative; padding: 8svh 6vw; }
 h1, h2 { line-height: 1.05; margin: 0 0 24px; }
 h1 { margin-bottom: 16px; }
 h2 { font-size: clamp(32px, 3.8vw, 48px); max-width: min(360px, 32vw); }
 p { margin: 0; max-width: min(360px, 32vw); color: var(--ink); }
-#inicio { height: 100svh; position: relative; padding-top: 5svh; text-align: center; }
-#acorde-inicio { min-height: 1.5em; color: var(--ink); }
-.capitulo { min-height: 105svh; display: flex; flex-direction: column; justify-content: center; }
-#tocar { min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; text-align: center; padding-top: 60svh; padding-bottom: 5svh; }
+#inicio > .pagina { height: 100dvh; padding-top: 5svh; text-align: center; }
+#acorde-inicio { min-width: 1em; min-height: 1.5em; color: var(--ink); }
+.capitulo > .pagina { min-height: 105dvh; display: flex; flex-direction: column; justify-content: center; }
+#tocar > .pagina { min-height: 100dvh; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; text-align: center; padding-top: 60svh; padding-bottom: 5svh; }
 .capitulo p { max-width: min(360px, 32vw); }
 #tocar p { max-width: 600px; }
 button, input, a { pointer-events: auto; }
@@ -28,14 +28,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--rust); outl
 .cor-alvo input { width: 30px; height: 24px; padding: 0; border: 0; background: none; }
 #dica-controle { position: fixed; z-index: 5; max-width: 280px; padding: 10px 14px; border-radius: 10px; background: #ece3d3; color: var(--ink); box-shadow: none; font-size: 13px; pointer-events: none; }
 #etiquetas { position: fixed; inset: 0; pointer-events: none; }
-footer { padding: 30px 6vw; font-size: 13px; }
+footer > .pagina { padding: 30px 6vw; font-size: 13px; }
 footer p { max-width: none; }
 footer small { color: var(--ink); }
 @media (max-width: 699px) {
   :root { font-size: 17px; }
-  section { padding: 64svh 7vw 6svh; }
-  #inicio { padding-top: 5svh; }
-  #tocar { padding-top: 58svh; }
+  section > .pagina { padding: 53svh 7vw 6svh; }
+  #inicio > .pagina { padding-top: 5svh; }
+  #tocar > .pagina { padding-top: 58svh; }
   .cor-alvo { gap: 4px; }
   .cor-alvo button { width: 20px; height: 20px; }
 }
@@ -53,11 +53,11 @@ footer small { color: var(--ink); }
   #modo { font-size: 12px; }
   #explode { width: 62px; }
   .separacao { font-size: 12px; }
-  #tocar { padding-left: 3vw; padding-right: 3vw; }
+  #tocar > .pagina { padding-left: 3vw; padding-right: 3vw; }
 }
 /* A luz retoma o PETG; o branco preserva a leitura. */
 h1, h2 { text-wrap: balance; }
-#inicio { text-align: left; }
+#inicio > .pagina { text-align: left; }
 button { transition: background-color .15s ease; }
 button:disabled { opacity: .5; cursor: default; }
 ::selection { background: #83443b; color: #fff8ed; }
@@ -71,8 +71,8 @@ body { background: var(--ground); }
 body::before { display: none; }
 p, footer small { color: var(--ink); }
 h1, h2, .nav-wordmark { font-family: Sora, sans-serif; font-variation-settings: normal; font-weight: 700; letter-spacing: -.04em; }
-#inicio { height: 100svh; padding: 0; }
-#inicio h1, #inicio > p, #inicio nav a, #inicio .nav-links, .device-region { position: absolute; margin: 0; max-width: none; }
+#inicio > .pagina { height: 100dvh; padding: 0; }
+#inicio h1, #inicio p, #inicio nav a, #inicio .nav-links, .device-region { position: absolute; margin: 0; max-width: none; }
 .nav-wordmark { left: 2.86%; top: 1.56%; font-size: calc(46 * var(--scale)); line-height: 1.05; }
 .nav-links { left: 67.71%; top: 1.37%; width: 30.73%; display: flex; justify-content: space-between; font-size: calc(28 * var(--scale)); line-height: 1.6; }
 #inicio .nav-links a { position: static; }
@@ -85,8 +85,8 @@ a:hover { color: var(--rust); }
 #inicio .footnote { left: 64.84%; top: 93.16%; font: 300 calc(23 * var(--scale))/1.05 'Overpass Mono', monospace; white-space: nowrap; }
 #acorde-inicio { left: 48%; top: 74%; font: 300 calc(20 * var(--scale))/1 'Overpass Mono', monospace; }
 .mobile-controls { display: none; }
-.anotacao { color: #0c0b0b; opacity: 1; position: fixed; inset: 0; pointer-events: none; font: 300 calc(25 * var(--scale))/1.2 'Overpass Mono', monospace; }
-.anotacao[hidden] { display: none; }
+.anotacao { visibility: hidden; color: #0c0b0b; opacity: 1; position: fixed; inset: 0; pointer-events: none; font: 300 calc(25 * var(--scale))/1.2 'Overpass Mono', monospace; }
+
 .anotacao span { position: absolute; white-space: pre; }
 .fio { position: absolute; border-top: 1px solid var(--ink); height: 0; transform-origin: left center; }
 .ponto { position: absolute; width: 9px; height: 9px; background: var(--rust); border-radius: 50%; transform: translate(-50%, -50%); }
@@ -97,14 +97,14 @@ a:hover { color: var(--rust); }
 .callout-joystick { left: 4.7%; top: 54.9%; }
 .callout-screen { right: 5%; top: 25.4%; }
 .callout-keys { right: 2%; top: 49%; }
-#etiquetas { z-index: 2; }
+#etiquetas { z-index: 2; overflow: clip; }
 .capitulo { background: none; }
-footer { background: var(--ground); }
+
 ::selection { background: var(--rust); color: var(--ground); }
 :focus-visible { outline: 2px solid var(--rust); outline-offset: 4px; }
 input { accent-color: var(--rust); caret-color: var(--rust); }
 @media (max-width: 699px) {
-  #inicio { min-height: 100svh; height: 100svh; }
+  #inicio > .pagina { min-height: 100dvh; height: 100dvh; }
   .nav-wordmark { font-size: 23px; left: 5%; top: 2%; }
   .nav-links { left: 5%; top: 7%; width: 90%; font-size: 15px; }
   #inicio h1 { left: 5%; top: 72%; font-size: 49px; }
@@ -125,7 +125,7 @@ input { accent-color: var(--rust); caret-color: var(--rust); }
 #acorde { font: inherit; }
 @media (min-width: 700px) and (max-width: 999px) { .anotacao span:not([class]) { max-width: 148px; } }
 @media (max-width: 699px) {
-  .etiquetas-mobile { display: block; list-style: none; padding: 0; margin: 0 0 24px; color: var(--ink); font: 300 13px/1.8 'Overpass Mono', monospace; }
+  .etiquetas-mobile { display: flex; flex-wrap: wrap; gap: 0 14px; list-style: none; padding: 0; margin: 0 0 12px; color: var(--ink); font: 300 13px/1.8 'Overpass Mono', monospace; }
   .comandos-tocar { font-size: 12px; }
 }
 
@@ -143,11 +143,32 @@ input { accent-color: var(--rust); caret-color: var(--rust); }
 #inicio nav { position:absolute; top:0; left:0; width:100%; height:9%; }
 #inicio nav .nav-wordmark { top:17%; }
 #inicio nav .nav-links { top:15%; }
+@media (max-width:699px) and (min-height:651px) {
+  #inicio nav .nav-links { top:62%; }
+  #inicio h1 { font-size:min(49px, 14vw, 7svh); }
+  #inicio .subline { font-size:min(22px, 4.8vw); }
+}
 
 @media (max-width:699px) and (max-height:650px) {
-  #inicio h1 { top:72%; font-size:clamp(28px,8vw,40px); }
-  #inicio .subline { top:82%; font-size:16px; }
+  #inicio h1 { top:72%; font-size:min(8.5svh, 10vw, 40px); }
+  #inicio .subline { top:82%; font-size:min(16px, 4.8vw, 5svh); }
   #inicio .convite { top:89%; }
   #inicio .footnote { display:none; }
   .mobile-controls { display:none; }
+}
+
+
+/* As seções guardam a altura e as âncoras nativas. Só o conteúdo visual
+   acompanha a câmera. Antes do primeiro quadro vale o fluxo normal. */
+/* A página controla a compensação de altura. Evita também o rebote nos
+   extremos e a transferência do gesto para a janela que contém o iframe. */
+html { overflow-x: clip; overflow-anchor: none; overscroll-behavior-y: none; }
+html[data-retorno] body { opacity: 0; }
+.sincronizado :is(section, footer) { height: var(--altura); }
+.sincronizado .pagina { position: fixed; inset: 0 0 auto; }
+.pagina[data-inativa] :is(a, button, input) { pointer-events: none; }
+
+.fio, .ponto, .colchete { left: 0; top: 0; }
+@media (max-width:699px) {
+  .capitulo h2 { font-size: clamp(24px, 5svh, 32px); margin-bottom: 12px; }
 }
