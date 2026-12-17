@@ -31,10 +31,11 @@ cena.add(principal);
 const chao = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.ShadowMaterial({ opacity: .2 }));
 chao.position.z = -3.2; chao.receiveShadow = true; cena.add(chao);
 function acabamento(c, nome) {
-  if (c === 'metal') return { metalness: 1, roughness: .3 };
+  if (c === 'metal') return { metalness: .85, roughness: .43 };
   if (c === 'metal_dark') return { metalness: .8, roughness: .55 };
   if (c === 'gold') return { metalness: 1, roughness: .25 };
-  if (c.startsWith('pcb_')) return { roughness: .36, clearcoat: .4 };
+  if (nome === 'knob_encoder' && c !== 'metal') return { roughness: .58, clearcoat: .12 };
+  if (c.startsWith('pcb_')) return { roughness: .3, clearcoat: .5 };
   if (c === 'glass' || c === 'screen') return { roughness: .12, clearcoat: .65 };
   if (/^tecla_/.test(nome) && /^plastic_(white|black)$/.test(c)) return { roughness: .32, clearcoat: .3 };
   if (/^(case|case_top|fn_)/.test(c)) return { roughness: .45, clearcoat: .25 };
@@ -52,10 +53,21 @@ for (const objeto of cfg.objetos) {
     const inteiros = new Int16Array(binario(malha.p));
     const posicoes = Float32Array.from(inteiros, (v) => v / cfg.escala);
     const indices = malha.i32 ? new Uint32Array(binario(malha.i)) : new Uint16Array(binario(malha.i));
-    const geometria = new THREE.BufferGeometry();
+    let geometria = new THREE.BufferGeometry();
     geometria.setAttribute('position', new THREE.BufferAttribute(posicoes, 3));
     geometria.setIndex(new THREE.BufferAttribute(indices, 1));
-    geometria.computeVertexNormals();
+    geometria = geometria.toNonIndexed();
+    if (objeto.nome === 'ky023' && malha.c === 'plastic_black') {
+      const pontos = geometria.attributes.position.array, capa = OpenChordGeometria.capa(pontos), restantes = [];
+      for (let i = 0; i < pontos.length; i += 9) {
+        if ([2, 5, 8].every((k) => pontos[i + k] >= capa.base - .001)) continue;
+        restantes.push(...pontos.slice(i, i + 9));
+      }
+      geometria.dispose(); geometria = new THREE.BufferGeometry();
+      geometria.setAttribute('position', new THREE.Float32BufferAttribute(restantes, 3));
+      grupo.userData.capa = capa;
+    }
+    geometria.setAttribute('normal', new THREE.BufferAttribute(OpenChordGeometria.normais(geometria.attributes.position.array), 3));
     const cor = new THREE.Color().setRGB(...malha.cor, THREE.SRGBColorSpace);
     const material = new THREE.MeshPhysicalMaterial({ color: cor, ...acabamento(malha.c, objeto.nome), opacity: malha.a, transparent: malha.a < 1, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geometria, material);
@@ -63,9 +75,37 @@ for (const objeto of cfg.objetos) {
     mesh.userData = { nome: objeto.nome, corCAD: cor.clone(), corEscolhida: cor.clone(), alfaCAD: malha.a, corNome: malha.c };
     grupo.add(mesh);
   }
+  if (objeto.nome === 'ky023') detalharJoystick(grupo);
+  if (objeto.nome === 'knob_encoder') marcarKnob(grupo, objeto.caixa);
   const passo = PASSOS.findIndex((p) => p.pecas.includes(objeto.nome));
   objetos.set(objeto.nome, { grupo, deslocamento: explodir(objeto, passo) });
   aparelho.add(grupo);
+}
+function detalhe(grupo, geometria, cor, nome, rugosidade = .68) {
+  const corBase = new THREE.Color(cor);
+  geometria = geometria.index ? geometria.toNonIndexed() : geometria;
+  geometria.setAttribute('normal', new THREE.BufferAttribute(OpenChordGeometria.normais(geometria.attributes.position.array), 3));
+  const material = new THREE.MeshPhysicalMaterial({ color: corBase, roughness: rugosidade, clearcoat: .12 });
+  const mesh = new THREE.Mesh(geometria, material);
+  mesh.userData = { nome, corCAD: corBase.clone(), corEscolhida: corBase.clone(), alfaCAD: 1, corNome: 'detalhe' };
+  mesh.castShadow = mesh.receiveShadow = true; grupo.add(mesh); return mesh;
+}
+function detalharJoystick(grupo) {
+  const c = grupo.userData.capa, h = c.topo - c.base, r = c.raio;
+  // Perfil de polegar contido na saia e no topo do envelope original.
+  const perfil = [[0, 0], [.82, 0], [.97, .05], [1, .13], [.96, .23], [.66, .25], [.59, .40], [.59, .78], [.66, .91], [.66, 1], [.57, 1], [.43, .90], [0, .84]].map(([x, y]) => new THREE.Vector2(x * r, y * h));
+  const geo = new THREE.LatheGeometry(perfil, 48); geo.rotateX(Math.PI / 2);
+  const mesh = detalhe(grupo, geo, '#20211f', 'ky023'); mesh.position.set(c.x, c.y, c.base);
+  for (let i = 0; i < 28; i++) {
+    const a = i * Math.PI * 2 / 28;
+    const relevo = detalhe(grupo, new THREE.SphereGeometry(.18, 5, 3), '#292a27', 'ky023');
+    relevo.position.set(c.x + r * .60 * Math.cos(a), c.y + r * .60 * Math.sin(a), c.topo - .22);
+  }
+}
+function marcarKnob(grupo, caixa) {
+  const centroX = (caixa[0] + caixa[3]) / 2, centroY = (caixa[1] + caixa[4]) / 2;
+  const marca = detalhe(grupo, new THREE.BoxGeometry(.55, 4, .05), '#ffeed4', 'knob_encoder');
+  marca.position.set(centroX, centroY + 2.5, caixa[5] - .50);
 }
 // O pivô central mantém a rotação da introdução dentro do enquadramento.
 const pivo = new THREE.Group();
@@ -158,7 +198,7 @@ function desenhar(agora) {
   const caixa = caixaDaCena(estado.indice), proxima = caixaDaCena(estado.indice + 1);
   caixa.min.lerp(proxima.min, estado.mistura); caixa.max.lerp(proxima.max, estado.mistura);
   const centro = caixa.getCenter(new THREE.Vector3());
-  const elevacao = (estado.elevacao + (final ? 5 * eUsuario : 0)) * Math.PI / 180;
+  const elevacao = (estado.elevacao + (final ? -47 * eUsuario : 0)) * Math.PI / 180;
   const azimute = (estado.azimute + (final ? 28 * eUsuario : 0)) * Math.PI / 180;
   const direcao = new THREE.Vector3(Math.sin(azimute) * Math.cos(elevacao), -Math.cos(azimute) * Math.cos(elevacao), Math.sin(elevacao));
   if (tocarVisivel() && direcaoOrbita) direcao.copy(direcaoOrbita);
@@ -179,8 +219,8 @@ function desenhar(agora) {
     return { ajuste: OpenChordMontagem.enquadrar(pontos, tangente, camera.aspect,
       abertura ? (celular ? .94 : .62) : fracaoLivre * .55,
       abertura ? Infinity : (celular ? .55 : .85) * .55),
-    x: celular || abertura ? 0 : larguraTexto / largura,
-    y: id === 'tocar' ? .16 : id === 'inicio' ? -.08 : celular ? .30 : 0 };
+    x: celular ? 0 : abertura ? .18 : larguraTexto / largura,
+    y: id === 'tocar' ? .20 : id === 'inicio' ? .25 : celular ? .30 : 0 };
   };
   const a = daCena(estado.indice), b = daCena(estado.indice + 1), u = estado.mistura;
   const distancia = THREE.MathUtils.lerp(a.ajuste.distancia, b.ajuste.distancia, u);
@@ -241,14 +281,20 @@ function atualizarEtiquetas(estado) {
   const sobrepoe = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
   const direitaTexto = Math.max(0, ...textos.map((r) => r.right));
   const x = pequeno ? innerWidth - 148 : Math.max(direitaTexto + 20, innerWidth - 184);
-  let y = innerHeight * (pequeno ? .08 : .16);
+  const topo = innerHeight * (pequeno ? .06 : .10);
+  let y = topo;
+  const lista = [...rotulos].sort((a, b) => projetar(a[0]).y - projetar(b[0]).y);
   const fundo = innerHeight * (pequeno ? .56 : .9);
   const ocupadas = [];
-  for (const [nome, r] of rotulos) {
+  let faltam = lista.filter(([nome]) => selecionadas.includes(nome)).length;
+  for (const [nome, r] of lista) {
     r.el.hidden = true; r.linha.style.display = 'none';
     if (!selecionadas.includes(nome)) continue;
     const ponto = projetar(nome);
     if (ponto.x < 0 || ponto.x > innerWidth || ponto.y < 0 || ponto.y > innerHeight) continue;
+    const alturaRotulo = pequeno ? 40 : 48;
+    const desejado = Math.min(ponto.y - 10, fundo - faltam * alturaRotulo);
+    y = Math.max(y, topo, desejado); faltam--;
     r.el.hidden = false; r.el.style.left = x + 'px'; r.el.style.top = y + 'px';
     const caixa = r.el.getBoundingClientRect();
     // O retângulo inteiro da linha também fica fora da coluna de leitura.

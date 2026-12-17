@@ -68,3 +68,25 @@ footer small { color: #6e6e73; }
   .separacao { font-size: 10px; }
   #tocar { padding-left: 3vw; padding-right: 3vw; }
 }
+/* A luz retoma o PETG; o branco preserva a leitura. */
+body { background: radial-gradient(ellipse at 64% 30%, #fff8ed 0, #fffdf9 28%, #fff 63%); background-attachment: fixed; }
+body::before { content: ''; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 67% 48%, #83443b0d, transparent 52%); }
+h1, h2 { font-family: 'Archivo', sans-serif; font-variation-settings: 'wdth' 105; letter-spacing: -.03em; text-wrap: balance; }
+h1 { font-size: clamp(64px, 10vw, 96px); font-weight: 750; line-height: .95; }
+h2 { font-weight: 650; }
+#inicio { text-align: left; }
+#inicio header { position: absolute; left: 6vw; bottom: 14svh; max-width: 88vw; }
+#inicio header p { max-width: 360px; font-size: 17px; margin-top: 20px; }
+.inicio-legenda { left: 6vw; bottom: 4svh; width: 88vw; }
+button { transition: background-color .15s ease; }
+button:hover { background-color: #7c3f20; }
+button:disabled { opacity: .5; cursor: default; }
+::selection { background: #83443b; color: #fff8ed; }
+input { caret-color: #83443b; }
+@media (max-width: 699px) {
+  h1 { font-size: clamp(48px, 13.8vw, 64px); font-variation-settings: 'wdth' 100; }
+  #inicio header { left: 7vw; bottom: 15svh; }
+  #inicio header p { max-width: 280px; font-size: 16px; line-height: 1.45; }
+  .inicio-legenda { left: 7vw; width: 86vw; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }

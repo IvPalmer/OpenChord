@@ -34,13 +34,13 @@ const OpenChordMontagem = (() => {
     return null;
   }
   const CENAS = [
-    { id: 'inicio', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 35 },
+    { id: 'inicio', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 82 },
     { id: 'por-dentro', pecas: [], aberto: 1, casco: .18, azimute: 28, elevacao: 32 },
     { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .18, azimute: 38, elevacao: 40 },
     { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .18, azimute: -25, elevacao: 38 },
     { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .18, azimute: -38, elevacao: 35 },
     { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 20, elevacao: 50 },
-    { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 35 },
+    { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 0, elevacao: 82 },
   ];
   const ETIQUETAS = {
     devkit: 'ESP32-P4 · Waveshare DEV-KIT',

@@ -92,7 +92,7 @@ clean:
 # A apresentação reutiliza os artefatos do simulador e a geometria já exportada.
 site: $(B)/site/index.html
 
-$(B)/site/index.html: $(B)/sim/index.html $(wildcard $(ROOT)/site/*)
+$(B)/site/index.html: $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site/fontes/*)
 	python3 $(ROOT)/site/build_site.py $(B)/sim $(FW)/web/cores.js $(ROOT)/site $@
 	node $(ROOT)/site/test_montagem.js
 	node $(ROOT)/site/test_som.js

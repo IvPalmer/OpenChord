@@ -80,5 +80,18 @@ for (const [w, h, alvo] of [[800, 600, .62], [375, 812, .94]]) {
   const foco = enquadrar(pontos, .3, w / h, .3, .3);
   check(foco.x1 - foco.x0 <= .600001 && foco.y1 - foco.y0 <= .600001, 'foco cabe na área livre');
 }
+const { normais, capa } = require('./geometria.js');
+const vinco = normais([0,0,0, 1,0,0, 0,1,0, 0,0,0, 0,0,1, 1,0,0]);
+check(vinco[2] === 1 && vinco[10] === 1, 'aresta de 90 graus preservada');
+const suave = normais([0,0,0, 1,0,0, 0,1,0, 0,0,0, 0,-1,-.2, 1,0,0]);
+check(suave[1] < 0 && suave[2] > .9 && suave[1] === suave[10], 'faces próximas compartilham a normal');
+for (const o of cfg.objetos.filter((o) => o.nome === 'ky023')) for (const m of o.malhas.filter((m) => m.c === 'plastic_black')) {
+  const bytes = Buffer.from(m.p, 'base64');
+  const posicoes = Array.from({length: bytes.length / 2}, (_, i) => bytes.readInt16LE(i * 2) / cfg.escala);
+  const c = capa(posicoes);
+  check(Math.abs(c.topo - c.base - 12) < .01 && Math.abs(c.raio - 13.5) < .06, 'envelope da capa recuperado dos vértices');
+  check(Number.isFinite(c.x) && Number.isFinite(c.y), 'centro da capa finito');
+}
+check(CENAS[0].elevacao === 82 && CENAS.at(-1).elevacao === 82, 'vistas tocáveis a oito graus da perpendicular');
 console.log(`montagem: ${n} verificações, ${falhas} falhas`);
 process.exit(falhas ? 1 : 0);

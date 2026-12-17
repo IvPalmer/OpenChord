@@ -31,7 +31,10 @@ try:
         sys.exit('dados do CAD: config base ausente ou JSON inválido')
     worklet = (sim / 'worklet.js').read_text(encoding='utf-8')
     partes = {
-        '<!--LICENCA-->': licenca,
+        "<!--LICENCA-->": licenca,
+        "<!--FONTE_LICENCA-->": '<!-- Archivo: SIL Open Font License 1.1\n' + (site / 'fontes/Archivo-OFL.txt').read_text(encoding='utf-8') + '\n-->',
+        "/*FONTE*/": "@font-face { font-family: 'Archivo'; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; src: url(data:font/woff2;base64," + base64.b64encode((site / 'fontes/Archivo.woff2').read_bytes()).decode('ascii') + ") format('woff2'); }",
+        '/*GEOMETRIA*/': (site / 'geometria.js').read_text(encoding='utf-8'),
         '/*CSS*/': (site / 'site.css').read_text(encoding='utf-8'),
         '/*THREE*/': three + '\n' + controles,
         '/*DADOS*/': json.dumps(base, ensure_ascii=False).replace('</', '<\\/'),
