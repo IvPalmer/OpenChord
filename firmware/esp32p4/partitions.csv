@@ -1,0 +1,8 @@
+# Tabela de partições (issue #7): dois slots de aplicativo para a atualização pela USB, com rollback.
+# Flash de 16 MB do módulo; a NVS fica no mesmo lugar e do mesmo tamanho da tabela anterior (os sons e
+# os presets gravados sobrevivem à troca). Imagem de hoje: ~0,5 MB; cada slot tem 3 MB.
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000
+otadata,  data, ota,     0xF000,   0x2000
+ota_0,    app,  ota_0,   0x20000,  0x300000
+ota_1,    app,  ota_1,   0x320000, 0x300000

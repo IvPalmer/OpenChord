@@ -171,6 +171,7 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 .chk { display: flex; gap: 6px; align-items: center; }
 .midi-ctl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .midi-ctl button { padding: 4px 10px; font-size: 12px; }
+.restaurar { background: none; color: #f0a39a; border: 1px solid #6b3a33; border-radius: 8px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
 .midi-log { list-style: none; margin: 8px 0 0; padding: 0; height: 180px; overflow: auto; font: 11px ui-monospace, Menlo, monospace; background: #15171b; border-radius: 6px; border: 1px solid var(--line); }
 .midi-log li { padding: 1px 6px; border-bottom: 1px solid #1f2328; }
 .midi-log li span { color: var(--dim); }

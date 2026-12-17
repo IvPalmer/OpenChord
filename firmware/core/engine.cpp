@@ -1,5 +1,7 @@
 #include "engine.h"
 
+#include <string.h>
+
 #include "util.h"
 
 namespace openchord {
@@ -19,7 +21,7 @@ static const EngineState kDefaults;
 const MenuPage kMenuPages[kNumMenuPages] = {
     {"TOCAR", 7, {kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct}, kNoParent},
     {"ACORDE", 8, {kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock, kMiClearLocks}, kNoParent},
-    {"MODO", 6, {kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate}, kNoParent},
+    {"MODO", 7, {kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate, kMiSubSeq}, kNoParent},
     {"LOOP", 11, {kMiLoopTransport, kMiLoopStop, kMiLoopTrack, kMiLoopLevel, kMiLoopMute, kMiLoopPan, kMiLoopMaster,
                   kMiLoopBars, kMiLoopUndo, kMiLoopClear, kMiLoopClearAll}, kNoParent},
     {"TEMPO", 3, {kMiBpm, kMiTap, kMiClockOut}, kNoParent},
@@ -40,6 +42,10 @@ const MenuPage kMenuPages[kNumMenuPages] = {
     {"EFEITOS", 8, {P(kSpDrive), P(kSpTape), P(kSpFlanger), P(kSpFlgRate), P(kSpFlgDepth), P(kSpFlgFb),
                     P(kSpChorus), P(kSpDelay)}, kPageSound},
     {"FAVORITOS", 7, {kMiFav1, kMiFav1 + 1, kMiFav1 + 2, kMiFav1 + 3, kMiFav1 + 4, kMiFav1 + 5, kMiFav1 + 6}, kPageSound},
+    // Subpágina da MODO: o sequenciador.
+    {"SEQ", 15, {kMiSeqTransport, kMiSeqStop, kMiSeqStepRec, kMiSeqCursor, kMiSeqLock, kMiSeqRest, kMiSeqTie,
+                 kMiSeqCopy, kMiSeqLength, kMiSeqDiv, kMiSeqSwing, kMiSeqGate, kMiSeqPattern, kMiSeqClear,
+                 kMiSeqClearAll}, kPageMode},
 };
 #undef P
 
@@ -52,22 +58,30 @@ const char* mode_name(int m) {
   return m >= 0 && m < kNumModes ? kNames[m] : "";
 }
 
-bool mode_ready(int m) { return (m >= 0 && m < kModeSeq) || m == kModeLoop; }  // o SEQ, em breve
+bool mode_ready(int m) { return m >= 0 && m < kNumModes; }  // todos existem (o LOOP sem memória, não)
 
 const char* loop_state_name(int st) {
   static const char* const kNames[] = {"VAZIO", "ESPERA", "GRAVANDO", "TOCANDO", "SOMANDO", "PARADO"};
   return st >= 0 && st <= kLoopStopped ? kNames[st] : "";
 }
 
+const char* seq_state_name(int st) {
+  static const char* const kNames[] = {"PARADO", "PASSO", "ESPERA", "TOCANDO", "GRAVANDO"};
+  return st >= 0 && st <= kSqRec ? kNames[st] : "";
+}
+
 const char* control_hint(int control, int m) {
   if (m < 0 || m >= kNumModes) return "";
   if (control == kHintJoyClick) {
     if (m == kModeLoop) return "clique (ao soltar): arma, fecha o loop, soma na trilha, toca; segurar 0,5 s: para";
-    if (m == kModeSeq) return "clique: transporte do SEQ (em breve)";
+    if (m == kModeSeq)
+      return "clique (ao soltar): toca, grava ao vivo, volta a tocar; segurar 0,5 s: para (parado: passo a "
+             "passo); HOLD + clique: liga; SOM + clique: pausa";
     return "clique: STOP; com tecla: trava o acorde";
   }
   if (control == kHintModo) {
     if (m == kModeLoop) return "toque: próximo modo; + girar: trilha do loop (T1–T4)";
+    if (m == kModeSeq) return "toque: próximo modo; + girar: passo do SEQ (o cursor)";
     return "toque: próximo modo; + girar: parâmetro do modo";
   }
   return "";
@@ -131,6 +145,22 @@ const char* menu_item_name(int id) {
     case kMiSubVoice: return "voz";
     case kMiSubFx: return "efeitos";
     case kMiSubFavs: return "favoritos";
+    case kMiSubSeq: return "seq";
+    case kMiSeqTransport: return "transporte";
+    case kMiSeqStop: return "parar";
+    case kMiSeqStepRec: return "gravar passo";
+    case kMiSeqCursor: return "passo";
+    case kMiSeqLock: return "passo trava";
+    case kMiSeqRest: return "pausa";
+    case kMiSeqTie: return "liga";
+    case kMiSeqCopy: return "copiar passo";
+    case kMiSeqLength: return "comprimento";
+    case kMiSeqDiv: return "divisao";
+    case kMiSeqSwing: return "swing";
+    case kMiSeqGate: return "gate";
+    case kMiSeqPattern: return "padrao";
+    case kMiSeqClear: return "apagar passo";
+    case kMiSeqClearAll: return "apagar padrao";
     case kMiFxOn: return "efeitos";
     case kMiDlyDiv: return "delay divisao";
     case kMiDlyFb: return "delay retorno";
@@ -151,10 +181,11 @@ const char* menu_item_name(int id) {
 bool menu_item_is_action(int id) {
   return id == kMiClearLocks || id == kMiTap || id == kMiBattery || id == kMiUsb || menu_submenu(id) >= 0 ||
          id == kMiLoopTransport || id == kMiLoopStop || id == kMiLoopUndo || id == kMiLoopClear ||
-         id == kMiLoopClearAll;
+         id == kMiLoopClearAll || id == kMiSeqTransport || id == kMiSeqStop || id == kMiSeqStepRec ||
+         id == kMiSeqRest || id == kMiSeqTie || id == kMiSeqCopy || id == kMiSeqClear || id == kMiSeqClearAll;
 }
 
-int menu_submenu(int id) { return id >= kMiSubOsc && id <= kMiSubFavs ? kNumRootPages + (id - kMiSubOsc) : -1; }
+int menu_submenu(int id) { return id >= kMiSubOsc && id <= kMiSubSeq ? kNumRootPages + (id - kMiSubOsc) : -1; }
 
 // ------------------------------------------------------------------ sons por id
 bool sound_valid(const EngineState& e, int id) {
@@ -202,10 +233,32 @@ void preset_text(const EngineState& e, int p, char* out, int max) {
   else b.add(r.sound[r.mode == kModeNote ? kLayerNote : kLayerChord].name);
 }
 
+void seq_step_text(const EngineState& e, int i, char* out, int max) {
+  StrBuf b(out, max);
+  const Step& st = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)].step[clampi(i, 0, kSeqSteps - 1)];
+  if (st.kind != kStepChord) {
+    b.add(st.kind == kStepTie ? "liga" : "pausa");
+    return;
+  }
+  // Como a tela das teclas: a grafia do acorde (um empréstimo tem a dele) e o baixo do slash na do tom.
+  // A inversão não entra: com a condução, só se sabe tocando.
+  Chord c = build_chord(e.key, e.scale, st.degree, (JoyDir)st.dir, st.map);
+  bool fl = key_uses_flats(e.key, e.scale);
+  char name[16];
+  chord_name(c, chord_flats(c, fl), name, sizeof name);
+  b.add(name);
+  if (st.bass >= 0) {
+    int pc = build_chord(e.key, e.scale, st.bass, kDirCenter).root_pc;
+    if (pc != c.root_pc) b.add("/").add(pc_name(pc, fl));
+  }
+}
+
 void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
   StrBuf b(out, max);
   int k = clampi(e.edit_key, 0, kMaxKeys - 1);
   int lt = clampi(e.loop_track, 0, kLoopTracks - 1);
+  const Pattern& sp = e.seq_bank.pat[clampi(e.seq_bank.active, 0, kSeqPatterns - 1)];
+  int cur = clampi(e.seq_cursor, 0, kSeqSteps - 1);
   if (id >= kMiFav1 && id <= kMiFavLast) {
     b.add(sound_name(e, e.fav[id - kMiFav1]));
     return;
@@ -253,7 +306,7 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiRepGate: b.add_int(e.rep_gate).add("%"); break;
     case kMiLoopTransport: {
       static const char* const kLower[] = {"vazio", "espera", "gravando", "tocando", "somando", "parado"};
-      b.add(!e.loop_ok ? "desligado" : e.loop <= kLoopStopped ? kLower[e.loop] : "");
+      b.add(!e.loop_ok ? "desligado" : e.loop_cue ? "espera" : e.loop <= kLoopStopped ? kLower[e.loop] : "");
       break;
     }
     case kMiLoopTrack:
@@ -288,6 +341,45 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiSleepTime: time_text(kSleepTimes[clampi(e.sleep_time, 0, kNumSleepTimes - 1)], out, max); break;
     case kMiBattery: battery_text(e.battery_mv, e.battery_pct, out, max); break;  // "3.85V 62%"
     case kMiUsb: b.add(e.usb ? "conectado" : "nao"); break;
+    case kMiSeqTransport: {
+      static const char* const kLower[] = {"parado", "passo", "espera", "tocando", "gravando"};
+      b.add(e.seq <= kSqRec ? kLower[e.seq] : "");
+      break;
+    }
+    case kMiSeqStepRec: b.add(e.seq == kSqStep ? "ligado" : "deslig"); break;
+    case kMiSeqCursor: {
+      // O número e o acorde; sem espaço para o baixo do slash (a linha tem 15 colunas para o valor),
+      // fica só o acorde, que cabe (a tela do SEQ e o apagar mostram o nome inteiro).
+      char t[24];
+      seq_step_text(e, cur, t, sizeof t);
+      b.add_int(cur + 1).add(" ");
+      char* slash = strchr(t, '/');
+      if (slash && b.len() + (int)strlen(t) > 15) *slash = 0;
+      b.add(t);
+      break;
+    }
+    case kMiSeqLock: {
+      const Step& st = sp.step[cur];
+      if (st.kind != kStepChord) b.add(st.kind == kStepTie ? "liga" : "pausa");
+      else b.add(st.dir == kDirCenter ? "solta" : joy_label(st.map, (JoyDir)st.dir));
+      break;
+    }
+    case kMiSeqRest:
+    case kMiSeqTie:
+    case kMiSeqClear: b.add_int(cur + 1); break;
+    case kMiSeqCopy: b.add_int(cur + 1).add(">").add_int((cur + 1) % clampi(sp.length, 1, kSeqSteps) + 1); break;
+    case kMiSeqLength: b.add_int(sp.length); break;
+    case kMiSeqDiv: b.add(kSeqDivs[clampi(sp.div, 0, kNumSeqDivs - 1)].name); break;
+    case kMiSeqSwing:
+      if (sp.swing <= kSeqSwingMin) b.add("reto");
+      else b.add_int(sp.swing).add("%");
+      break;
+    case kMiSeqGate: b.add_int(sp.gate).add("%"); break;
+    case kMiSeqPattern:
+      b.put((char)('A' + clampi(e.seq_bank.active, 0, kSeqPatterns - 1)));
+      if (!seq_has_chords(sp)) b.add(" vazio");
+      break;
+    case kMiSeqClearAll: b.put((char)('A' + clampi(e.seq_bank.active, 0, kSeqPatterns - 1))); break;
     default: break;
   }
 }
@@ -328,6 +420,13 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   clk_loop_ = clk_wait_ = false;
   clk_next_ = clk_cycle_ = 0;
   joy_down_ = joy_long_ = false;
+  clk_seq_ = clk_seq_wait_ = false;
+  sq_units_ = sq_wait_bar_ = 0;
+  sq_off_ = 0;
+  sq_lock_ = sq_gate_ = seq_owns_ = seq_dirty_ = false;
+  sq_ms_ = sq_count_ = sq_phase_ = 0;
+  sq_len_ = 1;
+  sq_edit_ = -1;
   s_.loop_ok = synth_ && synth_->looper().ok();
   loop_sent_ = synth_ ? synth_->looper().applied() : 0;
   loop_limits_ = synth_ ? synth_->looper().limits() : 0;
@@ -352,8 +451,9 @@ void Engine::set_jack(bool inserted) {
 }
 
 void Engine::send(uint8_t type, uint8_t layer, uint8_t note, int value) {
-  // Looper armado: a primeira nota que sai começa a gravação, no mesmo bloco de áudio que ela.
-  if (type == kCmdNoteOn && s_.loop == kLoopArmed) loop_begin();
+  // Looper armado: a primeira nota que sai começa a gravação, no mesmo bloco de áudio que ela. Com o SEQ
+  // tocando, não: ela começa na barra do SEQ (seq_bar).
+  if (type == kCmdNoteOn && s_.loop == kLoopArmed && !seq_playing()) loop_begin();
   if (synth_) synth_->post(SynthCmd{type, layer, note, (int16_t)value});
 }
 
@@ -420,16 +520,17 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
         tap();  // vermelho apertado: o clique é um toque do tap tempo
         break;
       }
-      if (s_.mode == kModeLoop) {
-        // No LOOP o clique é o transporte e vale ao soltar; segurar 0,5 s para (loop_joy). A trava
-        // fica no menu ACORDE.
+      if (s_.mode == kModeSeq && (fn_down_[0] || fn_down_[1])) {
+        seq_mark(fn_down_[0] ? kStepTie : kStepRest);  // HOLD + clique: liga; SOM + clique: pausa
+        break;
+      }
+      if (s_.mode == kModeLoop || s_.mode == kModeSeq) {
+        // No LOOP e no SEQ o clique é o transporte e vale ao soltar; segurar 0,5 s (joy_hold) para. A
+        // trava fica no menu ACORDE (a do passo, em SEQ > passo trava).
         joy_down_ = true;
         joy_long_ = false;
         joy_at_ = now_ms;
-        break;
-      }
-      if (s_.mode == kModeSeq) {
-        transport();
+        joy_mode_ = s_.mode;
         break;
       }
       if (s_.mode != kModeNote && s_.chord_key >= 0) {
@@ -450,7 +551,11 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       if (!joy_down_) break;
       joy_down_ = false;
       if (s_.overlay == kOvLoop && s_.loop_msg == kLmHoldStop) s_.overlay = kOvNone;
-      if (!joy_long_) loop_click();
+      if (s_.overlay == kOvSeq && s_.seq_msg == kSmHold) s_.overlay = kOvNone;
+      if (!joy_long_) {
+        if (joy_mode_ == kModeSeq) seq_click();
+        else loop_click();
+      }
       break;
     case kEvJack: set_jack(ev.a != 0); show(kOvJack); break;
     default: break;
@@ -480,6 +585,7 @@ void Engine::key_down(int k) {
   key_mode_[k] = s_.mode;
   if (s_.mode != kModeNote) {
     pending_ = kPendNone;
+    if (stack_n_ == 0) seq_key_start();  // gravando no SEQ: a primeira tecla escolhe o passo
     int w = 0;  // tira k da pilha, se estiver, e põe no topo
     for (int i = 0; i < stack_n_; i++)
       if (stack_[i] != k) stack_[w++] = stack_[i];
@@ -511,8 +617,9 @@ void Engine::key_up(int k) {
       if (stack_[i] != k) stack_[w++] = stack_[i];
     stack_n_ = w;
     if (stack_n_ == 0) {
-      // Soltou tudo: o acorde que soava (com o slash) fica no hold ou para.
+      // Soltou tudo: o acorde que soava (com o slash) fica no hold ou para; o passo gravado fica.
       pending_ = kPendNone;
+      sq_edit_ = -1;
       if (!s_.chord_on || s_.chord_latched) return;
       if (s_.hold) {
         s_.chord_key = -1;
@@ -540,19 +647,21 @@ int Engine::slash_below(int k) const {
   return stack_[stack_n_ - 2];
 }
 
-// Posição das vozes da tecla k: a inversão dela, ou a condução, ou a fundamental.
-int Engine::choose_pos(int k) {
-  if (s_.key_inv[k] > 0) return s_.key_inv[k] < s_.chord.n ? s_.key_inv[k] : s_.chord.n - 1;
+// Posição das vozes: a inversão (da tecla ou do passo), ou a condução, ou a fundamental. oct: a oitava
+// da tecla com o ajuste dela.
+int Engine::pos_for(int inv, int oct) {
+  if (inv > 0) return inv < s_.chord.n ? inv : s_.chord.n - 1;
   if (s_.lead) {
-    const KeyDef& kd = cfg_->keys[k];
-    int root = cfg_->chord_base_note + 12 * (kd.octave + s_.key_oct[k] + s_.chord_octave) +
-               wrap12(s_.key) + s_.chord.root_off;
+    int root = cfg_->chord_base_note + 12 * (oct + s_.chord_octave) + wrap12(s_.key) + s_.chord.root_off;
     return lead_position(s_.chord, root, upper_, upper_n_);
   }
   return 0;
 }
 
+int Engine::choose_pos(int k) { return pos_for(s_.key_inv[k], cfg_->keys[k].octave + s_.key_oct[k]); }
+
 void Engine::play_chord(int k, bool retrigger) {
+  seq_owns_ = false;
   s_.chord_key = (int8_t)k;
   s_.chord_src = (int8_t)k;
   // Joystick fora do centro manda (no modo ativo); no centro vale a trava da tecla (no modo dela).
@@ -568,21 +677,30 @@ void Engine::play_chord(int k, bool retrigger) {
   s_.chord_latched = false;
 }
 
-// Monta as notas do acorde que soa (tecla, tipo, posição, baixo) e manda só o que mudou.
+// Monta as notas do acorde que soa (a tecla ou o passo do SEQ, tipo, posição, baixo) e manda só o que
+// mudou. Gravando no SEQ, o acorde de uma tecla também vai para o passo dela.
 void Engine::voice_current(bool retrigger) {
-  int k = s_.chord_src;
-  if (k < 0) return;
-  const KeyDef& kd = cfg_->keys[k];
-  s_.chord = build_chord(s_.key, s_.scale, kd.degree, s_.chord_dir, s_.chord_map);
-  int root = cfg_->chord_base_note + 12 * (kd.octave + s_.key_oct[k] + s_.chord_octave) +
-             wrap12(s_.key) + s_.chord.root_off;
+  int degree, oct, slash = -1;  // slash: grau da tecla que dá o baixo
+  if (seq_owns_) {
+    degree = sq_cur_.degree;
+    oct = sq_cur_.octave;
+    slash = sq_cur_.bass;
+  } else {
+    int k = s_.chord_src;
+    if (k < 0) return;
+    degree = cfg_->keys[k].degree;
+    oct = cfg_->keys[k].octave + s_.key_oct[k];
+    if (s_.slash_key >= 0) slash = cfg_->keys[s_.slash_key].degree;
+  }
+  s_.chord = build_chord(s_.key, s_.scale, degree, s_.chord_dir, s_.chord_map);
+  int root = cfg_->chord_base_note + 12 * (oct + s_.chord_octave) + wrap12(s_.key) + s_.chord.root_off;
   int pos = clampi(s_.chord_pos, -s_.chord.n, s_.chord.n);
   uint8_t up[kMaxChordTones];
   int un = voice_position(s_.chord, root, pos, up, kMaxChordTones);
   // Baixo: a tecla de baixo do slash; senão, conforme o modo do baixo.
   int bass_pc = -1;
-  if (s_.slash_key >= 0)
-    bass_pc = build_chord(s_.key, s_.scale, cfg_->keys[s_.slash_key].degree, kDirCenter).root_pc;
+  if (slash >= 0)
+    bass_pc = build_chord(s_.key, s_.scale, slash, kDirCenter).root_pc;
   else if (s_.bass == kBassRoot) bass_pc = s_.chord.root_pc;
   else if (s_.bass == kBassInversion && un > 0) bass_pc = up[0] % 12;
   uint8_t notes[kMaxChordNotes] = {};
@@ -608,8 +726,9 @@ void Engine::voice_current(bool retrigger) {
   char base_name[16];
   chord_name(s_.chord, cf, base_name, sizeof base_name);
   b.add(base_name);
-  if (low_pc != s_.chord.root_pc) b.add("/").add(pc_name(low_pc, s_.slash_key >= 0 ? flats() : cf));
+  if (low_pc != s_.chord.root_pc) b.add("/").add(pc_name(low_pc, slash >= 0 ? flats() : cf));
   roman_name(s_.chord, s_.chord_roman, sizeof(s_.chord_roman));
+  seq_capture();
 }
 
 // Refaz o acorde que está soando depois de mudar tom, escala, oitava ou baixo, sem redisparar.
@@ -811,16 +930,24 @@ void Engine::seq_gate_off() {
   else arp_off();
 }
 
-// Relógio: MIDI clock, strum e passos do arpejo e do repeat, a cada 1 ms. Os acumuladores são
+// Relógio: SEQ, MIDI clock, strum e passos do arpejo e do repeat, a cada 1 ms. Os acumuladores são
 // inteiros (bpm × pulsos por minuto contra 60 000 ms), então o tempo não escorrega; cada evento
 // sai no primeiro ms depois da hora exata.
 void Engine::run_tempo(uint32_t now_ms) {
   uint32_t dt = now_ms - clk_ms_;
   clk_ms_ = now_ms;
-  if (s_.clock_out && (clk_loop_ || clk_wait_)) {
+  seq_run(now_ms);  // antes do clock: o começo e as barras do SEQ decidem de onde vêm os pulsos
+  if (s_.clock_out && clk_seq_) {
+    // Com o SEQ andando, os pulsos seguem a posição dele (presa à do loop, se os dois andam).
+    uint32_t target = (uint32_t)(sq_units_ / kSeqMidiUnits);
+    while (clk_next_ <= target) {
+      midi_->realtime(kMidiClock);
+      clk_next_++;
+    }
+  } else if (s_.clock_out && (clk_loop_ || clk_wait_)) {
     // Com o loop andando, os pulsos seguem a posição dele: 96 por compasso a cada volta, e o start
     // no começo do loop (ou, ligando o clock com o loop tocando, no começo da próxima volta).
-    if (loop_synced_ && transport_active()) {
+    if (loop_synced_ && loop_running()) {
       if (clk_wait_ && s_.loop_len) {
         uint32_t cycle = loop_played_ / s_.loop_len;
         if (cycle > clk_cycle_) loop_clock_start(cycle * 96u * (uint32_t)loop_bars_near(s_.loop_len, s_.bpm));
@@ -833,7 +960,7 @@ void Engine::run_tempo(uint32_t now_ms) {
         }
       }
     }
-  } else if (s_.clock_out) {
+  } else if (s_.clock_out && !clk_seq_wait_) {
     clk_acc_ += (uint32_t)s_.bpm * 24 * dt;
     while (clk_acc_ >= 60000) {
       clk_acc_ -= 60000;
@@ -896,11 +1023,17 @@ void Engine::set_mode(int m) {
     return;
   }
   s_.mode = (Mode)m;
+  // Sair do SEQ termina a gravação: o passo a passo para, e o ao vivo continua tocando.
+  if (m != kModeSeq) {
+    if (s_.seq == kSqStep) s_.seq = kSqStopped;
+    else if (s_.seq == kSqRec) s_.seq = kSqPlay;
+    sq_edit_ = -1;
+  }
   if (s_.mode != kModeNote) {
     s_.bend = 0;
     s_.vibrato = 0;
-    // O LOOP toca no último estilo de acorde: o estilo só muda nos modos de acorde.
-    if (s_.mode != kModeLoop && s_.style != s_.mode) {
+    // O SEQ e o LOOP tocam no último estilo de acorde: o estilo só muda nos modos de acorde.
+    if (s_.mode != kModeLoop && s_.mode != kModeSeq && s_.style != s_.mode) {
       // O acorde que soa (em hold) passa a sair no estilo novo, sem ser cortado.
       s_.style = s_.mode;
       if (s_.chord_on) start_output(false);
@@ -938,19 +1071,29 @@ void Engine::set_fx(int p, int v) {
 void Engine::set_clock_out(bool on) {
   if (on == s_.clock_out) return;
   s_.clock_out = on;
-  if (on && transport_active()) {
-    // Loop andando: o start sai no começo da próxima volta, alinhado com ele.
+  if (on) {
+    clock_resume();
+  } else {
+    midi_->realtime(kMidiStop);
+    clk_loop_ = clk_wait_ = clk_seq_ = clk_seq_wait_ = false;
+  }
+}
+
+// O clock ligou (ou o SEQ parou antes de o start sair): com o SEQ tocando, o start sai na próxima barra
+// dele; com o loop andando, no começo da próxima volta; sem nada andando, agora.
+void Engine::clock_resume() {
+  if (seq_playing()) {
+    clk_seq_wait_ = true;
+    clk_loop_ = clk_wait_ = false;
+  } else if (loop_running()) {
     clk_wait_ = true;
     clk_loop_ = false;
     clk_cycle_ = s_.loop_len ? loop_played_ / s_.loop_len : 0;
-  } else if (on) {
+  } else {
     midi_->realtime(kMidiStart);
     midi_->realtime(kMidiClock);  // o primeiro pulso sai junto com o start: é o tempo 1
     clk_ms_ = now_;
     clk_acc_ = 0;
-  } else {
-    midi_->realtime(kMidiStop);
-    clk_loop_ = clk_wait_ = false;
   }
 }
 
@@ -993,8 +1136,9 @@ void Engine::mode_param(int d) {
       set_repeat(s_.rep_div + d, s_.rep_gate);
       show(kOvModeParam);
       break;
-    case kModeSeq:  // passo
-      soon(kSoonMode, s_.mode);
+    case kModeSeq:  // o cursor
+      seq_move(d);
+      seq_notice(kSmCursor, s_.seq_cursor);
       break;
     case kModeLoop: loop_select(d); break;  // trilha
     default:
@@ -1016,6 +1160,7 @@ void Engine::set_joy_map(int m) {
 }
 
 void Engine::release_chord() {
+  seq_owns_ = false;
   arp_off();
   held_set(nullptr, 0, false);
   seq_gate_on_ = false;
@@ -1243,8 +1388,7 @@ void Engine::send_bright(int layer) {
   send(kCmdBright, (uint8_t)layer, 0, v);
 }
 
-// Próximo modo pronto na direção d (o SEQ fica de fora até existir, e o LOOP sem memória). O acorde
-// em hold continua.
+// Próximo modo pronto na direção d (o LOOP sem memória fica de fora). O acorde em hold continua.
 void Engine::step_mode(int d) {
   int m = s_.mode;
   do m = ((m + d) % kNumModes + kNumModes) % kNumModes;
@@ -1311,13 +1455,18 @@ void Engine::apply(const Preset& p) {
   set_strum(p.strum_ms, p.strum_down);
   set_arp(p.arp_pattern, p.arp_div);
   set_repeat(p.rep_div, p.rep_gate);
-  // O SEQ ainda não existe (e o LOOP sem memória): um preset assim cai no ACORDE. O estilo (o acorde
-  // por baixo do NOTA e do LOOP) é sempre um modo de acorde.
+  // Um modo que não existe (ou o LOOP sem memória) cai no ACORDE. O estilo (o acorde por baixo do NOTA,
+  // do SEQ e do LOOP) é sempre um modo de acorde.
   Mode m = p.mode < kNumModes && mode_ready(p.mode) && (p.mode != kModeLoop || s_.loop_ok) ? (Mode)p.mode : kModeChord;
-  Mode st = p.style < kNumModes && mode_ready(p.style) && p.style != kModeNote && p.style != kModeLoop
+  Mode st = p.style < kNumModes && mode_ready(p.style) && p.style != kModeNote && p.style != kModeLoop &&
+                    p.style != kModeSeq
                 ? (Mode)p.style : kModeChord;
+  if (m != kModeSeq) {
+    if (s_.seq == kSqStep) s_.seq = kSqStopped;
+    else if (s_.seq == kSqRec) s_.seq = kSqPlay;
+  }
   if (m != kModeNote) {
-    if (m != kModeLoop) st = m;
+    if (m != kModeLoop && m != kModeSeq) st = m;
     s_.bend = 0;
     s_.vibrato = 0;
   }
@@ -1452,15 +1601,13 @@ void Engine::shutdown() {
   s_.confirm = false;
   s_.overlay = kOvNone;
   set_clock_out(false);
+  seq_stop();   // o padrão já está na flash (o que mudou grava agora, parado)
   loop_stop();  // o loop para; o deep sleep apaga a PSRAM, então ele se perde
   stop_all();
   fading_ = true;
   fade_at_ = now_;
   fade_sent_ = -1;
 }
-
-// Transporte do SEQ (clique do joystick): entra com o sequenciador.
-void Engine::transport() { soon(kSoonTransport, s_.mode); }
 
 // ------------------------------------------------------------------ looper
 void Engine::loop_cmd(uint8_t op, uint8_t track, int value) {
@@ -1497,18 +1644,29 @@ void Engine::loop_click() {
       s_.loop = kLoopPlay;
       break;
     case kLoopStopped:
-      loop_cmd(kLoopOpPlay, 0, 0);
-      s_.loop = kLoopPlay;
-      if (s_.clock_out) loop_clock_start(0);
+      // Com o SEQ tocando, o loop começa do quadro 0 na próxima barra dele (seq_bar).
+      if (seq_playing()) s_.loop_cue = true;
+      else loop_play_now();
       break;
     default: break;
   }
   if (s_.menu_level) loop_notice(kLmState);
 }
 
+void Engine::loop_play_now() {
+  loop_cmd(kLoopOpPlay, 0, 0);
+  s_.loop = kLoopPlay;
+  if (s_.clock_out) loop_clock_start(0);
+}
+
 // Segurar o clique 0,5 s (e LOOP > parar): para. Na ESPERA, desarma; na primeira gravação, fecha no
-// compasso mais perto e para.
+// compasso mais perto e para. Esperando a barra do SEQ para tocar, desiste.
 void Engine::loop_stop() {
+  if (s_.loop_cue) {
+    s_.loop_cue = false;
+    if (s_.menu_level) loop_notice(kLmState);
+    return;
+  }
   switch (s_.loop) {
     case kLoopArmed: s_.loop = kLoopEmpty; break;
     case kLoopRec:
@@ -1613,6 +1771,7 @@ uint32_t Engine::loop_pulse() const {
 }
 
 void Engine::loop_clock_start(uint32_t pulse) {
+  if (clk_seq_) return;  // o SEQ andando manda no clock: o loop começa numa barra dele, sem start
   midi_->realtime(kMidiStart);
   midi_->realtime(kMidiClock);
   clk_next_ = pulse + 1;
@@ -1635,7 +1794,7 @@ void Engine::loop_sync() {
   const Looper& lp = synth_->looper();
   loop_synced_ = lp.applied() == loop_sent_;
   if (!loop_synced_) return;
-  bool was = transport_active();
+  bool was = loop_running();
   uint8_t st = lp.state();
   if (!(st == kLoopEmpty && s_.loop == kLoopArmed)) s_.loop = st;
   s_.loop_rec = lp.rec_track();
@@ -1644,7 +1803,8 @@ void Engine::loop_sync() {
   s_.loop_len = lp.length();
   loop_played_ = lp.played();
   s_.loop_pos = s_.loop_len ? loop_played_ % s_.loop_len : loop_played_;
-  if (was && !transport_active()) loop_clock_stop();
+  if (was && !loop_running()) loop_clock_stop();
+  if (!loop_running() && s_.loop != kLoopStopped) s_.loop_cue = false;
   uint32_t lim = lp.limits();
   if (lim != loop_limits_) {
     loop_limits_ = lim;
@@ -1652,19 +1812,375 @@ void Engine::loop_sync() {
   }
 }
 
-// O clique do joystick segurado no LOOP: o progresso a partir de 150 ms e, em 0,5 s, para.
-void Engine::loop_joy(uint32_t now_ms) {
+// O clique do joystick segurado no LOOP e no SEQ: o progresso a partir de 150 ms e, em 0,5 s, o
+// segurar (para; no SEQ parado, entra no passo a passo ou sai dele).
+void Engine::joy_hold(uint32_t now_ms) {
   if (!joy_down_ || joy_long_) return;
   uint32_t t = now_ms - joy_at_;
-  bool stoppable = s_.loop == kLoopArmed || transport_active();
+  bool seq = joy_mode_ == kModeSeq;
+  bool shown = seq || s_.loop == kLoopArmed || loop_running();
   if (t >= kFnLongMs) {
     joy_long_ = true;
     if (s_.overlay == kOvLoop && s_.loop_msg == kLmHoldStop) s_.overlay = kOvNone;
-    loop_stop();
-  } else if (t >= kHoldShowMs && stoppable) {
+    if (s_.overlay == kOvSeq && s_.seq_msg == kSmHold) s_.overlay = kOvNone;
+    if (seq) seq_hold();
+    else loop_stop();
+  } else if (t >= kHoldShowMs && shown) {
     s_.hold_press = (uint8_t)(t * 100 / kFnLongMs);
-    loop_notice(kLmHoldStop);
+    if (seq) seq_notice(kSmHold);
+    else loop_notice(kLmHoldStop);
   }
+}
+
+// ------------------------------------------------------------------ sequenciador
+void Engine::seq_notice(SeqMsg m, int arg) {
+  s_.seq_msg = m;
+  s_.ov_arg = (int8_t)arg;
+  show(kOvSeq);
+}
+
+// O clique do joystick no SEQ (e SEQ > transporte): PARADO e PASSO → TOCANDO do passo 1 (com o padrão
+// vazio, do PARADO entra no PASSO, e do PASSO volta ao PARADO); TOCANDO ⇄ GRAVANDO; na ESPERA, desiste.
+void Engine::seq_click() {
+  bool any = seq_has_chords(pat());
+  switch (s_.seq) {
+    case kSqStopped:
+      if (any) seq_begin();
+      else s_.seq = kSqStep;
+      break;
+    case kSqStep:
+      if (any) seq_begin();
+      else s_.seq = kSqStopped;
+      break;
+    case kSqWait: s_.seq = kSqStopped; break;
+    case kSqPlay: s_.seq = kSqRec; break;
+    case kSqRec:
+      s_.seq = kSqPlay;
+      sq_edit_ = -1;
+      break;
+    default: break;
+  }
+  if (s_.menu_level) seq_notice(kSmState);
+}
+
+// Segurar o clique 0,5 s (e SEQ > parar): parado, entra no passo a passo ou sai dele; andando, para.
+void Engine::seq_hold() {
+  if (s_.seq == kSqStopped) s_.seq = kSqStep;
+  else if (s_.seq == kSqStep) s_.seq = kSqStopped;
+  else seq_stop();
+  sq_edit_ = -1;
+  if (s_.menu_level) seq_notice(kSmState);
+}
+
+// Toca do passo 1: já, ou, com o loop andando, na próxima barra dele (ESPERA).
+void Engine::seq_begin() {
+  sq_edit_ = -1;
+  if (loop_running()) {
+    s_.seq = kSqWait;
+    sq_wait_bar_ = (loop_units() + kSeqBarUnits - 1) / kSeqBarUnits * kSeqBarUnits;
+    return;
+  }
+  seq_start(false, 0);
+}
+
+// Começa no passo 1. lock: andando junto com o loop, a posição é a dele + off.
+void Engine::seq_start(bool lock, int64_t off) {
+  s_.seq = kSqPlay;
+  sq_ms_ = now_;
+  sq_lock_ = lock;
+  sq_off_ = off;
+  int64_t u = lock ? (int64_t)loop_units() + off : 0;
+  sq_units_ = u > 0 ? (uint64_t)u : 0;
+  // Clock: o start e o primeiro pulso saem agora; se ele já seguia o loop, só passa a seguir o SEQ.
+  if (s_.clock_out) {
+    if (clk_loop_) {
+      clk_loop_ = false;
+      clk_seq_ = true;
+      clk_next_ = (uint32_t)(sq_units_ / kSeqMidiUnits);
+    } else {
+      seq_clock_start((uint32_t)(sq_units_ / kSeqMidiUnits));
+    }
+  }
+  seq_bar(sq_units_ / kSeqBarUnits * kSeqBarUnits);
+  uint32_t c, ph, len;
+  seq_locate(pat(), sq_units_, c, ph, len);
+  sq_phase_ = ph;
+  sq_len_ = len;
+  seq_fire(c);
+}
+
+void Engine::seq_clock_start(uint32_t pulse) {
+  midi_->realtime(kMidiStart);
+  midi_->realtime(kMidiClock);
+  clk_next_ = pulse + 1;
+  clk_seq_ = true;
+  clk_loop_ = clk_wait_ = clk_seq_wait_ = false;
+}
+
+// Para (segurar o clique, SEQ > parar, apagar o padrão, a bateria crítica). O acorde do SEQ solta. O
+// clock manda o stop, ou, com o loop andando junto, passa a segui-lo sem parar (os pulsos são os
+// mesmos: a diferença é de barras inteiras).
+void Engine::seq_stop() {
+  s_.seq = kSqStopped;
+  s_.seq_play = -1;
+  sq_edit_ = -1;
+  if (seq_owns_) release_chord();
+  if (clk_seq_wait_) {
+    clk_seq_wait_ = false;
+    clock_resume();
+  } else if (clk_seq_) {
+    clk_seq_ = false;
+    if (loop_running() && sq_lock_) {
+      clk_loop_ = true;
+      clk_next_ = (uint32_t)((int64_t)clk_next_ - sq_off_ / (int64_t)kSeqMidiUnits);
+    } else {
+      midi_->realtime(kMidiStop);
+      clk_ms_ = now_;
+      clk_acc_ = 0;
+    }
+  }
+  sq_lock_ = false;
+  if (s_.loop_cue) {  // o loop esperava a barra do SEQ para tocar: toca já
+    s_.loop_cue = false;
+    if (s_.loop == kLoopStopped) loop_play_now();
+  }
+}
+
+// Uma barra do SEQ (o passo 1 também). O clock ligado com o SEQ tocando começa aqui; o loop armado começa
+// a gravar, e o loop parado (tocar com o SEQ andando) começa do quadro 0, os dois presos a esta barra.
+void Engine::seq_bar(uint64_t bar) {
+  if (clk_seq_wait_ && s_.clock_out) seq_clock_start((uint32_t)(bar / kSeqMidiUnits));
+  bool lock = false;
+  if (s_.loop == kLoopArmed) {
+    loop_begin();
+    lock = true;
+  } else if (s_.loop_cue) {
+    s_.loop_cue = false;
+    if (s_.loop == kLoopStopped) {
+      loop_play_now();
+      lock = true;
+    }
+  }
+  if (lock) {
+    sq_lock_ = true;
+    sq_off_ = (int64_t)bar;
+  }
+}
+
+// A posição do loop na unidade do SEQ, desde o começo dele: um compasso do BPM a cada compasso do loop,
+// volta após volta (como o MIDI clock, não escorrega). Na primeira gravação aberta, no BPM.
+uint64_t Engine::loop_units() const {
+  uint32_t len = s_.loop_len;
+  if (!len) return (uint64_t)loop_played_ * 2u * s_.bpm;
+  uint64_t u = kSeqBarUnits * (uint32_t)loop_bars_near(len, s_.bpm);
+  return (uint64_t)(loop_played_ / len) * u + (uint64_t)(loop_played_ % len) * u / len;
+}
+
+// A cada 1 ms: a ESPERA, a posição (no relógio do SEQ, ou na do loop andando junto), as barras, os
+// passos e o gate.
+void Engine::seq_run(uint32_t now_ms) {
+  uint32_t dt = now_ms - sq_ms_;
+  sq_ms_ = now_ms;
+  if (s_.seq == kSqWait) {
+    if (!loop_running()) seq_start(false, 0);  // o loop parou: começa já
+    else if (loop_synced_ && loop_units() >= sq_wait_bar_) seq_start(true, -(int64_t)sq_wait_bar_);
+    return;
+  }
+  if (!seq_playing()) return;
+  if (sq_lock_ && !loop_running()) sq_lock_ = false;  // o loop parou: o SEQ segue no relógio dele
+  uint64_t prev = sq_units_;
+  if (sq_lock_ && loop_synced_) {
+    int64_t u = (int64_t)loop_units() + sq_off_;
+    sq_units_ = u > 0 ? (uint64_t)u : 0;
+  } else {
+    sq_units_ += (uint64_t)s_.bpm * kPpq * dt;
+  }
+  if (sq_units_ / kSeqBarUnits > prev / kSeqBarUnits) seq_bar(sq_units_ / kSeqBarUnits * kSeqBarUnits);
+  uint32_t c, ph, len;
+  seq_locate(pat(), sq_units_, c, ph, len);
+  if (c < sq_count_) return;  // a posição voltou um pouco (o loop assumiu): espera, sem redisparar
+  sq_phase_ = ph;
+  sq_len_ = len;
+  if (c > sq_count_) seq_fire(c);
+  else if (sq_gate_ && seq_owns_ && (uint64_t)ph * 100 >= (uint64_t)len * pat().gate) release_chord();
+}
+
+// Um passo novo: o acorde dele (pela máquina das teclas, no estilo do último modo de acorde), a pausa
+// solta, a liga continua. O gate vale se o seguinte não for liga. Uma tecla segurada manda: o SEQ não
+// toca por cima dela e, gravando ao vivo, ela escreve uma liga em cada passo que atravessa.
+void Engine::seq_fire(uint32_t count) {
+  sq_count_ = count;
+  Pattern& p = pat();
+  uint32_t len = (uint32_t)clampi(p.length, 1, kSeqSteps);
+  int i = (int)(count % len);
+  s_.seq_play = (int8_t)i;
+  sq_gate_ = p.gate < kSeqGateMax && p.step[(count + 1) % len].kind != kStepTie;
+  if (stack_n_ > 0) {
+    if (s_.seq == kSqRec && sq_edit_ >= 0 && count > sq_edit_count_) {
+      Step tie;
+      tie.kind = kStepTie;
+      seq_write(i, tie);
+    }
+    return;
+  }
+  const Step& st = p.step[i];
+  if (st.kind == kStepChord) play_step(st);
+  else if (st.kind == kStepRest && s_.chord_on) release_chord();
+}
+
+// O acorde de um passo, como se fosse uma tecla com a trava dele, sem tecla apertada.
+void Engine::play_step(const Step& st) {
+  seq_owns_ = true;
+  sq_cur_ = st;
+  pending_ = kPendNone;
+  s_.chord_key = -1;
+  s_.chord_src = -1;
+  s_.slash_key = -1;
+  s_.chord_dir = (JoyDir)st.dir;
+  s_.chord_map = st.map;
+  s_.chord_locked = false;
+  s_.chord = build_chord(s_.key, s_.scale, st.degree, s_.chord_dir, s_.chord_map);
+  s_.chord_pos = (int8_t)pos_for(st.inv, st.octave);
+  voice_current(true);
+  s_.chord_on = true;
+  s_.chord_latched = false;
+}
+
+// A primeira tecla de acorde gravando no SEQ escolhe o passo que ela escreve: no passo a passo, o do
+// cursor (e o cursor avança); ao vivo, o mais perto (na primeira metade do passo que toca, ele; na
+// segunda, o seguinte).
+void Engine::seq_key_start() {
+  sq_edit_ = -1;
+  if (s_.mode != kModeSeq) return;
+  int len = clampi(pat().length, 1, kSeqSteps);
+  if (s_.seq == kSqStep) {
+    sq_edit_ = clampi(s_.seq_cursor, 0, len - 1);
+    s_.seq_cursor = (uint8_t)((sq_edit_ + 1) % len);
+  } else if (s_.seq == kSqRec) {
+    sq_edit_count_ = seq_nearest();
+    sq_edit_ = (int)(sq_edit_count_ % (uint32_t)len);
+  }
+}
+
+uint32_t Engine::seq_nearest() const { return (uint64_t)sq_phase_ * 2 < sq_len_ ? sq_count_ : sq_count_ + 1; }
+
+// Gravando, o acorde da tecla que soa vai para o passo dela. A segunda tecla (slash), o joystick e a
+// oitava ou a inversão pelos botões, com a tecla segurada, mudam o mesmo passo.
+void Engine::seq_capture() {
+  if (seq_owns_ || sq_edit_ < 0 || s_.chord_key < 0 || s_.chord_src < 0) return;
+  if (s_.seq != kSqStep && s_.seq != kSqRec) return;
+  int k = s_.chord_src;
+  const KeyDef& kd = cfg_->keys[k];
+  Step st;
+  st.kind = kStepChord;
+  st.degree = kd.degree;
+  st.octave = (int8_t)clampi(kd.octave + s_.key_oct[k], -3, 3);
+  st.inv = (uint8_t)clampi(s_.key_inv[k], 0, kMaxChordTones - 1);
+  st.dir = s_.chord_dir;
+  st.map = s_.chord_dir != kDirCenter ? s_.chord_map : (uint8_t)kMapDefault;
+  st.bass = s_.slash_key >= 0 ? (int8_t)cfg_->keys[s_.slash_key].degree : (int8_t)-1;
+  seq_write(sq_edit_, st);
+}
+
+void Engine::seq_write(int i, const Step& st) {
+  pat().step[clampi(i, 0, kSeqSteps - 1)] = st;
+  seq_dirty_ = true;
+}
+
+// Grava no cursor e avança (SEQ > pausa, liga; HOLD e SOM + clique no passo a passo).
+void Engine::seq_cursor_write(const Step& st) {
+  int len = clampi(pat().length, 1, kSeqSteps);
+  int i = clampi(s_.seq_cursor, 0, len - 1);
+  seq_write(i, st);
+  s_.seq_cursor = (uint8_t)((i + 1) % len);
+}
+
+// HOLD + clique (liga) e SOM + clique (pausa) no SEQ: no passo a passo, no cursor, que avança; ao vivo,
+// no passo mais perto (uma pausa no passo que toca já solta o acorde dele). Fora da gravação, só avisa.
+void Engine::seq_mark(uint8_t kind) {
+  Step st;
+  st.kind = kind;
+  if (s_.seq == kSqStep) {
+    seq_cursor_write(st);
+  } else if (s_.seq == kSqRec) {
+    uint32_t c = seq_nearest();
+    seq_write((int)(c % (uint32_t)clampi(pat().length, 1, kSeqSteps)), st);
+    if (kind == kStepRest && c == sq_count_ && seq_owns_) release_chord();
+  } else {
+    seq_notice(kSmRecOnly);
+  }
+}
+
+// MODO + girar e SEQ > passo: o cursor, em ciclo dentro do comprimento.
+void Engine::seq_move(int d) {
+  int len = clampi(pat().length, 1, kSeqSteps);
+  s_.seq_cursor = (uint8_t)(((s_.seq_cursor + d) % len + len) % len);
+}
+
+// SEQ > copiar passo: o passo do cursor vai para o seguinte, e o cursor vai junto (clicar de novo copia
+// adiante).
+void Engine::seq_copy() {
+  int len = clampi(pat().length, 1, kSeqSteps);
+  int i = clampi(s_.seq_cursor, 0, len - 1), j = (i + 1) % len;
+  seq_write(j, pat().step[i]);
+  s_.seq_cursor = (uint8_t)j;
+  seq_notice(kSmCopied, j);
+}
+
+// SEQ > apagar passo: o passo vira pausa. Uma pausa só avisa.
+void Engine::seq_clear(int i) {
+  if (pat().step[i].kind == kStepRest) {
+    seq_notice(kSmEmpty, i);
+    return;
+  }
+  seq_write(i, Step{});
+  seq_notice(kSmCleared, i);
+}
+
+// SEQ > apagar padrão: os 16 passos viram pausa (comprimento, divisão, swing e gate ficam) e o SEQ para.
+void Engine::seq_clear_all() {
+  bool any = false;
+  for (const Step& st : pat().step) any = any || st.kind != kStepRest;
+  if (!any) {
+    seq_notice(kSmEmpty, -1);
+    return;
+  }
+  seq_stop();
+  for (Step& st : pat().step) st = Step{};
+  seq_dirty_ = true;
+  seq_notice(kSmCleared, -1);
+}
+
+// Os ajustes do padrão (SEQ > comprimento, divisão, swing, gate, padrão). Tocando, valem já: a posição
+// não muda, e o passo que toca passa a ser o dela no padrão novo, sem redisparar.
+void Engine::seq_set(int item, int d) {
+  SeqBank& sb = s_.seq_bank;
+  Pattern& p = pat();
+  switch (item) {
+    case kMiSeqLength: p.length = (uint8_t)clampi(p.length + d, 1, kSeqSteps); break;
+    case kMiSeqDiv: p.div = (uint8_t)clampi(p.div + d, 0, kNumSeqDivs - 1); break;
+    case kMiSeqSwing: p.swing = (uint8_t)clampi(p.swing + d, kSeqSwingMin, kSeqSwingMax); break;
+    case kMiSeqGate: p.gate = (uint8_t)clampi(p.gate + 5 * d, kSeqGateMin, kSeqGateMax); break;
+    case kMiSeqPattern: sb.active = (uint8_t)(((sb.active + d) % kSeqPatterns + kSeqPatterns) % kSeqPatterns); break;
+    default: return;
+  }
+  seq_dirty_ = true;
+  Pattern& np = pat();
+  s_.seq_cursor = (uint8_t)clampi(s_.seq_cursor, 0, np.length - 1);
+  if (seq_playing()) {
+    uint32_t c, ph, len;
+    seq_locate(np, sq_units_, c, ph, len);
+    sq_count_ = c;
+    sq_phase_ = ph;
+    sq_len_ = len;
+    s_.seq_play = (int8_t)(c % (uint32_t)clampi(np.length, 1, kSeqSteps));
+  }
+}
+
+// Lê os padrões. Ausente, corrompido ou de versão mais nova: os 4 padrões vazios, como no init.
+void Engine::load_seq(const uint8_t* in, int n) {
+  seq_decode(in, n, s_.seq_bank);
+  s_.seq_cursor = 0;
 }
 
 void Engine::soon(Soon what, int arg) {
@@ -1741,6 +2257,33 @@ void Engine::enc_click() {
         if (id == kMiClearLocks) clear_locks();
         else if (id == kMiTap) tap();
         else if (id == kMiLoopTransport) loop_click();
+        else if (id == kMiSeqTransport) seq_click();
+        else if (id == kMiSeqStop) {
+          if (s_.seq == kSqStopped) seq_notice(kSmState);
+          else seq_hold();
+        } else if (id == kMiSeqStepRec) {
+          if (s_.seq != kSqStopped && s_.seq != kSqStep) seq_stop();
+          seq_hold();
+        } else if (id == kMiSeqRest || id == kMiSeqTie) {
+          Step st;
+          st.kind = id == kMiSeqTie ? kStepTie : kStepRest;
+          seq_cursor_write(st);
+        } else if (id == kMiSeqCopy) {
+          seq_copy();
+        } else if (id == kMiSeqClear || id == kMiSeqClearAll) {
+          // Como no LOOP: o segundo clique apaga (girar cancela); sem nada a apagar, só avisa.
+          int cur = clampi(s_.seq_cursor, 0, kSeqSteps - 1);
+          bool has = false;
+          for (int i = 0; i < kSeqSteps; i++)
+            if ((id == kMiSeqClearAll || i == cur) && pat().step[i].kind != kStepRest) has = true;
+          if (!s_.confirm && has) {
+            s_.confirm = true;
+          } else {
+            s_.confirm = false;
+            if (id == kMiSeqClear) seq_clear(cur);
+            else seq_clear_all();
+          }
+        }
         else if (id == kMiLoopStop) loop_stop();
         else if (id == kMiLoopUndo) loop_undo();
         else if (id == kMiLoopClear || id == kMiLoopClearAll) {
@@ -1868,13 +2411,28 @@ void Engine::menu_turn(int d) {
       case kMiLoopPan: loop_set(kLoopOpPan, s_.loop_track, s_.loop_pan[s_.loop_track] + 5 * d); break;
       case kMiLoopMaster: loop_set(kLoopOpMaster, 0, s_.loop_master + 5 * d); break;
       case kMiLoopBars: s_.loop_bars = (uint8_t)clampi(s_.loop_bars + d, 0, 8); break;
+      case kMiSeqCursor: seq_move(d); break;
+      case kMiSeqLock: {  // as direções do modo do joystick ativo (no EXPRESSAO, só "solta")
+        Step& st = pat().step[clampi(s_.seq_cursor, 0, kSeqSteps - 1)];
+        if (st.kind != kStepChord) break;
+        int dir = joy_map_types(s_.joy_map) ? ((st.dir + d) % kDirCount + kDirCount) % kDirCount : kDirCenter;
+        st.dir = (uint8_t)dir;
+        st.map = dir != kDirCenter ? s_.joy_map : (uint8_t)kMapDefault;
+        seq_dirty_ = true;
+        break;
+      }
+      case kMiSeqLength:
+      case kMiSeqDiv:
+      case kMiSeqSwing:
+      case kMiSeqGate:
+      case kMiSeqPattern: seq_set(id, d); break;
       case kMiDimTime: set_times(s_.dim_time + d, s_.sleep_time); presets_dirty_ = true; break;
       case kMiSleepTime: set_times(s_.dim_time, s_.sleep_time + d); presets_dirty_ = true; break;
       default: break;
     }
     // O valor novo já aparece na linha do item; o aviso das funções usadas acima (modo, HOLD,
-    // oitava da tecla) cobriria o menu. "Em breve" não acontece aqui: o item modo pula o SEQ. Fica
-    // só o aviso de quando o valor não muda: o BPM travado pelo loop e a trilha durante a gravação.
+    // oitava da tecla) cobriria o menu. Fica só o aviso de quando o valor não muda: o BPM travado
+    // pelo loop e a trilha durante a gravação.
     if (s_.overlay != kOvLoop || (s_.loop_msg != kLmTempoLocked && s_.loop_msg != kLmRecTrack)) s_.overlay = kOvNone;
   }
 }
@@ -1949,7 +2507,7 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
   now_ = now_ms;
   fn_long(now_ms);
   loop_sync();
-  loop_joy(now_ms);
+  joy_hold(now_ms);
   if (s_.menu_level && (int32_t)(now_ms - s_.menu_until) >= 0) {
     s_.menu_level = 0;
     s_.confirm = false;

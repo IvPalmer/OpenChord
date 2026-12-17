@@ -23,8 +23,9 @@
     chordDir: 66, bpm: 67, clockOut: 68, style: 69, fxOn: 70, dlyDiv: 71, dlyMs: 72, dlyPeak: 73,
     power: 74, batLevel: 75, blocks: 76, usb: 77, idleS: 78, quietS: 79, joyMap: 80, chordMap: 81,
     loop: 82, loopTrack: 83, loopRec: 84, loopContent: 85, loopLen: 86, loopPos: 87, loopBars: 88,
-    loopLimiter: 89, loopSec: 90,
+    loopLimiter: 89, loopSec: 90, seq: 91, seqPlay: 92, seqCursor: 93, seqPat: 94, seqLen: 95,
   };
+  const SEQ = ['parado', 'passo a passo', 'espera', 'tocando', 'gravando'];  // engine.h, SeqState
   const LOOP = ['vazio', 'espera', 'gravando', 'tocando', 'somando', 'parado'];  // engine.h, LoopState
   const DELAY_DIVS = ['1/4', '1/8.', '1/4t', '1/8', '1/8t', '1/16', '1/16t'];  // fx.h, kDelayDivs
   const POWER = ['acordado', 'escurecido', 'repouso', 'desligando', 'desligado'];  // power.h, PowerState
@@ -79,14 +80,17 @@
 
   // Memória do usuário: os blocos que a placa guarda na NVS ficam aqui no localStorage, em base64, e
   // voltam ao aparelho quando ele liga. Área 0: slots de som e favoritos; área 1: presets P1–P4 e os
-  // tempos do SISTEMA. O núcleo confere cada bloco e ignora o que estiver corrompido.
-  const BLOCOS = ['openchord.sons', 'openchord.presets'];
+  // tempos do SISTEMA; área 2: os padrões do SEQ. O núcleo confere cada bloco e ignora o que estiver
+  // corrompido.
+  const BLOCOS = ['openchord.sons', 'openchord.presets', 'openchord.seq'];
+  let restaurando = false;  // "Restaurar padrão": nada mais se grava até a página recarregar
   function lerBlocos() {
     return BLOCOS.map((k) => {
       try { const s = localStorage.getItem(k); return s ? b64(s) : null; } catch (e) { return null; }
     });
   }
   function gravarBloco(area, bytes) {
+    if (restaurando) return;
     let s = '';
     for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
     try { localStorage.setItem(BLOCOS[area], btoa(s)); } catch (e) { /* sem localStorage */ }
@@ -358,6 +362,7 @@
   // ------------------------------------------------------------------ joystick
   const joy = $('#joystick'), cap = $('#joycap');
   let joyPtr = null;
+  let modoAtual = 0;  // o modo do aparelho, da depuração (engine.h, Mode)
   // As 8 direções em volta do joystick, com o que cada uma faz no mapa ativo (do firmware).
   function legendasJoy() {
     joy.querySelectorAll('.dir').forEach((e) => e.remove());
@@ -384,13 +389,35 @@
     cap.classList.add('click');
     setTimeout(() => { send({ t: 'joysw', d: 0 }); cap.classList.remove('click'); }, 80);
   }
+  // Toque rápido parado: clique de 80 ms. No SEQ e no LOOP o clique é o transporte e segurar 0,5 s
+  // para; lá, o dedo ou o mouse parado (até 4 px) por 300 ms aperta o clique e o segura até soltar, e o
+  // núcleo decide pelo tempo apertado, como no encoder. Depois do aperto a direção ainda vale, como na
+  // placa. Nos outros modos o clique vale ao apertar (STOP, trava) e segurar não muda nada: lá o dedo
+  // parado não aperta, para que pousar antes de arrastar não solte o acorde.
+  const soltarClique = (p) => {
+    clearTimeout(p.timer);
+    if (!p.pushed) return false;
+    p.pushed = false;
+    send({ t: 'joysw', d: 0 });
+    cap.classList.remove('click');
+    return true;
+  };
   joy.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     powerOn();
     joy.setPointerCapture(e.pointerId);
+    if (joyPtr) soltarClique(joyPtr);  // outro dedo no joystick: o de antes não fica apertado
     const r = joy.getBoundingClientRect();
-    joyPtr = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: r.width / 3,
-      x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0 };
+    const p = joyPtr = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, R: r.width / 3,
+      x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: 0, pushed: false };
+    if (MODES[modoAtual] === 'SEQ' || MODES[modoAtual] === 'LOOP') {
+      p.timer = setTimeout(() => {
+        if (joyPtr !== p || p.moved > 4) return;
+        p.pushed = true;
+        send({ t: 'joysw', d: 1 });
+        cap.classList.add('click');
+      }, 300);
+    }
   });
   joy.addEventListener('pointermove', (e) => {
     if (!joyPtr || e.pointerId !== joyPtr.id) return;
@@ -399,7 +426,7 @@
   });
   const joyUp = (e) => {
     if (!joyPtr || e.pointerId !== joyPtr.id) return;
-    if (joyPtr.moved <= 4 && performance.now() - joyPtr.t0 < 350) clickJoy();
+    if (!soltarClique(joyPtr) && joyPtr.moved <= 4 && performance.now() - joyPtr.t0 < 350) clickJoy();
     joyPtr = null;
     setJoy(0, 0);
   };
@@ -456,6 +483,7 @@
     for (let k = 0; k < keyEls.length; k++) { keyEls[k].classList.remove('down'); send({ t: 'key', i: k, d: 0 }); }
     for (let f = 0; f < 3; f++) send({ t: 'fn', i: f, d: 0 });
     for (const a in arrows) arrows[a] = false;
+    if (joyPtr) { soltarClique(joyPtr); joyPtr = null; }
     setJoy(0, 0);
   });
 
@@ -472,7 +500,17 @@
     $('#jack-fone').classList.toggle('plugado', e.target.checked);
   });
   $('#jack-fone').addEventListener('click', () => $('#jack').click());
-  $('#usb').addEventListener('change', (e) => send({ t: 'usb', v: e.target.checked ? 1 : 0 }));
+  // USB ligada: a saída Web MIDI faz o papel da porta USB-MIDI do aparelho (o navegador não tem como
+  // receber o áudio UAC2 nem abrir a serial). Os bytes são os mesmos do TRS, como na placa.
+  function usbView() {
+    const on = $('#usb').checked;
+    $('#midi-port').textContent = on ? 'Web MIDI = a porta USB-MIDI "OpenChord MIDI" (e o TRS)' : 'Web MIDI = o jack TRS';
+    if (gpioCells.usb) gpioCells.usb.rd.textContent = on ? 'montada: serial, áudio e MIDI' : 'sem computador';
+  }
+  $('#usb').addEventListener('change', (e) => {
+    send({ t: 'usb', v: e.target.checked ? 1 : 0 });
+    usbView();
+  });
   // Depois de mexer num controle do painel o foco volta para a página; senão as setas e os
   // números ficariam com ele e o aparelho pararia de responder ao teclado.
   ['#variant', '#bat', '#jack', '#usb', '#midi-out'].forEach((q) => $(q).addEventListener('change', (e) => e.target.blur()));
@@ -527,7 +565,7 @@
       gpioCells[id] = { lv: tr.querySelector('.lv'), rd: tr.querySelector('.rd') };
     }
     gpioCells.usb.lv.textContent = '–';
-    gpioCells.usb.rd.textContent = 'ainda sem uso (issue #7)';
+    usbView();
   }
   const lvl = (h) => (h ? '<span class="lvl-h">H</span>' : '<span class="lvl-l">L</span>');
   const kv = (pairs) => pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
@@ -546,6 +584,7 @@
   function updateDebug(d, chord, sounds) {
     if (!info) return;
     if (d[DBG.joyMap] !== mapaJoy) { mapaJoy = d[DBG.joyMap]; legendasJoy(); }  // JOYSTICK > modo
+    modoAtual = d[DBG.mode];
     if (d[DBG.mode] !== modoDicas) dicasModo(d[DBG.mode]);
     const flats = d[DBG.flats];
     // Multiplexador.
@@ -612,6 +651,8 @@
           + (d[DBG.loopLen] ? ` · ${d[DBG.loopBars]} comp. = ${(d[DBG.loopLen] / 48000).toFixed(2)} s · em ${(d[DBG.loopPos] / 48000).toFixed(2)} s` : '')
           + ` <span class="off">(trilhas ${[0, 1, 2, 3].map((t) => (d[DBG.loopContent] >> t) & 1 ? t + 1 : '·').join('')}`
           + `${d[DBG.loopLimiter] < 1000 ? ` · limitador ${(d[DBG.loopLimiter] / 1000).toFixed(2)}` : ''})</span>`],
+      ['seq', `${SEQ[d[DBG.seq]]} · padrão ${'ABCD'[d[DBG.seqPat]]} · cursor ${d[DBG.seqCursor] + 1}/${d[DBG.seqLen]}`
+        + (d[DBG.seqPlay] >= 0 ? ` · toca o ${d[DBG.seqPlay] + 1}` : '')],
     ]);
     // Teclas reconhecidas pelo núcleo (depois do debounce).
     keyEls.forEach((el, k) => el.classList.toggle('lit', ((d[DBG.keys] >> k) & 1) === 1));
@@ -632,7 +673,7 @@
         : 'efeitos desligados'],
     ]);
     $('#speaker').classList.toggle('mudo', !d[DBG.speaker]);
-    const bloqueios = ['som', 'modo andando', 'loop', 'clock MIDI', 'USB']
+    const bloqueios = ['som', 'modo andando', 'loop ou seq', 'clock MIDI', 'USB']
       .filter((_, b) => d[DBG.blocks] & (1 << b));
     $('#batv').innerHTML = kv([
       ['bateria simulada', (d[DBG.batSim] / 1000).toFixed(2) + ' V'],
@@ -758,6 +799,25 @@
     cores = { ...cores, ...c };
     aplicarCores();
     try { localStorage.setItem(CORES, JSON.stringify({ tipo: CORES, ...cores })); } catch (err) { /* sem localStorage */ }
+  });
+
+  // ------------------------------------------------------------------ restaurar padrão
+  // Apaga a memória do usuário neste navegador (os blocos da NVS e as cores) e recarrega: o aparelho
+  // liga de fábrica. Com o 3D já aberto, o visualizador recebe o mesmo {padrao: true} do "Cores do
+  // modelo" e volta às cores dele.
+  $('#restaurar').addEventListener('click', () => {
+    if (!confirm('Restaurar o padrão de fábrica?\n\nApaga o que este navegador guardou: os sons dos slots, '
+      + 'os favoritos, os presets P1–P4, os padrões A–D do SEQ, os tempos do SISTEMA e as cores do 3D. '
+      + 'O que estiver no LOOP também se perde. A página recarrega e o aparelho liga do zero.')) return;
+    restaurando = true;
+    for (const k of [...BLOCOS, CORES]) {
+      try { localStorage.removeItem(k); } catch (e) { /* sem localStorage */ }
+    }
+    const vis = $('#vis3d');
+    if (vis && vis.getAttribute('src') && vis.contentWindow) {
+      try { vis.contentWindow.postMessage({ tipo: CORES, padrao: true }, '*'); } catch (e) { /* sem iframe */ }
+    }
+    setTimeout(() => location.reload(), 100);  // dá tempo de o iframe receber a mensagem
   });
 
   buildKeys();
