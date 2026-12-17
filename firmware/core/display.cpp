@@ -233,7 +233,10 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
           break;
         case kSmHold:  // clique segurado no SEQ: soltar antes do fim é o clique
           t.add("SEGURE: SEQ");
-          v.add(e.seq == kSqStopped ? "PASSO A PASSO" : e.seq == kSqStep ? "SAI DO PASSO" : "PARA");
+          v.add(e.seq == kSqStopped ? "PASSO A PASSO" : e.seq == kSqStep ? "SAI DO PASSO"
+                : e.seq == kSqPlay ? "GRAVA"
+                : e.seq == kSqRec  ? "SO TOCA"
+                                   : "PARA");
           pct = e.hold_press;
           break;
         case kSmRecOnly: t.add("LIGA E PAUSA"); v.add("so gravando"); break;
@@ -262,7 +265,9 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
   d.fill(6, 12, 116, 42, false);
   d.frame(6, 12, 116, 42);
   centered(d, 16, title, 1);
-  centered(d, pct >= 0 ? 27 : 30, value, 2);
+  // Valor que não cabe em 2x na caixa ("PASSO A PASSO") vai em 1x.
+  if (Display::text_width(value, 2) <= 112) centered(d, pct >= 0 ? 27 : 30, value, 2);
+  else centered(d, pct >= 0 ? 31 : 34, value, 1);
   if (pct >= 0) bar(d, 14, 45, 100, pct);
 }
 

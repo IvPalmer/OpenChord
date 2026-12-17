@@ -389,11 +389,12 @@
     cap.classList.add('click');
     setTimeout(() => { send({ t: 'joysw', d: 0 }); cap.classList.remove('click'); }, 80);
   }
-  // Toque rápido parado: clique de 80 ms. No SEQ e no LOOP o clique é o transporte e segurar 0,5 s
-  // para; lá, o dedo ou o mouse parado (até 4 px) por 300 ms aperta o clique e o segura até soltar, e o
-  // núcleo decide pelo tempo apertado, como no encoder. Depois do aperto a direção ainda vale, como na
-  // placa. Nos outros modos o clique vale ao apertar (STOP, trava) e segurar não muda nada: lá o dedo
-  // parado não aperta, para que pousar antes de arrastar não solte o acorde.
+  // Toque rápido parado: clique de 80 ms. No SEQ e no LOOP o clique é o transporte e segurar 0,5 s tem
+  // função (no SEQ, grava ao vivo; no LOOP, para); lá, o dedo ou o mouse que não se mexeu (até 4 px)
+  // desde que encostou aperta o clique aos 300 ms e o segura até soltar, e o núcleo decide pelo tempo
+  // apertado, como no encoder. Arrastou antes disso, nunca é clique; depois do aperto, a direção ainda
+  // vale, como na placa. Nos outros modos o clique vale ao apertar (STOP, trava) e segurar não muda
+  // nada: lá o dedo parado não aperta, para que pousar antes de arrastar não solte o acorde.
   const soltarClique = (p) => {
     clearTimeout(p.timer);
     if (!p.pushed) return false;
