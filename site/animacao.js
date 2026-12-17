@@ -38,6 +38,10 @@ let aguardandoFontes=retorno>0;
 
 function medirLayout(){
   medir=false;
+  if(typeof palco!=='undefined' && palco.ativo){
+    const b=canvas.getBoundingClientRect();Object.assign(janela,{w:b.width,h:b.height,celular:b.height>b.width});
+    renderer.setSize(b.width,b.height,false);Object.assign(areaQuadro,palco.area());return;
+  }
   const hAntes=janela.h, totalAntes=alturaTotal, anteriores=layoutSecoes.slice(), rodapeAntes=rodapeQuadro;
   const y=scrollY;
   // Coordenadas CSS da própria janela, sem a barra de rolagem nem o DPR do framebuffer.
@@ -198,13 +202,15 @@ function desenhar(agora){
   // setPixelRatio recria o framebuffer. Só trocar antes de redesenhá-lo.
   const dpr=Math.min(devicePixelRatio,dprBaixo?1:1.5);
   if(dpr!==dprAtual){dprAtual=dpr;renderer.setPixelRatio(dpr);}
-  comporQuadro(y,h,celular);
-  const e=estadoAnimado;atualizarExplosao(agora);
+  const emPalco=typeof palco!=='undefined' && palco.ativo;
+  if(!emPalco)comporQuadro(y,h,celular);
+  const e=emPalco?OpenChordMontagem.interpolar(6):estadoAnimado;
+  if(!emPalco)atualizarExplosao(agora);
   const interativo=tocarVisivel();
   const fechamento=e.indice===layoutSecoes.length-2?e.mistura:0;
-  const aberturaManual=eUsuario*fechamento;
+  const aberturaManual=emPalco?0:eUsuario*fechamento;
   const progresso=e.aberto+aberturaManual;
-  orbita.enabled=interativo&&!grosseiro.matches;canvas.style.pointerEvents=interativo?'auto':'none';
+  orbita.enabled=!emPalco&&interativo&&!grosseiro.matches;canvas.style.pointerEvents=interativo?'auto':'none';
   for(const item of entradas){
     const {o,nome}=item;
     OpenChordMontagem.poseCena(e,nome,item.pose);
@@ -217,7 +223,7 @@ function desenhar(agora){
     o.grupo.position.set(pose.x+item.centro.x-centroRotacionado.x,pose.y+item.centro.y-centroRotacionado.y,pose.z-curso+item.centro.z-centroRotacionado.z);
     for(const mesh of item.malhas){
       const foco=e.foco[nome],casco=nome==='casco'||nome==='tampa';
-      const alfa=mesh.userData.alfaCAD*(casco ? (transparente && fechamento>0 ? .18 : e.casco) : foco);
+      const alfa=emPalco?mesh.userData.alfaCAD:mesh.userData.alfaCAD*(casco ? (transparente && fechamento>0 ? .18 : e.casco) : foco);
       mesh.material.opacity=alfa;mesh.material.transparent=alfa<.999;mesh.material.depthWrite=alfa>=.999;mesh.renderOrder=10+item.i;
       if(mesh.userData.corNome!=='screen'){
         const cor=mesh.material.color.copy(mesh.userData.corEscolhida),cinza=cor.r*.2126+cor.g*.7152+cor.b*.0722;
@@ -236,13 +242,14 @@ function desenhar(agora){
   caixaAjuste.copy(caixaCamera);caixaFoco(e.indice+1);
   caixaCamera.min.lerp(caixaAjuste.min,1-e.mistura);caixaCamera.max.lerp(caixaAjuste.max,1-e.mistura);
   caixaCamera.getCenter(centroCamera);
-  centroCamera.z+=(caixaCamera.max.z-centroCamera.z)*(1-progresso);
+  if(!emPalco)centroCamera.z+=(caixaCamera.max.z-centroCamera.z)*(1-progresso);
   const el=(e.elevacao-47*aberturaManual)*Math.PI/180,az=(e.azimute+18*aberturaManual)*Math.PI/180;
-  direcaoCamera.set(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));if(direcaoOrbita && fechamento)direcaoCamera.lerp(direcaoOrbita,fechamento).normalize();
+  direcaoCamera.set(Math.sin(az)*Math.cos(el),-Math.cos(az)*Math.cos(el),Math.sin(el));if(!emPalco && direcaoOrbita && fechamento)direcaoCamera.lerp(direcaoOrbita,fechamento).normalize();
   // Base da tela acompanha a órbita; no fechamento retorna à orientação tocável.
   camera.up.set(-Math.sin(az)*Math.sin(el),Math.cos(az)*Math.sin(el),Math.cos(el));
   if(e.indice===0)camera.up.lerp(cimaCamera,1-e.aberto).normalize();
   if(fechamento>.5)camera.up.lerp(cimaCamera,(fechamento-.5)*2).normalize();
+  if(emPalco){direcaoCamera.set(0,0,1);camera.up.set(h>w?1:0,h>w?0:1,0);}
   camera.position.copy(centroCamera).add(direcaoCamera);camera.lookAt(centroCamera);camera.aspect=w/h;
   inversaCamera.copy(camera.quaternion).invert();const b=caixaCamera;
   let k=0,maxZ=-Infinity;
@@ -257,6 +264,7 @@ function desenhar(agora){
   const tan=Math.tan(camera.fov*Math.PI/360);let min=maxZ+1,max=min+1;
   while(max<1e7){projetarLimites(max,tan,w/h);if(limites.x1-limites.x0<=2*fracaoX&&limites.y1-limites.y0<=2*fracaoY)break;max*=2;}
   for(let i=0;i<28;i++){const d=(min+max)/2;projetarLimites(d,tan,w/h);if(limites.x1-limites.x0<=2*fracaoX&&limites.y1-limites.y0<=2*fracaoY)max=d;else min=d;}
+  if(emPalco){const b=caixaCamera;max=OpenChordPalco.enquadrar([...b.min.toArray(),...b.max.toArray()],areaQuadro,w,h,tan).distancia;}
   projetarLimites(max,tan,w/h);camera.position.copy(centroCamera).addScaledVector(direcaoCamera,max);camera.far=Math.max(5000,max+1000);camera.updateProjectionMatrix();
   camera.projectionMatrix.elements[8]=(limites.x0+limites.x1)/2-((a.left+a.right)/w-1);
   camera.projectionMatrix.elements[9]=(limites.y0+limites.y1)/2-(1-(a.top+a.bottom)/h);
@@ -267,13 +275,13 @@ function desenhar(agora){
   // O canvas inteiro recebe uma máscara contínua; nenhum recorte retangular.
   canvas.style.maskImage=celular?`linear-gradient(to bottom,transparent ${a.top}px,black ${a.top+96}px,black ${a.bottom-96}px,transparent ${a.bottom}px)`:`linear-gradient(to right,transparent ${a.left}px,black ${a.left+Math.min(220,(a.right-a.left)*.22)}px,black ${a.right-64}px,transparent ${a.right}px)`;
   canvas.style.visibility='';canvas.removeAttribute('aria-busy');
-  atualizarEtiquetas(e);
+  if(!emPalco)atualizarEtiquetas(e);
   const px0=(limites.x0-camera.projectionMatrix.elements[8]+1)*w/2;
   const px1=(limites.x1-camera.projectionMatrix.elements[8]+1)*w/2;
   const py0=(1-limites.y1+camera.projectionMatrix.elements[9])*h/2;
   const py1=(1-limites.y0+camera.projectionMatrix.elements[9])*h/2;
   retanguloAparelho.left=px0;retanguloAparelho.right=px1;retanguloAparelho.top=py0;retanguloAparelho.bottom=py1;
-  for(let i=0;i<anotacoesQuadro.length;i++){
+  for(let i=0;!emPalco && i<anotacoesQuadro.length;i++){
     const r=anotacoesQuadro[i],b=r.medida;if(!r.ativa||!b){r.alfa=0;continue;}
     const c=r.caixa;c.left=b.left+r.lx;c.top=b.top+r.ly;c.right=c.left+b.width;c.bottom=c.top+b.height;
     let conflito=c.left<0||c.right>w||c.top<0||c.bottom>h||OpenChordMontagem.cruzaRetangulo(c,retanguloAparelho);
@@ -293,7 +301,7 @@ function desenhar(agora){
   registrarQuadro(inicio,agora);
   ajustarDpr(performance.now()-inicio);
   if(animacaoExplosao)solicitar();
-  if(perfLigado)window.__verificarQuadro?.();
+  if(perfLigado && !emPalco)window.__verificarQuadro?.();
 }
 document.getElementById('transparent').addEventListener('click',e=>{transparente=!transparente;e.currentTarget.setAttribute('aria-pressed',transparente);solicitar();});
 const observador=new ResizeObserver(redimensionar);

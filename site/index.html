@@ -23,18 +23,18 @@ addEventListener('pagehide', () => {
   catch (_) { /* Sem persistência nesta janela. */ }
 });
 </script>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>OpenChord</title>
 <meta name="claude:search" content="Play OpenChord, a pocket chord synth running real firmware in your browser. Scroll to open the live 3D instrument and explore its processor, sound circuit, power and controls. Build details and a second playable view follow.">
 <style>/*CSS*/</style>
 </head>
 <body>
-<canvas id="cena" aria-label="Playable 3D OpenChord, from assembled instrument to exploded circuit"></canvas>
+<canvas tabindex="0" id="cena" aria-label="Playable 3D OpenChord, from assembled instrument to exploded circuit"></canvas>
 <main>
 <section id="inicio" aria-label="Play OpenChord"><div class="pagina">
-<nav aria-label="Main navigation"><a class="nav-wordmark" href="#inicio">OpenChord</a><div class="nav-links"><a href="#tocar">Play</a><a href="#por-dentro">Inside</a><a href="#controles">Build</a><a href="#cerebro">Firmware</a></div></nav>
+<nav aria-label="Main navigation"><a class="nav-wordmark" href="#inicio">OpenChord</a><div class="nav-links"><a href="#tocar" data-palco>Play</a><a href="#por-dentro">Inside</a><a href="#controles">Build</a><a href="#cerebro">Firmware</a></div></nav>
 <div class="device-region" aria-hidden="true"></div>
-<h1>OpenChord</h1><p class="subline">A pocket chord synth you can build.</p><p class="convite">Tap a key to play · scroll to open it</p><p class="footnote">Runs the real firmware in your browser</p><p id="acorde-inicio" aria-live="polite"></p>
+<button type="button" data-palco class="palco-entrar">Play full screen</button><h1>OpenChord</h1><p class="subline">A pocket chord synth you can build.</p><p class="convite">Tap a key to play · scroll to open it</p><p class="footnote">Runs the real firmware in your browser</p><p id="acorde-inicio" aria-live="polite"></p>
 <ul class="mobile-controls"><li>seven chord keys, I to VII</li><li>joystick changes the chord</li><li>hold · sound · mode</li></ul>
 </div></section>
 <div id="montagem">
@@ -45,13 +45,14 @@ addEventListener('pagehide', () => {
 <section class="capitulo" id="controles"><div class="pagina"><h2>Keys, joystick and encoder.</h2><p>MX switches with printed caps, a KY-023 joystick and a KY-040 encoder form the controls. An OLED and three function buttons complete the interface.</p></div></section>
 </div>
 <section id="tocar" aria-label="Play OpenChord"><div class="pagina"><div class="comandos-tocar"><div class="estado-som"><span id="acorde" aria-live="polite"></span><span id="modo">chord</span></div>
-<button id="power" type="button">Enable sound</button><button id="explodir" type="button">Explode</button><label class="separacao" for="explode">Separation<input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label><button id="transparent" type="button" aria-pressed="false">transparent</button><button id="cores-abrir" type="button" aria-expanded="false" aria-controls="cores-painel">Colors</button></div>
+<button type="button" data-palco>Play full screen</button><button id="power" type="button">Enable sound</button><button id="explodir" type="button">Explode</button><label class="separacao" for="explode">Separation<input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label><button id="transparent" type="button" aria-pressed="false">transparent</button><button id="cores-abrir" type="button" aria-expanded="false" aria-controls="cores-painel">Colors</button></div>
 <p id="ajuda-tocar"></p><p id="msg" role="status"></p>
 <div id="cores-painel" hidden><div id="cores-alvos"></div><button id="cores-padrao" type="button">CAD colors</button></div></div></section>
 </main>
 <div id="etiquetas" aria-hidden="true"></div>
 <div id="dica-controle" role="tooltip" hidden></div>
 <footer><div class="pagina"><p>OpenChord, an open chord synthesizer project.</p><small>three.js and OrbitControls: MIT license, © 2010–2024 three.js authors. Sora, Zalando Sans and Overpass Mono: SIL Open Font License 1.1. Full license texts in this page’s source.</small></div></footer>
+<div id="palco-livre" aria-hidden="true"></div><div id="palco-barra"><output id="palco-estado" aria-live="polite"></output><button id="palco-som" type="button">Enable sound</button><button id="palco-sair" type="button" aria-label="Exit">✕</button></div>
 <script type="module">
 /*THREE*/
 const cfg = /*DADOS*/;
@@ -59,6 +60,7 @@ const wasmBase64 = '__WASM__';
 const codigoWorklet = __WORKLET__;
 /*CORES*/
 /*MONTAGEM*/
+/*PALCO*/
 /*GEOMETRIA*/
 /*ROLAGEM*/
 /*SITE*/
@@ -66,6 +68,7 @@ const codigoWorklet = __WORKLET__;
 /*SOM*/
 /*TOCAR*/
 /*ANIMACAO*/
+/*PALCO_DOM*/
 </script>
 </body>
 </html>

@@ -15,7 +15,7 @@ const OpenChordRolagem = (() => {
       if(Math.abs(alvo-escrito)>.5)raf=janela.requestAnimationFrame(quadro);else {raf=0;ultimo=0;}
     }
     janela.addEventListener('wheel',e=>{
-      if(reduzir.matches || e.defaultPrevented || e.shiftKey || e.ctrlKey || e.metaKey || !e.deltaY)return;
+      if(janela.document.documentElement.classList?.contains('palco') || reduzir.matches || e.defaultPrevented || e.shiftKey || e.ctrlKey || e.metaKey || !e.deltaY)return;
       if(e.target?.closest?.('input,textarea,select,[contenteditable]'))return;
       e.preventDefault();
       if(!raf)alvo=janela.scrollY;

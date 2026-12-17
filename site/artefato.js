@@ -30,7 +30,7 @@ async function trocar() {
     atual = desejada;
     quadro = document.createElement('iframe');
     quadro.title = abas.find(b => b.dataset.page === atual).textContent;
-    quadro.src = paginas[atual] + location.search; quadro.allow = 'autoplay; midi';
+    quadro.src = paginas[atual] + location.search; quadro.allow = 'autoplay; midi; fullscreen'; quadro.allowFullscreen = true;
     quadro.addEventListener('load', sincronizar);
     painel.replaceChildren(quadro);
     painel.setAttribute('aria-labelledby', 'tab-' + atual);

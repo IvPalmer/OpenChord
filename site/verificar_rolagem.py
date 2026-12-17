@@ -265,6 +265,50 @@ async def testar(browser, base, artefato, dpr, reduzir):
         await page.close()
 
 
+async def testar_palco(browser, base, artefato, largura, altura):
+    # Etapa de toque real, separada da varredura de rolagem do desktop.
+    contexto = await browser.new_context(viewport={'width': largura, 'height': altura},
+                                        device_scale_factor=2, is_mobile=True, has_touch=True)
+    page = await contexto.new_page()
+    erros = []
+    page.on('pageerror', lambda e: erros.append(str(e)))
+    try:
+        pasta = 'artefato' if artefato else 'site'
+        await page.goto(f'{base}/{pasta}/index.html?perf=1')
+        frame = page.frame(url=re.compile(r'/presentation\.html\?perf=1')) if artefato else page.main_frame
+        assert frame, 'Iframe de apresentação ausente'
+        await pronto(frame)
+        if largura > altura:
+            await frame.evaluate("document.getElementById('tocar').scrollIntoView({behavior:'instant'})")
+            await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        salvo = await frame.evaluate('scrollY')
+        await frame.locator('.comandos-tocar [data-palco]' if largura > altura else '.palco-entrar').click()
+        await frame.wait_for_function('window.__palco?.().ativo && document.getElementById("cena").getAttribute("aria-busy")===null')
+        await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        await page.mouse.wheel(0, 240)
+        await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        assert await frame.evaluate('scrollY') == salvo, 'Palco alterou scrollY'
+        for seletor in ['main', 'nav', 'footer', '#etiquetas']:
+            assert not await frame.locator(seletor).first.is_visible(), f'{seletor} visível no palco'
+        q = await frame.evaluate('__palco()')
+        b, a = q['aparelho'], q['area']
+        assert b['x'] >= a['left'] and b['y'] >= a['top'], 'Aparelho fora da área livre'
+        assert b['x']+b['w'] <= a['right'] and b['y']+b['h'] <= a['bottom'], 'Aparelho cortado'
+        assert max(b['w']/(a['right']-a['left']), b['h']/(a['bottom']-a['top'])) >= .85, 'Palco pequeno'
+        tecla = q['teclas'][3]
+        canvas = await frame.locator('#cena').bounding_box()
+        await page.touchscreen.tap(canvas['x']+tecla['x'], canvas['y']+tecla['y'])
+        assert await frame.evaluate('__palco().ultimaTecla') == 3, 'Raycast acionou tecla errada'
+        await frame.locator('#palco-sair').click()
+        await frame.wait_for_function('!__palco().ativo')
+        await frame.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        assert abs(await frame.evaluate('scrollY')-salvo) <= 1, 'Saída não restaurou scrollY'
+        assert not erros, erros
+        print('palco', pasta, largura, altura, 'passou', flush=True)
+    finally:
+        await contexto.close()
+
+
 async def executar(base, args):
     async with async_playwright() as p:
         browser = await p.chromium.launch(channel=args.channel, headless=not args.visivel)
@@ -272,6 +316,9 @@ async def executar(base, args):
             for dpr, reduzir in [(2, 'no-preference'), (1.25, 'reduce')]:
                 for artefato in (False, True):
                     await testar(browser, base, artefato, dpr, reduzir)
+            for artefato in (False, True):
+                for largura, altura in [(390, 844), (844, 390)]:
+                    await testar_palco(browser, base, artefato, largura, altura)
         finally:
             await browser.close()
 
