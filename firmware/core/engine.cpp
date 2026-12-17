@@ -20,6 +20,8 @@ const MenuPage kMenuPages[kNumMenuPages] = {
     {"TOCAR", 7, {kMiKey, kMiScale, kMiMode, kMiHold, kMiVolume, kMiChordOct, kMiNoteOct}, kNoParent},
     {"ACORDE", 8, {kMiLead, kMiBass, kMiTwoKeys, kMiEditKey, kMiKeyOct, kMiKeyInv, kMiKeyLock, kMiClearLocks}, kNoParent},
     {"MODO", 6, {kMiStrumMs, kMiStrumDir, kMiArpPattern, kMiArpDiv, kMiRepDiv, kMiRepGate}, kNoParent},
+    {"LOOP", 11, {kMiLoopTransport, kMiLoopStop, kMiLoopTrack, kMiLoopLevel, kMiLoopMute, kMiLoopPan, kMiLoopMaster,
+                  kMiLoopBars, kMiLoopUndo, kMiLoopClear, kMiLoopClearAll}, kNoParent},
     {"TEMPO", 3, {kMiBpm, kMiTap, kMiClockOut}, kNoParent},
     {"SOM", 13, {kMiSoundChord, kMiSoundNote, kMiBrightChord, kMiBrightNote, kMiEditLayer, kMiSubOsc, kMiSubEnv,
                  kMiSubFilter, kMiSubLfo, kMiSubVoice, kMiSubFx, kMiSave, kMiSubFavs}, kNoParent},
@@ -50,7 +52,26 @@ const char* mode_name(int m) {
   return m >= 0 && m < kNumModes ? kNames[m] : "";
 }
 
-bool mode_ready(int m) { return m >= 0 && m < kModeSeq; }  // SEQ e LOOP entram com o looper
+bool mode_ready(int m) { return (m >= 0 && m < kModeSeq) || m == kModeLoop; }  // o SEQ, em breve
+
+const char* loop_state_name(int st) {
+  static const char* const kNames[] = {"VAZIO", "ESPERA", "GRAVANDO", "TOCANDO", "SOMANDO", "PARADO"};
+  return st >= 0 && st <= kLoopStopped ? kNames[st] : "";
+}
+
+const char* control_hint(int control, int m) {
+  if (m < 0 || m >= kNumModes) return "";
+  if (control == kHintJoyClick) {
+    if (m == kModeLoop) return "clique (ao soltar): arma, fecha o loop, soma na trilha, toca; segurar 0,5 s: para";
+    if (m == kModeSeq) return "clique: transporte do SEQ (em breve)";
+    return "clique: STOP; com tecla: trava o acorde";
+  }
+  if (control == kHintModo) {
+    if (m == kModeLoop) return "toque: próximo modo; + girar: trilha do loop (T1–T4)";
+    return "toque: próximo modo; + girar: parâmetro do modo";
+  }
+  return "";
+}
 
 const char* arp_pattern_name(int p) {
   static const char* const kNames[kNumArpPatterns] = {"sobe", "desce", "vaivem", "aleatorio", "+acorde"};
@@ -90,6 +111,17 @@ const char* menu_item_name(int id) {
     case kMiArpDiv: return "arp divisao";
     case kMiRepDiv: return "repeat divisao";
     case kMiRepGate: return "repeat pulso";
+    case kMiLoopTransport: return "transporte";
+    case kMiLoopStop: return "parar";
+    case kMiLoopTrack: return "trilha";
+    case kMiLoopLevel: return "nivel";
+    case kMiLoopMute: return "mudo";
+    case kMiLoopPan: return "pan";
+    case kMiLoopMaster: return "nivel loop";
+    case kMiLoopBars: return "compassos";
+    case kMiLoopUndo: return "desfazer";
+    case kMiLoopClear: return "apagar trilha";
+    case kMiLoopClearAll: return "apagar tudo";
     case kMiEditLayer: return "editar";
     case kMiSave: return "gravar em";
     case kMiSubOsc: return "osciladores";
@@ -117,7 +149,9 @@ const char* menu_item_name(int id) {
 
 // A bateria e a USB só mostram: o clique não faz nada.
 bool menu_item_is_action(int id) {
-  return id == kMiClearLocks || id == kMiTap || id == kMiBattery || id == kMiUsb || menu_submenu(id) >= 0;
+  return id == kMiClearLocks || id == kMiTap || id == kMiBattery || id == kMiUsb || menu_submenu(id) >= 0 ||
+         id == kMiLoopTransport || id == kMiLoopStop || id == kMiLoopUndo || id == kMiLoopClear ||
+         id == kMiLoopClearAll;
 }
 
 int menu_submenu(int id) { return id >= kMiSubOsc && id <= kMiSubFavs ? kNumRootPages + (id - kMiSubOsc) : -1; }
@@ -171,6 +205,7 @@ void preset_text(const EngineState& e, int p, char* out, int max) {
 void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
   StrBuf b(out, max);
   int k = clampi(e.edit_key, 0, kMaxKeys - 1);
+  int lt = clampi(e.loop_track, 0, kLoopTracks - 1);
   if (id >= kMiFav1 && id <= kMiFavLast) {
     b.add(sound_name(e, e.fav[id - kMiFav1]));
     return;
@@ -216,6 +251,31 @@ void Engine::menu_value(const EngineState& e, int id, char* out, int max) {
     case kMiArpDiv: b.add(kDivisions[e.arp_div].name); break;
     case kMiRepDiv: b.add(kDivisions[e.rep_div].name); break;
     case kMiRepGate: b.add_int(e.rep_gate).add("%"); break;
+    case kMiLoopTransport: {
+      static const char* const kLower[] = {"vazio", "espera", "gravando", "tocando", "somando", "parado"};
+      b.add(!e.loop_ok ? "desligado" : e.loop <= kLoopStopped ? kLower[e.loop] : "");
+      break;
+    }
+    case kMiLoopTrack:
+      b.add("T").add_int(lt + 1);
+      if (!((e.loop_content >> lt) & 1u)) b.add(" vazia");
+      break;
+    case kMiLoopLevel: b.add_int(e.loop_level[lt]).add("%"); break;
+    case kMiLoopMute: b.add(e.loop_mute[lt] ? "sim" : "nao"); break;
+    case kMiLoopPan:
+      if (e.loop_pan[lt] == 0) b.add("C");
+      else b.add(e.loop_pan[lt] < 0 ? "E" : "D").add_int(e.loop_pan[lt] < 0 ? -e.loop_pan[lt] : e.loop_pan[lt]);
+      break;
+    case kMiLoopMaster: b.add_int(e.loop_master).add("%"); break;
+    case kMiLoopBars:
+      if (e.loop_bars) b.add_int(e.loop_bars);
+      else b.add("livre");
+      break;
+    case kMiLoopUndo:
+      if (e.loop_undo) b.add("T").add_int(e.loop_rec + 1);
+      else b.add("nada");
+      break;
+    case kMiLoopClear: b.add("T").add_int(lt + 1); break;
     case kMiFxOn: b.add(e.fx_on ? "ligados" : "deslig"); break;
     case kMiDlyDiv: b.add(kDelayDivs[clampi(e.dly_div, 0, kNumDelayDivs - 1)].name); break;
     case kMiDlyFb: b.add_int(e.dly_fb).add("%"); break;
@@ -265,6 +325,14 @@ void Engine::init(const Config& cfg, Synth* synth, MidiOut* midi) {
   resume_ = Preset{};
   fading_ = false;
   fade_sent_ = -1;
+  clk_loop_ = clk_wait_ = false;
+  clk_next_ = clk_cycle_ = 0;
+  joy_down_ = joy_long_ = false;
+  s_.loop_ok = synth_ && synth_->looper().ok();
+  loop_sent_ = synth_ ? synth_->looper().applied() : 0;
+  loop_limits_ = synth_ ? synth_->looper().limits() : 0;
+  loop_played_ = 0;
+  loop_synced_ = true;
   send(kCmdVolume, 0, 0, s_.volume);
   send(kCmdTempo, 0, 0, s_.bpm);
   set_fx(kFxOn, s_.fx_on);
@@ -284,6 +352,8 @@ void Engine::set_jack(bool inserted) {
 }
 
 void Engine::send(uint8_t type, uint8_t layer, uint8_t note, int value) {
+  // Looper armado: a primeira nota que sai começa a gravação, no mesmo bloco de áudio que ela.
+  if (type == kCmdNoteOn && s_.loop == kLoopArmed) loop_begin();
   if (synth_) synth_->post(SynthCmd{type, layer, note, (int16_t)value});
 }
 
@@ -350,8 +420,16 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
         tap();  // vermelho apertado: o clique é um toque do tap tempo
         break;
       }
-      if (s_.mode == kModeSeq || s_.mode == kModeLoop) {
-        transport();  // no SEQ e no LOOP o clique é o transporte; a trava fica no menu
+      if (s_.mode == kModeLoop) {
+        // No LOOP o clique é o transporte e vale ao soltar; segurar 0,5 s para (loop_joy). A trava
+        // fica no menu ACORDE.
+        joy_down_ = true;
+        joy_long_ = false;
+        joy_at_ = now_ms;
+        break;
+      }
+      if (s_.mode == kModeSeq) {
+        transport();
         break;
       }
       if (s_.mode != kModeNote && s_.chord_key >= 0) {
@@ -367,6 +445,12 @@ void Engine::handle(const Event& ev, uint32_t now_ms) {
       }
       stop_all();
       show(kOvStop);
+      break;
+    case kEvJoyClickUp:
+      if (!joy_down_) break;
+      joy_down_ = false;
+      if (s_.overlay == kOvLoop && s_.loop_msg == kLmHoldStop) s_.overlay = kOvNone;
+      if (!joy_long_) loop_click();
       break;
     case kEvJack: set_jack(ev.a != 0); show(kOvJack); break;
     default: break;
@@ -733,7 +817,23 @@ void Engine::seq_gate_off() {
 void Engine::run_tempo(uint32_t now_ms) {
   uint32_t dt = now_ms - clk_ms_;
   clk_ms_ = now_ms;
-  if (s_.clock_out) {
+  if (s_.clock_out && (clk_loop_ || clk_wait_)) {
+    // Com o loop andando, os pulsos seguem a posição dele: 96 por compasso a cada volta, e o start
+    // no começo do loop (ou, ligando o clock com o loop tocando, no começo da próxima volta).
+    if (loop_synced_ && transport_active()) {
+      if (clk_wait_ && s_.loop_len) {
+        uint32_t cycle = loop_played_ / s_.loop_len;
+        if (cycle > clk_cycle_) loop_clock_start(cycle * 96u * (uint32_t)loop_bars_near(s_.loop_len, s_.bpm));
+      }
+      if (clk_loop_) {
+        uint32_t target = loop_pulse();
+        while (clk_next_ <= target) {
+          midi_->realtime(kMidiClock);
+          clk_next_++;
+        }
+      }
+    }
+  } else if (s_.clock_out) {
     clk_acc_ += (uint32_t)s_.bpm * 24 * dt;
     while (clk_acc_ >= 60000) {
       clk_acc_ -= 60000;
@@ -762,6 +862,10 @@ void Engine::run_tempo(uint32_t now_ms) {
 // Tap tempo: dois toques já valem, e o BPM é a média dos últimos intervalos. Uma pausa de mais de
 // 2 s começa a contagem de novo.
 void Engine::tap() {
+  if (tempo_locked()) {
+    loop_notice(kLmTempoLocked);
+    return;
+  }
   uint32_t dt = now_ - tap_last_;
   if (tap_n_ > 0 && dt > kTapResetMs) tap_n_ = 0;
   if (tap_n_ > 0) {
@@ -787,11 +891,16 @@ void Engine::set_mode(int m) {
     soon(kSoonMode, m);
     return;
   }
+  if (m == kModeLoop && !s_.loop_ok) {
+    loop_notice(kLmNoMemory);
+    return;
+  }
   s_.mode = (Mode)m;
   if (s_.mode != kModeNote) {
     s_.bend = 0;
     s_.vibrato = 0;
-    if (s_.style != s_.mode) {
+    // O LOOP toca no último estilo de acorde: o estilo só muda nos modos de acorde.
+    if (s_.mode != kModeLoop && s_.style != s_.mode) {
       // O acorde que soa (em hold) passa a sair no estilo novo, sem ser cortado.
       s_.style = s_.mode;
       if (s_.chord_on) start_output(false);
@@ -802,8 +911,15 @@ void Engine::set_mode(int m) {
 
 // O delay segue o tempo: a síntese recebe cada BPM novo (encoder, tap) e troca o tempo dos ecos com
 // um crossfade.
+// Com loop, o BPM fica travado: o comprimento é um número inteiro de compassos dele, e os ecos
+// gravados estão nele.
 void Engine::set_bpm(int bpm) {
-  s_.bpm = (uint16_t)clampi(bpm, kBpmMin, kBpmMax);
+  bpm = clampi(bpm, kBpmMin, kBpmMax);
+  if (tempo_locked()) {
+    if (bpm != s_.bpm) loop_notice(kLmTempoLocked);
+    return;
+  }
+  s_.bpm = (uint16_t)bpm;
   send(kCmdTempo, 0, 0, s_.bpm);
 }
 
@@ -822,13 +938,19 @@ void Engine::set_fx(int p, int v) {
 void Engine::set_clock_out(bool on) {
   if (on == s_.clock_out) return;
   s_.clock_out = on;
-  if (on) {
+  if (on && transport_active()) {
+    // Loop andando: o start sai no começo da próxima volta, alinhado com ele.
+    clk_wait_ = true;
+    clk_loop_ = false;
+    clk_cycle_ = s_.loop_len ? loop_played_ / s_.loop_len : 0;
+  } else if (on) {
     midi_->realtime(kMidiStart);
     midi_->realtime(kMidiClock);  // o primeiro pulso sai junto com o start: é o tempo 1
     clk_ms_ = now_;
     clk_acc_ = 0;
   } else {
     midi_->realtime(kMidiStop);
+    clk_loop_ = clk_wait_ = false;
   }
 }
 
@@ -871,10 +993,10 @@ void Engine::mode_param(int d) {
       set_repeat(s_.rep_div + d, s_.rep_gate);
       show(kOvModeParam);
       break;
-    case kModeSeq:   // passo
-    case kModeLoop:  // trilha
+    case kModeSeq:  // passo
       soon(kSoonMode, s_.mode);
       break;
+    case kModeLoop: loop_select(d); break;  // trilha
     default:
       s_.chord_octave = (int8_t)clampi(s_.chord_octave + d, -2, 2);
       revoice();
@@ -1121,12 +1243,12 @@ void Engine::send_bright(int layer) {
   send(kCmdBright, (uint8_t)layer, 0, v);
 }
 
-// Próximo modo pronto na direção d (SEQ e LOOP ficam de fora até existirem). O acorde em hold
-// continua.
+// Próximo modo pronto na direção d (o SEQ fica de fora até existir, e o LOOP sem memória). O acorde
+// em hold continua.
 void Engine::step_mode(int d) {
   int m = s_.mode;
   do m = ((m + d) % kNumModes + kNumModes) % kNumModes;
-  while (!mode_ready(m));
+  while (!mode_ready(m) || (m == kModeLoop && !s_.loop_ok));
   set_mode(m);
 }
 
@@ -1189,12 +1311,13 @@ void Engine::apply(const Preset& p) {
   set_strum(p.strum_ms, p.strum_down);
   set_arp(p.arp_pattern, p.arp_div);
   set_repeat(p.rep_div, p.rep_gate);
-  // SEQ e LOOP ainda não existem: um preset de uma versão mais nova cai no ACORDE. O estilo (o acorde
-  // por baixo do NOTA) é sempre um modo de acorde.
-  Mode m = p.mode < kNumModes && mode_ready(p.mode) ? (Mode)p.mode : kModeChord;
-  Mode st = p.style < kNumModes && mode_ready(p.style) && p.style != kModeNote ? (Mode)p.style : kModeChord;
+  // O SEQ ainda não existe (e o LOOP sem memória): um preset assim cai no ACORDE. O estilo (o acorde
+  // por baixo do NOTA e do LOOP) é sempre um modo de acorde.
+  Mode m = p.mode < kNumModes && mode_ready(p.mode) && (p.mode != kModeLoop || s_.loop_ok) ? (Mode)p.mode : kModeChord;
+  Mode st = p.style < kNumModes && mode_ready(p.style) && p.style != kModeNote && p.style != kModeLoop
+                ? (Mode)p.style : kModeChord;
   if (m != kModeNote) {
-    st = m;
+    if (m != kModeLoop) st = m;
     s_.bend = 0;
     s_.vibrato = 0;
   }
@@ -1203,7 +1326,7 @@ void Engine::apply(const Preset& p) {
     s_.style = st;
     if (s_.chord_on) start_output(false);
   }
-  set_bpm(p.bpm);
+  if (!tempo_locked()) set_bpm(p.bpm);  // com loop, o BPM fica
   s_.chord_octave = (int8_t)clampi(p.chord_octave, -2, 2);
   s_.note_octave = (int8_t)clampi(p.note_octave, -2, 2);
   s_.lead = p.lead;
@@ -1329,14 +1452,220 @@ void Engine::shutdown() {
   s_.confirm = false;
   s_.overlay = kOvNone;
   set_clock_out(false);
+  loop_stop();  // o loop para; o deep sleep apaga a PSRAM, então ele se perde
   stop_all();
   fading_ = true;
   fade_at_ = now_;
   fade_sent_ = -1;
 }
 
-// Transporte do SEQ e do LOOP (clique do joystick): entra com o looper.
+// Transporte do SEQ (clique do joystick): entra com o sequenciador.
 void Engine::transport() { soon(kSoonTransport, s_.mode); }
+
+// ------------------------------------------------------------------ looper
+void Engine::loop_cmd(uint8_t op, uint8_t track, int value) {
+  if (synth_ && synth_->post(SynthCmd{kCmdLoop, track, op, (int16_t)value})) {
+    loop_sent_++;
+    loop_synced_ = false;
+  }
+}
+
+void Engine::loop_notice(LoopMsg m, int arg) {
+  s_.loop_msg = m;
+  s_.ov_arg = (int8_t)arg;
+  show(kOvLoop);
+}
+
+// O clique do joystick no LOOP (e LOOP > transporte): VAZIO → ESPERA → (primeira nota) GRAVANDO →
+// TOCANDO ⇄ SOMANDO; PARADO → TOCANDO do começo. Na ESPERA, o clique desarma.
+void Engine::loop_click() {
+  if (!s_.loop_ok) {
+    loop_notice(kLmNoMemory);
+    return;
+  }
+  switch (s_.loop) {
+    case kLoopEmpty: s_.loop = kLoopArmed; break;
+    case kLoopArmed: s_.loop = kLoopEmpty; break;
+    case kLoopRec: loop_cmd(kLoopOpClose, 0, 0); break;  // o áudio fecha no compasso mais perto
+    case kLoopPlay:
+      s_.loop_rec = s_.loop_track;
+      loop_cmd(kLoopOpDub, s_.loop_track, 0);
+      s_.loop = kLoopDub;
+      break;
+    case kLoopDub:
+      loop_cmd(kLoopOpPunchOut, 0, 0);
+      s_.loop = kLoopPlay;
+      break;
+    case kLoopStopped:
+      loop_cmd(kLoopOpPlay, 0, 0);
+      s_.loop = kLoopPlay;
+      if (s_.clock_out) loop_clock_start(0);
+      break;
+    default: break;
+  }
+  if (s_.menu_level) loop_notice(kLmState);
+}
+
+// Segurar o clique 0,5 s (e LOOP > parar): para. Na ESPERA, desarma; na primeira gravação, fecha no
+// compasso mais perto e para.
+void Engine::loop_stop() {
+  switch (s_.loop) {
+    case kLoopArmed: s_.loop = kLoopEmpty; break;
+    case kLoopRec:
+    case kLoopPlay:
+    case kLoopDub:
+      loop_cmd(kLoopOpStop, 0, 0);
+      s_.loop = kLoopStopped;
+      loop_clock_stop();
+      break;
+    default: return;
+  }
+  if (s_.menu_level) loop_notice(kLmState);
+}
+
+// A primeira nota com o looper armado: a gravação começa nela (quadro 0, tempo 1 do compasso 1).
+void Engine::loop_begin() {
+  s_.loop = kLoopRec;
+  s_.loop_rec = s_.loop_track;
+  loop_cmd(kLoopOpRec, s_.loop_track, s_.loop_bars);
+  if (s_.clock_out) loop_clock_start(0);
+}
+
+// MODO + girar e LOOP > trilha. Gravando, a trilha não muda (o aviso diz em qual está gravando).
+void Engine::loop_select(int d) {
+  if (s_.loop == kLoopRec || s_.loop == kLoopDub) {
+    loop_notice(kLmRecTrack, s_.loop_rec);
+    return;
+  }
+  s_.loop_track = (uint8_t)clampi(s_.loop_track + d, 0, kLoopTracks - 1);
+  loop_notice(kLmTrack, s_.loop_track);
+}
+
+void Engine::loop_set(int op, int t, int v) {
+  t = clampi(t, 0, kLoopTracks - 1);
+  switch (op) {
+    case kLoopOpLevel: v = s_.loop_level[t] = (uint8_t)clampi(v, 0, 100); break;
+    case kLoopOpMute: s_.loop_mute[t] = v != 0; v = s_.loop_mute[t]; break;
+    case kLoopOpPan: v = s_.loop_pan[t] = (int8_t)clampi(v, -kLoopPanMax, kLoopPanMax); break;
+    case kLoopOpMaster: v = s_.loop_master = (uint8_t)clampi(v, 0, 100); break;
+    default: return;
+  }
+  loop_cmd((uint8_t)op, (uint8_t)t, v);
+}
+
+void Engine::loop_clear(int t) {
+  t = clampi(t, 0, kLoopTracks - 1);
+  if (!((s_.loop_content >> t) & 1u)) {
+    loop_notice(kLmEmptyTrack, t);
+    return;
+  }
+  loop_cmd(kLoopOpClear, (uint8_t)t, 0);
+  s_.loop_mute[t] = false;
+  s_.loop_content = (uint8_t)(s_.loop_content & ~(1u << t));
+  if (s_.loop == kLoopRec || !s_.loop_content) {
+    s_.loop = kLoopEmpty;
+    loop_clock_stop();
+  } else if (s_.loop == kLoopDub && s_.loop_rec == t) {
+    s_.loop = kLoopPlay;
+  }
+  loop_notice(kLmCleared, t);
+}
+
+void Engine::loop_clear_all() {
+  if (!s_.loop_content && s_.loop != kLoopRec) {
+    if (s_.loop == kLoopArmed) s_.loop = kLoopEmpty;
+    loop_notice(kLmEmptyTrack, -1);
+    return;
+  }
+  loop_cmd(kLoopOpClearAll, 0, 0);
+  for (auto& m : s_.loop_mute) m = false;
+  s_.loop_content = 0;
+  s_.loop = kLoopEmpty;
+  loop_clock_stop();
+  loop_notice(kLmCleared, -1);
+}
+
+// LOOP > desfazer: a trilha da última gravação volta ao que era antes dela. Gravando, para e descarta.
+void Engine::loop_undo() {
+  if (!s_.loop_undo && s_.loop != kLoopRec) {
+    loop_notice(kLmNothing);
+    return;
+  }
+  loop_cmd(kLoopOpUndo, 0, 0);
+  if (s_.loop == kLoopRec) {
+    s_.loop = kLoopEmpty;
+    loop_clock_stop();
+  } else if (s_.loop == kLoopDub) {
+    s_.loop = kLoopPlay;
+  }
+  s_.loop_undo = false;
+  loop_notice(kLmUndo, s_.loop_rec);
+}
+
+// Pulso do MIDI clock na posição do loop, contado desde o começo dele: exatamente 96 por compasso a
+// cada volta. Na primeira gravação aberta, no BPM desde a primeira nota.
+uint32_t Engine::loop_pulse() const {
+  uint32_t len = s_.loop_len;
+  if (!len) return (uint32_t)((uint64_t)loop_played_ * s_.bpm / 120000u);
+  uint32_t c = 96u * (uint32_t)loop_bars_near(len, s_.bpm);
+  uint32_t cycle = loop_played_ / len, pos = loop_played_ % len;
+  return cycle * c + (uint32_t)((uint64_t)pos * c / len);
+}
+
+void Engine::loop_clock_start(uint32_t pulse) {
+  midi_->realtime(kMidiStart);
+  midi_->realtime(kMidiClock);
+  clk_next_ = pulse + 1;
+  clk_loop_ = true;
+  clk_wait_ = false;
+}
+
+// O loop parou (ou se apagou): o clock manda o stop e volta a correr livre no BPM.
+void Engine::loop_clock_stop() {
+  if (clk_loop_ && s_.clock_out) midi_->realtime(kMidiStop);
+  clk_loop_ = clk_wait_ = false;
+  clk_ms_ = now_;
+  clk_acc_ = 0;
+}
+
+// Lê o que o áudio publicou. O estado só vale quando ele já aplicou o último comando mandado; até
+// lá fica o que a lógica previu. A ESPERA só existe aqui.
+void Engine::loop_sync() {
+  if (!synth_ || !s_.loop_ok) return;
+  const Looper& lp = synth_->looper();
+  loop_synced_ = lp.applied() == loop_sent_;
+  if (!loop_synced_) return;
+  bool was = transport_active();
+  uint8_t st = lp.state();
+  if (!(st == kLoopEmpty && s_.loop == kLoopArmed)) s_.loop = st;
+  s_.loop_rec = lp.rec_track();
+  s_.loop_content = lp.content();
+  s_.loop_undo = lp.can_undo();
+  s_.loop_len = lp.length();
+  loop_played_ = lp.played();
+  s_.loop_pos = s_.loop_len ? loop_played_ % s_.loop_len : loop_played_;
+  if (was && !transport_active()) loop_clock_stop();
+  uint32_t lim = lp.limits();
+  if (lim != loop_limits_) {
+    loop_limits_ = lim;
+    loop_notice(kLmLimit, loop_bars_near(s_.loop_len, s_.bpm));
+  }
+}
+
+// O clique do joystick segurado no LOOP: o progresso a partir de 150 ms e, em 0,5 s, para.
+void Engine::loop_joy(uint32_t now_ms) {
+  if (!joy_down_ || joy_long_) return;
+  uint32_t t = now_ms - joy_at_;
+  bool stoppable = s_.loop == kLoopArmed || transport_active();
+  if (t >= kFnLongMs) {
+    joy_long_ = true;
+    if (s_.overlay == kOvLoop && s_.loop_msg == kLmHoldStop) s_.overlay = kOvNone;
+    loop_stop();
+  } else if (t >= kHoldShowMs && stoppable) {
+    s_.hold_press = (uint8_t)(t * 100 / kFnLongMs);
+    loop_notice(kLmHoldStop);
+  }
+}
 
 void Engine::soon(Soon what, int arg) {
   s_.soon = what;
@@ -1411,6 +1740,20 @@ void Engine::enc_click() {
       } else if (menu_item_is_action(id)) {
         if (id == kMiClearLocks) clear_locks();
         else if (id == kMiTap) tap();
+        else if (id == kMiLoopTransport) loop_click();
+        else if (id == kMiLoopStop) loop_stop();
+        else if (id == kMiLoopUndo) loop_undo();
+        else if (id == kMiLoopClear || id == kMiLoopClearAll) {
+          // Apagar pede o segundo clique (girar cancela); sem nada a apagar, só avisa.
+          bool has = id == kMiLoopClear ? ((s_.loop_content >> s_.loop_track) & 1u) != 0 : s_.loop_content != 0;
+          if (!s_.confirm && has) {
+            s_.confirm = true;
+          } else {
+            s_.confirm = false;
+            if (id == kMiLoopClear) loop_clear(s_.loop_track);
+            else loop_clear_all();
+          }
+        }
       } else {
         s_.menu_level = 3;
       }
@@ -1450,6 +1793,10 @@ void Engine::menu_turn(int d) {
   if (s_.menu_level == 1) {
     s_.menu_page = (uint8_t)(((s_.menu_page + d) % kNumRootPages + kNumRootPages) % kNumRootPages);
   } else if (s_.menu_level == 2) {
+    if (s_.confirm) {
+      s_.confirm = false;  // girar cancela o apagar
+      return;
+    }
     s_.menu_item = (uint8_t)(((s_.menu_item + d) % p.n + p.n) % p.n);
   } else if (s_.confirm) {
     s_.confirm = false;  // girar cancela a gravação por cima
@@ -1515,13 +1862,20 @@ void Engine::menu_turn(int d) {
       case kMiReverb: set_fx(kFxReverb, s_.reverb + 5 * d); break;
       case kMiPresetLoad:
       case kMiPresetSave: s_.preset_sel = (uint8_t)(((s_.preset_sel + d) % kNumPresets + kNumPresets) % kNumPresets); break;
+      case kMiLoopTrack: loop_select(d); break;
+      case kMiLoopLevel: loop_set(kLoopOpLevel, s_.loop_track, s_.loop_level[s_.loop_track] + 5 * d); break;
+      case kMiLoopMute: loop_set(kLoopOpMute, s_.loop_track, !s_.loop_mute[s_.loop_track]); break;
+      case kMiLoopPan: loop_set(kLoopOpPan, s_.loop_track, s_.loop_pan[s_.loop_track] + 5 * d); break;
+      case kMiLoopMaster: loop_set(kLoopOpMaster, 0, s_.loop_master + 5 * d); break;
+      case kMiLoopBars: s_.loop_bars = (uint8_t)clampi(s_.loop_bars + d, 0, 8); break;
       case kMiDimTime: set_times(s_.dim_time + d, s_.sleep_time); presets_dirty_ = true; break;
       case kMiSleepTime: set_times(s_.dim_time, s_.sleep_time + d); presets_dirty_ = true; break;
       default: break;
     }
     // O valor novo já aparece na linha do item; o aviso das funções usadas acima (modo, HOLD,
-    // oitava da tecla) cobriria o menu. "Em breve" não acontece aqui: o item modo pula SEQ e LOOP.
-    s_.overlay = kOvNone;
+    // oitava da tecla) cobriria o menu. "Em breve" não acontece aqui: o item modo pula o SEQ. Fica
+    // só o aviso de quando o valor não muda: o BPM travado pelo loop e a trilha durante a gravação.
+    if (s_.overlay != kOvLoop || (s_.loop_msg != kLmTempoLocked && s_.loop_msg != kLmRecTrack)) s_.overlay = kOvNone;
   }
 }
 
@@ -1594,6 +1948,8 @@ void Engine::tick(const InputState& in, uint32_t now_ms) {
   }
   now_ = now_ms;
   fn_long(now_ms);
+  loop_sync();
+  loop_joy(now_ms);
   if (s_.menu_level && (int32_t)(now_ms - s_.menu_until) >= 0) {
     s_.menu_level = 0;
     s_.confirm = false;

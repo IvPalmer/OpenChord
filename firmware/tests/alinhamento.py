@@ -198,6 +198,23 @@ check(re.search(r"postMessage\(\{ t: 'ready',[^}]*\bjoymaps\b", ler("firmware/we
       "worklet.js: a mensagem 'ready' não leva joymaps")
 check(re.search(r"info\.joymaps\[m\]", app) is not None and re.search(r"mapaJoy = d\[DBG\.joyMap\]", app) is not None,
       "app.js: as legendas não vêm de info.joymaps no modo ativo (DBG.joyMap)")
+# As legendas do clique do joystick e do MODO mudam com o modo (no LOOP, o transporte): também saem do
+# firmware (control_hint), e o texto inicial da página é o do ACORDE.
+check(re.search(r"const char\* sim_hint\(int control, int mode\) \{ return control_hint\(control, mode\); \}",
+                ler("firmware/web/bindings.cpp")) is not None, "bindings.cpp: sim_hint não devolve control_hint do núcleo")
+check(re.search(r"^EXPORTS :=(?:.*\\\n)*.*\bsim_hint\b", ler("Makefile"), re.M) is not None,
+      "Makefile: sim_hint fora dos EXPORTS do WASM")
+check(re.search(r"postMessage\(\{ t: 'ready',[^}]*\bhints\b", ler("firmware/web/worklet.js")) is not None,
+      "worklet.js: a mensagem 'ready' não leva hints")
+check(re.search(r"info\.hints && info\.hints\[m\]", app) is not None and "dicasModo(d[DBG.mode])" in app,
+      "app.js: as legendas do clique e do MODO não vêm de info.hints no modo ativo (DBG.mode)")
+dicas = set(re.findall(r'return "((?:clique|toque)[^"]*)";\n  \}', ler("firmware/core/engine.cpp")))
+html = ler("firmware/web/index.html")
+for classe, texto in (("dica placa clique", "clique: STOP; com tecla: trava o acorde"),
+                      ("dica placa", "toque: próximo modo; + girar: parâmetro do modo")):
+    check(texto in dicas and f'<span class="{classe}">{texto}</span>' in html,
+          f"index.html: a legenda inicial {texto!r} não é a de control_hint no ACORDE")
+
 pagina = app + ler("firmware/web/index.html")
 for nome, rot in rotulos_por_mapa.items():
     for r in rot[1:]:

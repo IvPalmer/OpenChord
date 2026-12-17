@@ -34,11 +34,12 @@ class OpenChordProcessor extends AudioWorkletProcessor {
       .catch((err) => this.port.postMessage({ t: 'error', msg: String(err) }));
   }
 
+  // Strings do núcleo, em UTF-8 (as legendas têm acentos). O escopo do worklet pode não ter TextDecoder.
   str(ptr) {
     const u8 = new Uint8Array(this.mem.buffer);
     let s = '';
-    while (u8[ptr]) s += String.fromCharCode(u8[ptr++]);
-    return s;
+    while (u8[ptr]) s += '%' + u8[ptr++].toString(16).padStart(2, '0');
+    return decodeURIComponent(s);
   }
 
   // stores: [sons, presets], os blocos que a página guardou (localStorage), lidos pelo aparelho ao
@@ -70,8 +71,11 @@ class OpenChordProcessor extends AudioWorkletProcessor {
       for (let d = 1; d <= 8; d++) l.push(this.str(e.sim_dir_label(m, d)));
       joymaps.push(l);
     }
+    // Legendas do clique do joystick e do MODO por modo: hints[modo] = [clique, MODO] (control_hint).
+    const hints = [];
+    for (let m = 0; this.str(e.sim_hint(0, m)); m++) hints.push([this.str(e.sim_hint(0, m)), this.str(e.sim_hint(1, m))]);
     this.lastFrame = -1;
-    this.port.postMessage({ t: 'ready', keys, keymap, presets, scales, pins, joymaps });
+    this.port.postMessage({ t: 'ready', keys, keymap, presets, scales, pins, joymaps, hints });
   }
 
   // Um clique rápido do mouse (ou o primeiro clique, que liga o som e chega junto com a soltura)

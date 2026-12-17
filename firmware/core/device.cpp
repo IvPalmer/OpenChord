@@ -12,6 +12,7 @@ void Device::init(Hal* hal, const Config& cfg) {
   frame_hash_ = 0;
   midi_.clear();
   synth_.init();
+  synth_.loop_alloc(cfg_.loop_seconds);  // uma vez; sem memória, o looper fica desligado
   input_.init(cfg_, *hal_);
   engine_.init(cfg_, &synth_, &midi_);
   engine_.set_jack(input_.state().jack_inserted);

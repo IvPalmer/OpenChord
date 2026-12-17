@@ -74,6 +74,13 @@ static void mode_param_text(char* out, int max, const EngineState& e) {
     case kModeStrum: b.add_int(e.strum_ms).add("ms ").add(e.strum_down ? "desce" : "sobe"); break;
     case kModeArp: b.add(kDivisions[e.arp_div].name).add(" ").add(arp_pattern_name(e.arp_pattern)); break;
     case kModeRepeat: b.add(kDivisions[e.rep_div].name).add(" ").add_int(e.rep_gate).add("%"); break;
+    case kModeLoop: {
+      int t = clampi(e.loop_track, 0, kLoopTracks - 1);
+      b.add("trilha ").add_int(t + 1).add(" ");
+      if (e.loop_mute[t]) b.add("mudo");
+      else b.add_int(e.loop_level[t]).add("%");
+      break;
+    }
     default: b.add("oit ").add_signed(e.chord_octave); break;
   }
 }
@@ -165,6 +172,45 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
       t.add("SESSAO RESTAURADA");
       sound_label(e, layer, value, sizeof value);
       break;
+    case kOvLoop: {
+      int a = e.ov_arg;
+      switch (e.loop_msg) {
+        case kLmState:
+          t.add("LOOP");
+          if (e.loop == kLoopRec || e.loop == kLoopDub) t.add(" T").add_int(e.loop_rec + 1);
+          v.add(loop_state_name(e.loop));
+          break;
+        case kLmTrack:
+          t.add("TRILHA DO LOOP");
+          v.add("T").add_int(a + 1);
+          if (!((e.loop_content >> clampi(a, 0, kLoopTracks - 1)) & 1u)) v.add(" VAZIA");
+          else if (e.loop_mute[clampi(a, 0, kLoopTracks - 1)]) v.add(" MUDA");
+          else v.add(" ").add_int(e.loop_level[clampi(a, 0, kLoopTracks - 1)]).add("%");
+          break;
+        case kLmRecTrack: t.add("GRAVANDO NA T").add_int(a + 1); v.add("clique termina"); break;
+        case kLmLimit: t.add("LOOP NO LIMITE"); v.add_int(a).add(a == 1 ? " compasso" : " compassos"); break;
+        case kLmTempoLocked: t.add("TEMPO TRAVADO"); v.add("apague o loop"); break;
+        case kLmNoMemory: t.add("LOOP"); v.add("sem memoria"); break;
+        case kLmUndo: t.add("DESFEITO"); v.add("T").add_int(a + 1); break;
+        case kLmNothing: t.add("DESFAZER"); v.add("nada"); break;
+        case kLmCleared:
+          t.add("APAGADO");
+          if (a < 0) v.add("LOOP");
+          else v.add("T").add_int(a + 1);
+          break;
+        case kLmEmptyTrack:
+          if (a < 0) { t.add("LOOP"); v.add("vazio"); }
+          else { t.add("TRILHA T").add_int(a + 1); v.add("vazia"); }
+          break;
+        case kLmHoldStop:  // clique segurado no LOOP: soltar antes do fim é o clique
+          t.add("SEGURE: LOOP");
+          v.add(e.loop == kLoopArmed ? "DESARMA" : "PARA");
+          pct = e.hold_press;
+          break;
+        default: return;
+      }
+      break;
+    }
     case kOvHoldPress:  // cinza segurado com uma tecla: soltar antes do fim é oitava -1
       t.add("SEGURE: HOLD");
       v.add(e.hold ? "DESLIGA" : "LIGA");
@@ -184,10 +230,24 @@ static void draw_overlay(Display& d, const EngineState& e, bool flats) {
 static void draw_confirm(Display& d, const EngineState& e, int id) {
   char title[24], what[16];
   StrBuf t(title, sizeof title);
-  t.add("GRAVAR POR CIMA DE");
-  if (id == kMiPresetSave) {
+  bool clear = id == kMiLoopClear || id == kMiLoopClearAll;
+  if (clear) {
+    // Apagar no looper: a trilha escolhida, ou quantas trilhas o loop tem.
+    StrBuf w(what, sizeof what);
+    if (id == kMiLoopClear) {
+      t.add("APAGAR A TRILHA");
+      w.add("T").add_int(e.loop_track + 1);
+    } else {
+      int n = 0;
+      for (int i = 0; i < kLoopTracks; i++) n += (e.loop_content >> i) & 1;
+      t.add("APAGAR TODO O LOOP");
+      w.add_int(n).add(n == 1 ? " TRILHA" : " TRILHAS");
+    }
+  } else if (id == kMiPresetSave) {
+    t.add("GRAVAR POR CIMA DE");
     preset_text(e, e.preset_sel, what, sizeof what);
   } else {
+    t.add("GRAVAR POR CIMA DE");
     StrBuf w(what, sizeof what);
     w.add(e.user[clampi(e.save_slot, 0, kNumUserSlots - 1)].name);
   }
@@ -195,7 +255,7 @@ static void draw_confirm(Display& d, const EngineState& e, int id) {
   d.frame(4, 10, 120, 52);
   centered(d, 14, title, 1);
   centered(d, 26, what, 2);
-  centered(d, 44, "clique: grava", 1);
+  centered(d, 44, clear ? "clique: apaga" : "clique: grava", 1);
   centered(d, 53, "girar: cancela", 1);
 }
 
@@ -247,7 +307,8 @@ static void draw_shutdown(Display& d, const EngineState& e) {
   centered(d, 4, "CARREGUE", 2);
   centered(d, 21, "A BATERIA", 2);
   centered(d, 40, buf, 1);
-  centered(d, 52, "salvo, desligando", 1);
+  // O loop fica na PSRAM, que o desligar apaga: ele não volta com a sessão.
+  centered(d, 52, e.loop_content ? "salvo; loop perdido" : "salvo, desligando", 1);
 }
 
 // Linha de baixo do acorde: o romano à esquerda; à direita, "trava " e o que a direção fez (no
@@ -270,6 +331,49 @@ static void chord_line(Display& d, const EngineState& e) {
     int w = e.bend * 20 / 8192;
     d.fill(w < 0 ? 107 + w : 107, 40, w < 0 ? -w : w, 3);
     d.fill(107, 38, 1, 7);
+  }
+}
+
+// Posição no loop: compasso.tempo e, com o comprimento já conhecido, o total ("2.3/4").
+static void loop_position(char* out, int max, const EngineState& e) {
+  StrBuf b(out, max);
+  int bpm = e.bpm > 0 ? e.bpm : 120;
+  uint32_t q = (uint32_t)((uint64_t)e.loop_pos * (uint32_t)bpm * 4u / 11520000u);  // semínimas
+  b.add_int((int)(q / 4 + 1)).add(".").add_int((int)(q % 4 + 1));
+  if (e.loop_len) b.add("/").add_int(loop_bars_near(e.loop_len, bpm));
+}
+
+// Modo LOOP, com loop (ou gravando o primeiro): o estado, a volta com a marca de cada compasso, a
+// posição e o acorde, e as trilhas (cheia: com conteúdo; contorno: muda; ponto: gravando; traço: a
+// escolhida). Volta 1–4 em y 12–55; a última linha é a de sempre.
+static void draw_loop(Display& d, const EngineState& e, bool flats) {
+  centered(d, 12, loop_state_name(e.loop), 2);
+  int bpm = e.bpm > 0 ? e.bpm : 120;
+  d.frame(0, 29, 128, 5);
+  if (e.loop_len) {
+    int bars = loop_bars_near(e.loop_len, bpm);
+    d.fill(1, 30, (int)((uint64_t)126 * e.loop_pos / e.loop_len), 3);
+    for (int k = 1; k < bars; k++) d.fill(1 + 126 * k / bars, 34, 1, 2);
+  } else {  // primeira gravação aberta: a barra anda dentro do compasso, com a marca de cada tempo
+    uint32_t bar = loop_bar_frames(1, bpm);
+    d.fill(1, 30, (int)((uint64_t)126 * (e.loop_pos % bar) / bar), 3);
+    for (int k = 1; k < 4; k++) d.fill(1 + 126 * k / 4, 34, 1, 2);
+  }
+  char buf[24];
+  loop_position(buf, sizeof buf, e);
+  int px = d.text(0, 37, buf);
+  const char* right = e.chord_on ? e.chord_name : pc_name(e.key, flats);
+  int rw = Display::text_width(right);
+  if (127 - rw >= px + 6) d.text(127 - rw, 37, right);  // um nome longo demais não cobre a posição
+  for (int t = 0; t < kLoopTracks; t++) {
+    int x = t * 32;
+    char name[4] = {'T', (char)('1' + t), 0, 0};
+    bool has = (e.loop_content >> t) & 1u;
+    if (has && !e.loop_mute[t]) d.label(x, 46, name);
+    else if (has) { d.frame(x, 46, 15, 9); d.text(x + 2, 47, name); }
+    else d.text(x + 2, 47, name);
+    if (t == e.loop_track) d.fill(x, 55, 15, 1);
+    if ((e.loop == kLoopRec || e.loop == kLoopDub) && t == e.loop_rec) d.fill(x + 18, 49, 3, 3);
   }
 }
 
@@ -303,7 +407,15 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
   }
 
   int layer = e.mode == kModeNote ? kLayerNote : kLayerChord;
-  if (e.mode != kModeNote) {
+  bool loop_body = e.mode == kModeLoop && e.loop != kLoopEmpty && e.loop != kLoopArmed;
+  if (loop_body) {
+    draw_loop(d, e, flats);
+  } else if (e.mode == kModeLoop) {
+    // Sem loop: o que o clique faz, e que o loop não fica salvo.
+    centered(d, 12, loop_state_name(e.loop), 2);
+    centered(d, 30, e.loop == kLoopArmed ? "toque para gravar" : "clique: arma", 1);
+    centered(d, 39, e.loop == kLoopArmed ? "clique: cancela" : "nao fica salvo", 1);
+  } else if (e.mode != kModeNote) {
     if (e.chord_on) {
       int sc = Display::text_width(e.chord_name, 3) <= 124 ? 3 : 2;
       centered(d, sc == 3 ? 13 : 17, e.chord_name, sc);
@@ -328,9 +440,9 @@ void draw_ui(Display& d, const EngineState& e, const InputState& in, bool flats)
       d.fill(107, 38, 1, 7);
     }
   }
-  key_text(buf, sizeof buf, e, flats);
-  int kx = d.text(0, 47, buf);
-  {
+  if (!loop_body) {
+    key_text(buf, sizeof buf, e, flats);
+    int kx = d.text(0, 47, buf);
     // Som da camada à direita; com um tom de nome longo, o fim do nome do som é cortado.
     char sound[16];
     sound_label(e, layer, sound, sizeof sound);

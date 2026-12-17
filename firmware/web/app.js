@@ -22,7 +22,10 @@
     speaker: 59, ms: 60, midiSent: 61, keys: 62, brightChord: 63, brightNote: 64, flats: 65,
     chordDir: 66, bpm: 67, clockOut: 68, style: 69, fxOn: 70, dlyDiv: 71, dlyMs: 72, dlyPeak: 73,
     power: 74, batLevel: 75, blocks: 76, usb: 77, idleS: 78, quietS: 79, joyMap: 80, chordMap: 81,
+    loop: 82, loopTrack: 83, loopRec: 84, loopContent: 85, loopLen: 86, loopPos: 87, loopBars: 88,
+    loopLimiter: 89, loopSec: 90,
   };
+  const LOOP = ['vazio', 'espera', 'gravando', 'tocando', 'somando', 'parado'];  // engine.h, LoopState
   const DELAY_DIVS = ['1/4', '1/8.', '1/4t', '1/8', '1/8t', '1/16', '1/16t'];  // fx.h, kDelayDivs
   const POWER = ['acordado', 'escurecido', 'repouso', 'desligando', 'desligado'];  // power.h, PowerState
   const MODES = ['ACORDE', 'NOTA', 'STRUM', 'ARP', 'REPEAT', 'SEQ', 'LOOP'];  // engine.h, Mode
@@ -178,7 +181,7 @@
   window.addEventListener('click', unlock, true);
 
   function fromWorklet(m) {
-    if (m.t === 'ready') { info = m; buildKeys(); buildTables(); legendasJoy(); }
+    if (m.t === 'ready') { info = m; modoDicas = -1; buildKeys(); buildTables(); legendasJoy(); }
     else if (m.t === 'fb') drawOled(m.fb);
     else if (m.t === 'dbg') updateDebug(m.d, m.chord, m.sounds);
     else if (m.t === 'store') gravarBloco(m.area, m.bytes);
@@ -529,10 +532,21 @@
   const lvl = (h) => (h ? '<span class="lvl-h">H</span>' : '<span class="lvl-l">L</span>');
   const kv = (pairs) => pairs.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
 
+  // Legendas do clique do joystick e do MODO no modo ativo (no LOOP, o transporte), do firmware.
+  let modoDicas = -1;
+  function dicasModo(m) {
+    const h = info.hints && info.hints[m];
+    if (!h) return;
+    $('#joystick .dica.clique').textContent = h[0];
+    $('.fn.modo .dica.placa').textContent = h[1];
+    modoDicas = m;
+  }
+
   let lastMidiSent = 0;
   function updateDebug(d, chord, sounds) {
     if (!info) return;
     if (d[DBG.joyMap] !== mapaJoy) { mapaJoy = d[DBG.joyMap]; legendasJoy(); }  // JOYSTICK > modo
+    if (d[DBG.mode] !== modoDicas) dicasModo(d[DBG.mode]);
     const flats = d[DBG.flats];
     // Multiplexador.
     for (let ch = 0; ch < 16; ch++) {
@@ -593,6 +607,11 @@
       ['oitavas', `acorde ${d[DBG.chordOct]} · notas ${d[DBG.noteOct]}`],
       ['volume', d[DBG.volume] + '%'],
       ['brilho', `acorde ${d[DBG.brightChord]}% · notas ${d[DBG.brightNote]}%`],
+      ['loop', !d[DBG.loopSec] ? 'sem memória' : d[DBG.loop] === 0 ? `vazio <span class="off">(${d[DBG.loopSec]} s por trilha)</span>`
+        : `${LOOP[d[DBG.loop]]} · T${d[DBG.loopTrack] + 1}${d[DBG.loop] === 2 || d[DBG.loop] === 4 ? ` (gravando na T${d[DBG.loopRec] + 1})` : ''}`
+          + (d[DBG.loopLen] ? ` · ${d[DBG.loopBars]} comp. = ${(d[DBG.loopLen] / 48000).toFixed(2)} s · em ${(d[DBG.loopPos] / 48000).toFixed(2)} s` : '')
+          + ` <span class="off">(trilhas ${[0, 1, 2, 3].map((t) => (d[DBG.loopContent] >> t) & 1 ? t + 1 : '·').join('')}`
+          + `${d[DBG.loopLimiter] < 1000 ? ` · limitador ${(d[DBG.loopLimiter] / 1000).toFixed(2)}` : ''})</span>`],
     ]);
     // Teclas reconhecidas pelo núcleo (depois do debounce).
     keyEls.forEach((el, k) => el.classList.toggle('lit', ((d[DBG.keys] >> k) & 1) === 1));
@@ -613,7 +632,7 @@
         : 'efeitos desligados'],
     ]);
     $('#speaker').classList.toggle('mudo', !d[DBG.speaker]);
-    const bloqueios = ['som', 'modo andando', 'gravação', 'clock MIDI', 'USB']
+    const bloqueios = ['som', 'modo andando', 'loop', 'clock MIDI', 'USB']
       .filter((_, b) => d[DBG.blocks] & (1 << b));
     $('#batv').innerHTML = kv([
       ['bateria simulada', (d[DBG.batSim] / 1000).toFixed(2) + ' V'],

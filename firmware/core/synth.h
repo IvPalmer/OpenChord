@@ -2,7 +2,8 @@
 // Cada voz tem dois osciladores, um envelope e o glide. O caminho de cada camada:
 //   vozes → filtro → drive → flanger → chorus → tape → mistura, e o envio do som ao delay
 // e depois, para as duas camadas juntas:
-//   mistura + delay (bus único, no BPM, pingue-pongue) → reverb → soma mono no alto-falante → volume
+//   mistura + delay (bus único, no BPM, pingue-pongue) → looper (grava e soma as trilhas) → reverb
+//   → soma mono no alto-falante → volume
 // O filtro, o chorus e o reverb são os do benchmark (bench/dsp/dsp.h); drive, tape, flanger e delay
 // estão em fx.h. A lógica manda comandos por uma fila sem trava; o áudio os aplica no início de cada
 // bloco.
@@ -14,6 +15,7 @@
 
 #include "dsp.h"
 #include "fx.h"
+#include "looper.h"
 #include "sound.h"
 
 namespace openchord {
@@ -37,6 +39,7 @@ enum CmdType : uint8_t {
   kCmdJack,     // value = 1: fone, estéreo; 0: alto-falante, soma mono (layer ignorado)
   kCmdTempo,    // value = BPM: o delay segue o tempo (layer ignorado)
   kCmdFx,       // note = FxParam, value: os ajustes gerais da página EFEITOS (layer ignorado)
+  kCmdLoop,     // note = LoopOp, layer = trilha, value: o looper (looper.h)
 };
 
 // Ajustes gerais dos efeitos (página EFEITOS); os de cada som estão em sound.h.
@@ -103,6 +106,8 @@ void render_wave(int wave, float freq_hz, float pw, float* out, int n);
 class Synth {
  public:
   void init();
+  // A memória do looper (looper.h): uma vez, fora do áudio. false: sem memória, o looper desligado.
+  bool loop_alloc(int seconds) { return looper_.alloc(seconds); }
   bool post(const SynthCmd& c) { return queue_.push(c); }
   // Um kCmdParam por parâmetro: o som inteiro numa camada.
   bool post_sound(uint8_t layer, const Sound& s);
@@ -133,6 +138,7 @@ class Synth {
   float delay_peak() const { return dly_peak_.load(std::memory_order_relaxed); }
   const void* delay_memory() const { return delay_.memory(); }
   bool fx_on() const { return fx_on_; }
+  const Looper& looper() const { return looper_; }
   // Testes: quantos floats subnormais há no estado dos efeitos e do reverb (0 depois de um silêncio).
   int subnormals() const;
 
@@ -209,6 +215,7 @@ class Synth {
   Layer layers_[kNumLayers];
   dsp::Reverb reverb_;
   Delay delay_;
+  Looper looper_;
   float bus_[2][kMaxBlock];  // envio das camadas ao delay
   bool fx_on_ = true;
   FxRamp fx_ramp_;           // liga e desliga geral

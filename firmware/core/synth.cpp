@@ -240,6 +240,7 @@ void Synth::init() {
   delay_.set_time(delay_samples(bpm_, dly_div_));
   delay_.clear();
   dly_peak_.store(0);
+  looper_.reset();  // a memória fica (loop_alloc), o loop e o mixer voltam ao começo
   volume_ = 0.8f;
   stereo_ = false;
   peak_[0].store(0);
@@ -377,9 +378,11 @@ void Synth::apply(const SynthCmd& c) {
   if (c.type == kCmdTempo) {
     bpm_ = clampi(c.value, kDelayBpmMin, kDelayBpmMax);
     delay_.set_time(delay_samples(bpm_, dly_div_));
+    looper_.set_bpm(bpm_);
     return;
   }
   if (c.type == kCmdFx) { set_fx(c.note, c.value); return; }
+  if (c.type == kCmdLoop) { looper_.command(c.note, c.layer, c.value); return; }
   if (c.layer >= kNumLayers) return;
   Layer& ly = layers_[c.layer];
   switch (c.type) {
@@ -541,6 +544,9 @@ void Synth::render_block(float* L, float* R, int n) {
   // O delay soma os ecos à mistura; o reverb vem depois, por cima dos dois.
   delay_.process(sent ? bus_[0] : nullptr, sent ? bus_[1] : nullptr, L, R, n, g0, g1);
   dly_peak_.store(delay_.peak(), std::memory_order_relaxed);
+  // O looper grava a mistura com os ecos e soma as trilhas antes do reverb (a sala vale uma vez
+  // para o que se toca e para o loop).
+  looper_.process(L, R, n, stereo_);
   reverb_.mix = rev_mix_ * g1;
   reverb_.process(L, R, n);
   // Alto-falante (sem fone): a soma mono, pela metade, para não passar do que cada canal teria.

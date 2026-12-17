@@ -20,6 +20,8 @@ extern "C" {
 void sim_init(int keys) {
   if (keys == 14) config_14_keys(g_cfg);
   else config_7_keys(g_cfg);
+  // Looper: 8 s por trilha (7,68 MB com o desfazer), para caber nos 16 MB do WASM; a placa tem 20.
+  g_cfg.loop_seconds = 8;
   g_hal.configure(g_cfg);
   g_dev.init(&g_hal, g_cfg);
   g_until_tick = 0;
@@ -91,6 +93,9 @@ uint32_t sim_store_writes(int area) { return g_hal.store_writes(area); }
 // Rótulo da direção dir (1–8, sentido horário a partir de cima) no modo do joystick map (JoyMap:
 // 0 padrão, 1 empréstimo, 2 tensões, 3 expressão), das tabelas de theory.cpp. Mapa ou direção que
 // não existem devolvem "".
+// Legendas do clique do joystick (0) e do MODO (1) no modo m: vêm do firmware (control_hint).
+const char* sim_hint(int control, int mode) { return control_hint(control, mode); }
+
 const char* sim_dir_label(int map, int dir) {
   if (dir <= kDirCenter || dir >= kDirCount) return "";
   return joy_label(map, (JoyDir)dir);
@@ -184,6 +189,19 @@ int32_t* sim_debug() {
   // Modos do joystick (80–81): o ativo e o do acorde que soa (uma trava leva o modo dela).
   d[i++] = e.joy_map;
   d[i++] = e.chord_map;
+  // Looper (82–90): estado do transporte, trilha escolhida, a que grava, trilhas com conteúdo (bits),
+  // comprimento e posição (quadros), compassos, ganho do limitador (×1000) e segundos por trilha (0:
+  // sem memória).
+  const Looper& lp = s.looper();
+  d[i++] = e.loop;
+  d[i++] = e.loop_track;
+  d[i++] = e.loop_rec;
+  d[i++] = e.loop_content;
+  d[i++] = (int32_t)e.loop_len;
+  d[i++] = (int32_t)e.loop_pos;
+  d[i++] = e.loop_len ? loop_bars_near(e.loop_len, e.bpm) : 0;
+  d[i++] = (int32_t)(lp.limiter() * 1000.f);
+  d[i++] = lp.ok() ? (int32_t)(lp.capacity() / 48000) : 0;
   return d;
 }
 
