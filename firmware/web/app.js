@@ -118,6 +118,7 @@
   function buildKeys() {
     const box = $('#keys');
     // Trocar de desenho com um dedo numa tecla perderia a soltura: solta antes.
+    dedos.limpa();
     keyEls.forEach((el, k) => { if (el.classList.contains('down')) send({ t: 'key', i: k, d: 0 }); });
     box.innerHTML = '';
     keyEls.length = 0;
@@ -134,7 +135,9 @@
         const T = TAMPA[n], [x0, x1, y0, y1] = T.teclas[k];
         Object.assign(el.style, {left:(x0-T.bx)*MM+'px',top:(T.by-y1)*MM+'px',width:(x1-x0)*MM+'px',height:(y1-y0)*MM+'px'});
       }
-      hold(el, (d) => { el.classList.toggle('down', d); send({ t: 'key', i: k, d: d ? 1 : 0 }); });
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); el.setPointerCapture(e.pointerId); powerOn(); dedos.down(e.pointerId, k);
+      });
       comDica(el);
       box.appendChild(el);
       keyEls.push(el);
@@ -142,6 +145,55 @@
     placeParts(n);
     fit();
   }
+
+  // ------------------------------------------------------------------ dedos nas teclas
+  // Cada dedo (pointerId) segue a tecla debaixo dele: deslizar solta a de antes e aperta a nova,
+  // como um glissando; fora das teclas ele fica com a última. Dois dedos na mesma tecla: ela só
+  // solta quando o último sair. No NOTA a nova entra antes de a velha sair (legato: o lead mono
+  // com glide desliza sem redisparar o envelope); nos modos de acorde a velha sai antes, para a
+  // troca não virar por um instante um acorde com o baixo da outra tecla, e com glide as vozes
+  // que soltam deslizam até as do acorde novo (synth.cpp, note_on).
+  function criaDedos(muda, legato) {
+    const dedo = new Map(), conta = [];
+    const aperta = (k) => { conta[k] = (conta[k] || 0) + 1; if (conta[k] === 1) muda(k, true); };
+    const solta = (k) => { if (!conta[k]) return; if (--conta[k] === 0) muda(k, false); };
+    const up = (id) => { const k = dedo.get(id); if (k === undefined) return; dedo.delete(id); solta(k); };
+    return {
+      down(id, k) { up(id); dedo.set(id, k); aperta(k); },
+      move(id, k) {
+        const de = dedo.get(id);
+        if (de === undefined || k < 0 || k === de) return;
+        dedo.set(id, k);
+        if (legato()) { aperta(k); solta(de); } else { solta(de); aperta(k); }
+      },
+      up,
+      tecla: (id) => dedo.get(id),
+      limpa() { for (const id of [...dedo.keys()]) up(id); },
+    };
+  }
+  // ------------------------------------------------------------------ fim dos dedos
+  const dedos = criaDedos((k, d) => {
+    keyEls[k]?.classList.toggle('down', d);
+    send({ t: 'key', i: k, d: d ? 1 : 0 });
+  }, () => MODES[modoAtual] === 'NOTA');
+  const teclaEm = (x, y) => { const el = document.elementFromPoint(x, y)?.closest('.key'); return el ? keyEls.indexOf(el) : -1; };
+  // Na janela, não na tecla: o dedo sai dela, e soltar fora do aparelho também solta.
+  addEventListener('pointermove', (e) => {
+    const de = dedos.tecla(e.pointerId);
+    if (de === undefined) return;
+    if (e.pointerType === 'mouse' && !(e.buttons & 1)) { dedos.up(e.pointerId); return; }
+    dedos.move(e.pointerId, teclaEm(e.clientX, e.clientY));
+    const k = dedos.tecla(e.pointerId);
+    if (k !== de && e.pointerType !== 'mouse') { keyEls[de]?.classList.remove('dica-on'); keyEls[k]?.classList.add('dica-on'); }
+  });
+  const soltaDedo = (e) => {
+    const k = dedos.tecla(e.pointerId);
+    if (k !== undefined && e.pointerType !== 'mouse') keyEls[k]?.classList.remove('dica-on');
+    dedos.up(e.pointerId);
+  };
+  addEventListener('pointerup', soltaDedo);
+  addEventListener('pointercancel', soltaDedo);
+  addEventListener('blur', () => dedos.limpa());
 
   // Desenho largo: cada peça onde o modelo 3D a põe. No celular em pé vale o CSS de .phone.
   function placeParts(n) {
@@ -637,7 +689,8 @@
   const phoneMQ = matchMedia('(max-width: 700px) and (orientation: portrait)');
   const touch = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('touch', touch);
-  $('#device').addEventListener('contextmenu', (e) => e.preventDefault());
+  // Nada de menu, seleção ou lupa no aparelho nem em volta dele (style.css, .device-wrap).
+  for (const ev of ['contextmenu', 'selectstart']) $('.device-wrap').addEventListener(ev, (e) => e.preventDefault());
   let phone = phoneMQ.matches;
   function fit() {
     const box = $('#device-fit');

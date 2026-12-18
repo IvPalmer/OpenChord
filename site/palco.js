@@ -9,6 +9,10 @@ const OpenChordPalco=(()=>{
   }
   // Inverte a base projetada do aparelho, inclusive com a câmera girada.
   function eixos(dx,dy,ex,ey){const det=ex.x*ey.y-ex.y*ey.x;return Math.abs(det)<1e-8?[0,0]:[(dx*ey.y-dy*ey.x)/det,(dy*ex.x-dx*ex.y)/det];}
-  return {enquadrar,eixos};
+  // Dedo que desliza de uma tecla para outra: no NOTA a nova entra antes de a velha sair (legato,
+  // o lead mono com glide desliza sem redisparar); nos modos de acorde a velha sai antes, para a
+  // troca não virar por um instante um acorde com o baixo da outra tecla.
+  function deslizar(de,para,legato,muda){if(legato){muda(para,true);muda(de,false);}else{muda(de,false);muda(para,true);}}
+  return {enquadrar,eixos,deslizar};
 })();
 if(typeof module==='object'&&module.exports)module.exports=OpenChordPalco;

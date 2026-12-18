@@ -151,6 +151,14 @@ canvas.addEventListener('pointermove', (e) => {
   const s = dedos.get(e.pointerId);
   if (!s) { if (e.pointerType === 'mouse') mostrarDica(atingir(e.clientX, e.clientY), e.clientX, e.clientY); return; }
   s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.x0, e.clientY - s.y0));
+  // Deslizar entre teclas troca de acorde, como um glissando; fora das teclas fica a última.
+  if (s.c.t === 'key') {
+    const alvo = atingir(e.clientX, e.clientY);
+    if (alvo?.t === 'key' && alvo.i !== s.c.i) {
+      const de = s.c.i; s.c = alvo;
+      OpenChordPalco.deslizar(de, alvo.i, d[38] === 1, (i, v) => pressionar({ t: 'key', i }, e.pointerId, v));
+    }
+  }
   if (s.c.t === 'joy' && s.moved > 4) {
     const ponta = projetar('ky023', 10), center = projetar('ky023');
     const R = Math.max(8, Math.hypot(ponta.x - center.x, ponta.y - center.y));
@@ -196,6 +204,8 @@ canvas.addEventListener('wheel', (e) => {
 canvas.addEventListener('touchstart', (e) => {
   if ([...e.changedTouches].some((t) => atingir(t.clientX, t.clientY))) e.preventDefault();
 }, { passive: false });
+// Segurar um controle não abre o menu do navegador; fora deles, a página segue como sempre.
+canvas.addEventListener('contextmenu', (e) => { if (dedos.size || atingir(e.clientX, e.clientY)) e.preventDefault(); });
 let direcaoOrbita = null, ajustandoOrbita = false;
 const orbita = new OrbitControls(camera, canvas);
 orbita.enableZoom = false; orbita.enablePan = false; orbita.enableDamping = false;

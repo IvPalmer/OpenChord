@@ -216,6 +216,10 @@ main { display: grid; grid-template-columns: minmax(660px, 1fr) minmax(360px, 46
 #jack-fone.plugado { background: #c2c6cc; }
 .parafuso { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f4f5f7, #b5bac2); }
 
+/* Em volta do aparelho também: o dedo que desliza para fora de uma tecla não seleciona texto, não
+   abre a lupa nem o menu e não amplia com dois toques. A rolagem da página continua. */
+.device-wrap{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+
 /* Tela cheia de layout, mesmo quando o app recusa a Fullscreen API. */
 html.sim-palco,html.sim-palco body{overflow:hidden;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .sim-palco .top,.sim-palco .abas,.sim-palco #msg,.sim-palco #debug,.sim-palco #atalhos,.sim-palco #painel-3d,.sim-palco .dica{display:none!important}
