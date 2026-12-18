@@ -2,6 +2,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 #cena { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* Tocar o synth não seleciona, não abre a lupa nem o menu (a rolagem fora das teclas continua). */
+#cena { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 main, footer { position: relative; pointer-events: none; }
 section > .pagina { position: relative; padding: 8svh 6vw; }
 h1, h2 { line-height: 1.05; margin: 0 0 24px; }

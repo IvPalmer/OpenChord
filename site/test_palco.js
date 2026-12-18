@@ -10,4 +10,8 @@ for(const [w,h] of [[390,844],[844,390],[360,640],[640,360],[768,1024]]){
   // O eixo +X vai para cima em retrato: o joystick, à esquerda, fica embaixo.
   const [x,y]=P.eixos(0,-20,{x:0,y:-20},{x:-20,y:0});assert.ok(Math.abs(x-1)<1e-9&&Math.abs(y)<1e-9);n++;
 }
+// Deslizar entre teclas: no NOTA a nova antes (legato), nos outros modos a velha antes.
+for(const [legato,ordem] of [[true,['+3','-2']],[false,['-2','+3']]]){const log=[];P.deslizar(2,3,legato,(i,v)=>log.push((v?'+':'-')+i));assert.deepEqual(log,ordem);n++;}
+const tocar=require('node:fs').readFileSync(require('node:path').join(__dirname,'tocar.js'),'utf8');
+assert.ok(tocar.includes("OpenChordPalco.deslizar(de, alvo.i, d[38] === 1"));n++;
 console.log(`palco: ${n} verificações de enquadramento e eixos, 0 falhas`);
