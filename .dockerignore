@@ -1,0 +1,7 @@
+.git
+build
+refs
+.pio
+node_modules
+.impeccable
+firmware/esp32p4/managed_components
