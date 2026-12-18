@@ -32,6 +32,9 @@ try:
         shutil.copyfile(origem, saida/nome)
     for nome in ['artefato.css', 'artefato.js', 'artefato_ponte.js']:
         shutil.copyfile(site/nome, saida/nome)
+    (saida/'previa').mkdir(exist_ok=True)
+    for imagem in (site/'previa').glob('*.png'):
+        shutil.copyfile(imagem, saida/'previa'/imagem.name)
     (saida/'fontes').mkdir(exist_ok=True)
     for fonte in (site/'fontes').iterdir():
         if fonte.suffix == '.woff2' or fonte.name.endswith('-OFL.txt'):
