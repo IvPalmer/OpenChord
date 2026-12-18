@@ -106,6 +106,7 @@
         px[i] = on ? 169 : 0; px[i + 1] = on ? 236 : 0; px[i + 2] = on ? 255 : 0; px[i + 3] = 255;
       }
     oled.putImageData(img, 0, 0);
+    $('#oled-espera').hidden = true;
   }
   oled.fillStyle = '#000';
   oled.fillRect(0, 0, 128, 64);
@@ -126,22 +127,13 @@
       const deg = info ? info.keymap[k].deg % 7 : k % 7;
       const up = k >= 7;
       const el = document.createElement('button');
-      el.className = 'key ' + (deg % 2 && !(phone && n === 14) ? 'preta' : 'branca');
+      el.className = 'key ' + (deg % 2 ? 'preta' : 'branca');
       el.innerHTML = `<span class="dica"><b>grau ${deg + 1}${up ? ', oitava de cima' : ''}</b>acorde (no NOTA, nota)</span>`;
       el.setAttribute('aria-label', `grau ${deg + 1}${up ? ', oitava de cima' : ''}`);
-      let x, y, w, h;
-      if (phone && n === 7) {
-        // As larguras do bloco do modelo 3D; as alturas esticadas para o dedo.
-        const T = TAMPA[7], [x0, x1] = T.teclas[k], f = 376 / (T.bx1 - T.bx);
-        x = (x0 - T.bx) * f; w = (x1 - x0) * f;
-        if (deg % 2 === 0) { y = 96; h = 150; } else { y = 0; h = 86; }  // 1, 3, 5, 7 na frente; 2, 4, 6 atrás
-      } else if (phone) {
-        w = 48; h = 112; x = deg * 54.6; y = up ? 0 : 128;
-      } else {
+      if (!phone) {
         const T = TAMPA[n], [x0, x1, y0, y1] = T.teclas[k];
-        x = (x0 - T.bx) * MM; y = (T.by - y1) * MM; w = (x1 - x0) * MM; h = (y1 - y0) * MM;
+        Object.assign(el.style, {left:(x0-T.bx)*MM+'px',top:(T.by-y1)*MM+'px',width:(x1-x0)*MM+'px',height:(y1-y0)*MM+'px'});
       }
-      Object.assign(el.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
       hold(el, (d) => { el.classList.toggle('down', d); send({ t: 'key', i: k, d: d ? 1 : 0 }); });
       comDica(el);
       box.appendChild(el);
@@ -640,8 +632,8 @@
   });
 
   // ------------------------------------------------------------------ tamanho na tela
-  // Celular em pé: desenho próprio (400 × 760). Nos outros casos, o da tampa do modelo 3D, em
-  // escala de 4,45 px/mm (640 × 520 com 7 teclas). Toque: cresce até 1,6×; mouse, até 1,5×.
+  // Vertical: largura lógica 400 e altura proporcional à viewport.
+  // Largo: dimensões da tampa do CAD; ambos preenchem a primeira dobra.
   const phoneMQ = matchMedia('(max-width: 700px) and (orientation: portrait)');
   const touch = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('touch', touch);
@@ -649,20 +641,28 @@
   let phone = phoneMQ.matches;
   function fit() {
     const box = $('#device-fit');
-    const palco = document.documentElement.classList.contains('sim-palco');
-    const W = palco ? innerWidth * .96 : box.parentElement.clientWidth;
-    const H = (window.visualViewport ? visualViewport.height : innerHeight) * (palco ? .96 : 1) - (palco ? 0 : $('.top').offsetHeight + 16);
-    const T = TAMPA[info ? info.keymap.length : variant], ww = T.w * MM, wh = T.h * MM;
-    const sTall = Math.min(W / 400, H / 760), sWide = Math.min(W / ww, H / wh);
-    // Toque: o desenho que deixa os controles maiores na tela de agora (celular em pé ou deitado,
-    // dobrável fechado ou aberto). Mouse: o largo, salvo em janela estreita em pé.
-    const was = phone;
-    phone = palco ? innerHeight > innerWidth : touch ? sTall > sWide : phoneMQ.matches;
-    if (phone !== was) buildKeys();
-    const s = palco ? (phone ? sTall : sWide) : Math.max(0.3, Math.min(phone ? sTall : sWide, touch ? 1.6 : 1.5));
-    $('#device').style.transform = `scale(${s})`;
-    box.style.width = (phone ? 400 : ww) * s + 'px';
-    box.style.height = (phone ? 760 : wh) * s + 'px';
+    const dev=$('#device'),margem=getComputedStyle(box.parentElement);
+    const W=Math.min(innerWidth,box.parentElement.clientWidth)-parseFloat(margem.paddingLeft)-parseFloat(margem.paddingRight);
+    const H=(window.visualViewport?visualViewport.height:innerHeight)-parseFloat(margem.paddingTop)-parseFloat(margem.paddingBottom);
+    const T=TAMPA[info?info.keymap.length:variant],ww=T.w*MM,wh=T.h*MM;
+    const was=phone;phone=innerHeight>innerWidth && (touch || phoneMQ.matches);
+    if(phone!==was){buildKeys();return;}
+    // A proporção acompanha a tela sem reconstruir as teclas mantidas.
+    const hauteur=400*Math.max(1.3,Math.min(2.7,H/W));
+    const s=Math.min(W/(phone?400:ww),H/(phone?hauteur:wh));
+    dev.style.width=(phone?400:ww)+'px';dev.style.height=(phone?hauteur:wh)+'px';
+    dev.style.setProperty('--funcao-altura',44/s+'px');
+    dev.style.setProperty('--oled-largura',Math.min(232,Math.max(80,(hauteur*.24-44/s-24)*2))+'px');
+    dev.style.setProperty('--diametre',Math.min(160,hauteur*.22-16)+'px');
+    if(phone){
+      const n=keyEls.length,octave=(hauteur*.54-8-(n===14?8:0))/(n===14?2:1);
+      keyEls.forEach((el,k)=>{
+        const deg=info?info.keymap[k].deg%7:k%7,noire=deg%2===1,col=noire?(deg-1)/2:deg/2;
+        const w=(384-(noire?2:3)*8)/(noire?3:4),h=(octave-8)*(noire?.36:.64);
+        Object.assign(el.style,{left:col*(w+8)+'px',top:((k>=7?octave+8:0)+(noire?0:(octave-8)*.36+8))+'px',width:w+'px',height:h+'px'});
+      });
+    }
+    dev.style.transform=`scale(${s})`;box.style.width=(phone?400:ww)*s+'px';box.style.height=(phone?hauteur:wh)*s+'px';
   }
   // Dobrar ou desdobrar o aparelho muda o tamanho da janela; girar também.
   addEventListener('resize', fit);

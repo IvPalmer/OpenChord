@@ -19,19 +19,7 @@
 </style>
 </head>
 <body>
-<header class="top">
-  <div>
-    <h1>OpenChord <span>simulador</span></h1>
-    <p>O mesmo firmware da placa ESP32-P4, compilado para WebAssembly. Teclado do computador, mouse ou toque.</p>
-  </div>
-  <div class="top-actions">
-    <button id="kb" class="kb" popovertarget="atalhos" aria-label="Teclado e gestos" title="Teclado e gestos">&#9000;</button>
-    <label class="variant">Teclas
-      <select id="variant"><option value="7">7</option><option value="14">14 (duas oitavas)</option></select>
-    </label>
-    <button id="power" class="power">Ligar o som</button>
-  </div>
-</header>
+
 
 <div id="atalhos" class="atalhos" popover>
   <div class="atalhos-topo">
@@ -55,10 +43,7 @@
   </table>
 </div>
 
-<nav class="abas" role="tablist" aria-label="Vistas">
-  <button id="aba-synth" role="tab" aria-selected="true" aria-controls="painel-synth">Synth</button>
-  <button id="aba-3d" role="tab" aria-selected="false" aria-controls="painel-3d">3D</button>
-</nav>
+
 
 <main id="painel-synth" role="tabpanel" aria-labelledby="aba-synth">
   <section class="device-wrap">
@@ -87,7 +72,7 @@
         <button class="fn modo" data-fn="2" aria-label="MODO"><span class="dica nome">MODO</span><span class="dica placa">toque: próximo modo; + girar: parâmetro do modo</span></button>
       </div>
 
-      <div class="oled-bezel"><canvas id="oled" width="128" height="64"></canvas></div>
+      <div class="oled-bezel"><canvas id="oled" width="128" height="64"></canvas><span id="oled-espera">toque uma tecla</span></div>
 
       <div id="keys" class="keys"></div>
 
@@ -98,11 +83,22 @@
       <i class="parafuso"></i><i class="parafuso"></i><i class="parafuso"></i><i class="parafuso"></i>
     </div>
     </div>
-    <div id="msg" class="msg">Aperte <b>Ligar o som</b> ou qualquer tecla do aparelho.</div>
+    <div id="msg" class="msg sr-only">Aperte <b>Ligar o som</b> ou qualquer tecla do aparelho.</div>
   </section>
 
   <aside class="debug" id="debug">
-    <h2>Depuração do circuito</h2>
+  <div class="debug-controls">
+    <button id="kb" class="kb" popovertarget="atalhos" aria-label="Teclado e gestos" title="Teclado e gestos">&#9000;</button>
+    <label class="variant">Teclas
+      <select id="variant"><option value="7">7</option><option value="14">14 (duas oitavas)</option></select>
+    </label>
+    <button id="power" class="power" hidden>Ligar o som</button>
+  </div>
+    <nav class="abas" role="tablist" aria-label="Vistas">
+  <button id="aba-synth" role="tab" aria-selected="true" aria-controls="painel-synth">Synth</button>
+  <button id="aba-3d" role="tab" aria-selected="false" aria-controls="painel-3d">3D</button>
+</nav>
+<h2>Depuração do circuito</h2>
 
     <section>
       <h3>Estado</h3>
@@ -183,6 +179,10 @@
   const ajustar = () => { if (atual === "modelo-3d") vis.style.height = Math.max(420, innerHeight - vis.getBoundingClientRect().top - 48) + "px"; };
   const mostrar = (nome) => {
     atual = abas[nome] ? nome : "synth";
+    // As abas acompanham a vista, sem ocupar a primeira dobra do synth.
+    const lista=document.querySelector('.abas');
+    if(atual==='modelo-3d')document.getElementById('painel-3d').prepend(lista);
+    else document.getElementById('debug').insertBefore(lista,document.querySelector('#debug h2'));
     for (const [k, [bt, painel]] of Object.entries(abas)) { bt.setAttribute("aria-selected", k === atual); painel.hidden = k !== atual; }
     if (atual === "modelo-3d") { if (!vis.src) vis.src = vis.dataset.src; ajustar(); }
   };
