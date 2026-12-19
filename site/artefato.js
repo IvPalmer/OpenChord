@@ -1,7 +1,7 @@
 // Uma única página ativa evita dois motores de áudio ou dois renderizadores concorrentes.
 const abas = [...document.querySelectorAll('[role="tab"]')];
 const painel = document.getElementById('view');
-const paginas = { presentation: 'presentation.html', simulator: 'simulator.html', '3d': 'visualizador.html' };
+const paginas = { presentation: 'presentation.html', simulator: 'simulator.html', '3d': 'visualizador.html', build: 'manual.html' };
 let atual = '', desejada = '', quadro = null, trocando = false;
 function coresAtuais() {
   try {

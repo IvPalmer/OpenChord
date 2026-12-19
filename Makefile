@@ -130,5 +130,5 @@ $(B)/site/index.html: $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site
 artefato: $(B)/artefato/index.html
 	node $(ROOT)/site/test_artefato.js
 
-$(B)/artefato/index.html: $(B)/site/index.html $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site/fontes/*)
+$(B)/artefato/index.html: $(B)/site/index.html $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site/fontes/* $(ROOT)/site/manual/* $(ROOT)/site/manual/img/*)
 	python3 $(ROOT)/site/build_artefato.py $(B)/site $(B)/sim $(ROOT)/site $(B)/artefato

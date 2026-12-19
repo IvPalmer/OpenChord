@@ -42,5 +42,5 @@ KY-040 e conectores. Medir com as peças na mão antes de gastar as 3 h.
   suspensa do canto de trás à direita, por um volume que liga o suporte ali; os furos das paredes saem em ponte.
 - **Tampa:** 0,20, 4 paredes, 30 %, sem suporte.
 - **Capas, botões e knob:** 0,16, sólidos. **Placa das chaves:** 0,13, para dar 1,5 exato (0,2 + 10 × 0,13).
-- **Gerador:** desde o Bambu Studio 2.9 o G-code de início da A1 mora em arquivos citados por `include` no perfil. Sem eles
+- **Gerador:** no Bambu Studio (conferido no 2.8 e no 2.9) o G-code de início da A1 mora em arquivos citados por `include` no perfil. Sem eles
   o projeto sai com um início genérico, sem calibração e a 205 °C; o gerador recusa gravar nesse caso.
