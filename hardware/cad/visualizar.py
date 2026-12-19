@@ -83,21 +83,28 @@ def _pinos_da_peca(nome: str) -> list[int]:
 def _parafusos(cfg) -> list[dict]:
     """Os parafusos M2 de `cfg.fixacoes` (o modelo só tem as porcas e as cabeças do bloco, na placa perfurada).
     Só para ver: ficam fora da checagem de folgas, porque a rosca passa por dentro da porca."""
-    grupos = {"canto": ("parafusos_tampa", True, "fixacao"), "bloco": ("parafusos_bloco", True, "fixacao"),
-              "devkit": ("parafusos_devkit", False, "placa")}
+    nomes = {"canto": ("parafusos_tampa", True, "fixacao"), "bloco": ("parafusos_bloco", True, "fixacao"),
+             "devkit": ("parafusos_devkit", False, "placa"), "bandeja": ("parafusos_suportes_tampa", True, "fixacao"),
+             "moldura": ("parafusos_suportes_tampa", True, "fixacao"), "travessa": ("parafusos_suportes_tampa", True, "fixacao")}
+
+    def grupo_de(f):
+        return nomes.get(f.nome.split("_")[0], ("parafusos_suportes_fundo", False, "fixacao"))
+
     por_obj: dict = {}
     for f in cfg.fixacoes:
-        nome, tampa, grupo = grupos[f.nome.split("_")[0]]
+        nome, tampa, grupo = grupo_de(f)
         lo, hi = sorted((f.zh, f.ponta))
         ss = por_obj.setdefault((nome, tampa, grupo), [])
         ss.append(cyl(2.0, hi - lo, f.x, f.y, lo))
         if f.sentido < 0:  # de cima: a cabeça fica acima de zh (as do bloco, de baixo, já estão na placa perfurada)
             ss.append(m2.cabeca(f.x, f.y, f.zh))
+        elif not f.nome.startswith("bloco"):
+            ss.append(m2.cabeca(f.x, f.y, f.zh - m2.CABECA_K))
     out = []
     for (nome, tampa, grupo), ss in por_obj.items():
         b = cq.Compound.makeCompound(ss).BoundingBox()
-        n = sum(1 for f in cfg.fixacoes if grupos[f.nome.split("_")[0]][0] == nome)
-        Ls = sorted({f.L for f in cfg.fixacoes if grupos[f.nome.split("_")[0]][0] == nome})
+        n = sum(1 for f in cfg.fixacoes if grupo_de(f)[0] == nome)
+        Ls = sorted({f.L for f in cfg.fixacoes if grupo_de(f)[0] == nome})
         out.append(_objeto(nome, [(s, "metal") for s in ss], tipo="peca", grupo=grupo, tampa=tampa,
                            titulo=f"{n} parafusos M2 × {' / '.join(map(str, Ls))} cabeça panela (ISO 7045)",
                            caixa=[round(v, 2) for v in (b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax)], exclusoes=[]))

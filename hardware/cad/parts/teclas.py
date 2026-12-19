@@ -31,7 +31,7 @@ import types
 import cadquery as cq
 
 from . import m2
-from .common import Part, Spec, box, cyl, rbox
+from .common import Part, Spec, box, cyl, pcb, rbox
 from .painel import P_PITCH, P_T, R3_D, R3_FIO, R3_L, RES_D, RES_FIO, RES_L, SPERF
 
 S = Spec(
@@ -141,7 +141,9 @@ MUX_L = SX.d("PCB_L", 40.5, "smartkits", "≈40,5 ('aproximadamente')", ok=False
 MUX_W = SX.d("PCB_W", 17.6, "smartkits", "≈17,6 ('aproximadamente')", ok=False)
 MUX_T = SX.d("PCB_T", 1.6, "projeto", "espessura não publicada", ok=False)
 MUX_CI = SX.d("CI_H", 2.0, "projeto", "CI SSOP-24 ≈8,2 × 5,3 × 2", ok=False)
-MUX_FITA = SX.d("FITA", 1.0, "projeto", "fita dupla-face de espuma sob o módulo")
+MUX_FURO_D = SX.d("FURO_D", 3.0, "smartkits", "2 furos no lado das 8 vias: Ø medido na foto do anúncio", ok=False)
+MUX_FURO_X = SX.d("FURO_X", 2.5, "smartkits", "centro dos furos à borda comprida, pela foto", ok=False)
+MUX_FURO_Y = SX.d("FURO_Y", 2.5, "smartkits", "centro dos furos às pontas, pela foto", ok=False)
 
 SC = Spec(
     "cap100n",
@@ -365,14 +367,14 @@ def poco(lay, z0, h):
 
 
 def mux():
-    """CD74HC4067 no fundo, CI para cima, sobre fita dupla-face de espuma; os fios soldam por cima. Origem no canto,
-    comprido em Y."""
+    """CD74HC4067 no fundo, CI para cima, parafusado pelos 2 furos da placa (lado das 8 vias, +X aqui); os fios soldam
+    por cima. Origem no canto, comprido em Y."""
     p = Part("mux", SX)
-    w, l, t, f = MUX_W, MUX_L, MUX_T, MUX_FITA
-    p.add("fita", box(w - 4.0, l - 8.0, f, 2.0, 4.0, 0), "plastic_white")
-    p.add("mux_pcb", box(w, l, t, 0, 0, f), "pcb_purple")
+    w, l, t, f = MUX_W, MUX_L, MUX_T, 0.0
+    furos = [(w - MUX_FURO_X, y, MUX_FURO_D) for y in (MUX_FURO_Y, l - MUX_FURO_Y)]
+    p.add("mux_pcb", pcb(w, l, t, 0, furos), "pcb_blue")
     p.add("mux_ci", box(5.3, 8.2, MUX_CI, w / 2 - 2.65, l / 2 - 4.1, f + t), "ic")
-    p.add("cap100n", box(C_W, C_T, C_H, w / 2 - C_W / 2, l - C_T - 0.5, f + t), "chip_ceramic")
+    p.add("cap100n", box(C_W, C_T, C_H, w / 2 - C_W / 2 - 2.0, l - C_T - 0.5, f + t), "chip_ceramic")
     p.keepout("fios", box(w, l, 4.0, 0, 0, f + t))  # soldas e fios por cima
     return p
 

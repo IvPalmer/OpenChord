@@ -54,8 +54,8 @@ class Fixacao:
     pilha: str
 
     @property
-    def na_tampa(self) -> bool:  # porca numa torre da tampa (bloco das teclas, parafuso de baixo)
-        return self.nome.startswith("bloco")
+    def na_tampa(self) -> bool:  # porca numa torre da tampa, parafuso de baixo
+        return self.nome.startswith(("bloco", "bandeja", "moldura", "travessa"))
 
     @property
     def ponta(self) -> float:

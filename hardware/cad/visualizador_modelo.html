@@ -120,7 +120,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 const DADOS = JSON.parse(document.getElementById("dados").textContent);
 const $ = (id) => document.getElementById(id);
-const GRUPOS = { placa: "Placa (DEV-KIT)", energia: "Energia", audio: "Áudio", controles: "Controles", fixacao: "Parafusos", outros: "Outros" };
+const GRUPOS = { placa: "Placa (DEV-KIT)", energia: "Energia", audio: "Áudio", controles: "Controles", suportes: "Suportes impressos", fixacao: "Parafusos", outros: "Outros" };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ligacao = (r) => r.g.length === r.p.length ? r.g.map((g, i) => `${g} (${r.p[i]})`).join(", ") : `${r.g.join(", ")} (${r.p.join(", ")})`;
 

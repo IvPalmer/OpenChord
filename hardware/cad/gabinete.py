@@ -93,10 +93,21 @@ def casco(cfg, recortes: list[Recorte], pilares: list[tuple[float, float]], berc
             bx0, by0, blx, bly, bp = bolso
             b = b.cut(box(blx, bly, bp + 1, bx0, by0, h - bp))
         s = s.fuse(b)
+    s = suportes(cfg, s, "casco")
     for r in recortes:
         if r.alvo == "casco":
             s = s.cut(r.solido)
     return s.clean()
+
+
+def suportes(cfg, s, alvo):
+    for su in cfg.suportes:
+        if su.alvo == alvo:
+            for q in su.solidos:
+                s = s.fuse(q)
+            for q in su.cortes:
+                s = s.cut(q)
+    return s
 
 
 def tampa(cfg, recortes: list[Recorte], parafusos=None):
@@ -109,6 +120,7 @@ def tampa(cfg, recortes: list[Recorte], parafusos=None):
     for x, y in (parafusos or torres(cfg)):
         s = s.fuse(cyl(BOSS_D, LIP_H, x, y, iz - LIP_H))
         s = s.cut(cyl(SCREW_D, LID + LIP_H + 1, x, y, iz - LIP_H - 0.5)).cut(cyl(HEAD_D, HEAD_H, x, y, iz + LID - HEAD_H))
+    s = suportes(cfg, s, "tampa")
     for r in recortes:
         if r.alvo == "tampa":
             s = s.cut(r.solido)

@@ -2,10 +2,10 @@
 const OpenChordMontagem = (() => {
   const PASSOS = [
     { id: 'casco', pecas: ['casco', 'porcas_fundo'] },
-    { id: 'energia', pecas: ['usbc_painel', 'mhcd42', 'lipo', 'chave'] },
-    { id: 'som', pecas: ['tda1308', 'pcm5102', 'mux', 'jack_audio', 'jack_midi'] },
+    { id: 'energia', pecas: ['usbc_painel', 'mhcd42', 'trava_usb_carga', 'lipo', 'trava_lipo_1', 'trava_lipo_2', 'chave'] },
+    { id: 'som', pecas: ['tda1308', 'trava_tda', 'pcm5102', 'trava_pcm', 'mux', 'parafusos_suportes_fundo', 'jack_audio', 'jack_midi'] },
     { id: 'cerebro', pecas: ['parafusos_devkit', 'devkit'] },
-    { id: 'controles', pecas: ['placa_teclas', 'quadro_teclas', 'chaves_teclas', 'parafusos_bloco', 'porcas_tampa', 'ky040', 'alto_falante', 'funcao_1', 'funcao_2', 'funcao_3', 'oled', 'ky023'] },
+    { id: 'controles', pecas: ['placa_teclas', 'quadro_teclas', 'chaves_teclas', 'parafusos_bloco', 'porcas_tampa', 'ky040', 'travessa_som', 'alto_falante', 'bandeja_funcoes', 'funcao_1', 'funcao_2', 'funcao_3', 'moldura_oled', 'oled', 'parafusos_suportes_tampa', 'ky023'] },
     { id: 'tampa', pecas: ['tampa', 'parafusos_tampa'] },
     { id: 'teclas', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'knob_encoder'] },
   ];

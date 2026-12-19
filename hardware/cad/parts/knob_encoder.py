@@ -43,23 +43,22 @@ MARCA_P = S.d("MARCA_P", 0.6, "projeto", "profundidade da marca")
 CHANFRO = S.d("CHANFRO", 0.6, "projeto", "chanfro da borda de cima")
 
 
-def medidas(zt: float, lid: float, topo: float) -> dict:
-    """Medidas do knob e do corte do eixo para a tampa com a face de cima em `zt` e espessura `lid`.
-    `topo`: altura do topo do knob (a da capa do joystick). O KY-040 tem a face de cima do corpo na face de
-    baixo da tampa, como na montagem."""
+def medidas(zt: float, lid: float, assento: float = 0.0) -> dict:
+    """Medidas do knob para a tampa com a face de cima em `zt` e espessura `lid`. O corpo do encoder encosta num
+    assento impresso de `assento` sob a tampa. O eixo entra inteiro: é ele que dá a altura do knob."""
     z0 = zt + PORCA_T + FOLGA_PORCA  # saia
-    face = zt - lid  # face de cima do corpo do encoder
-    ponta = face - ky040.ENC_BODY_H + ky040.SHAFT_TOP  # ponta do eixo sem corte
+    face = zt - lid - assento  # face de cima do corpo do encoder
+    ponta = face - ky040.ENC_BODY_H + ky040.SHAFT_TOP
     bucha = face + ky040.BUSH_L
-    ponta_max = topo - TOPO - FOLGA_PONTA
+    topo = ponta + FOLGA_PONTA + TOPO
     return {
         "z0": z0,
         "altura": topo - z0,
-        "rebaixo": bucha + CURSO + FOLGA_PONTA - z0,
-        "corte": max(0.0, ponta - ponta_max),
-        "ponta_acima_tampa": min(ponta, ponta_max) - zt,
-        "furo": ponta_max + FOLGA_PONTA - z0,  # fundo do furo em D, medido da saia
-        "encaixe": min(ponta, ponta_max) - max(bucha + CURSO + FOLGA_PONTA, ponta - 10.0),  # trecho em D dentro do knob
+        "topo_acima_tampa": topo - zt,
+        "rebaixo": max(bucha + CURSO + FOLGA_PONTA - z0, 0.6),
+        "ponta_acima_tampa": ponta - zt,
+        "furo": ponta + FOLGA_PONTA - z0,  # fundo do furo em D, medido da saia
+        "encaixe": ponta - max(bucha + CURSO + FOLGA_PONTA, ponta - ky040.SHAFT_FLAT_L + 0.8),  # trecho em D dentro do knob
     }
 
 
@@ -77,7 +76,8 @@ def solido(altura: float, rebaixo: float) -> cq.Shape:
     fundo = altura - TOPO
     furo = cyl(dfuro, fundo - rebaixo + 0.02, 0.0, 0.0, rebaixo - 0.01)
     furo = furo.cut(box(dfuro, dfuro, fundo + 1.0, -dfuro / 2, chata, -0.5))
-    return corpo.cut(furo)
+    redondo = fundo - FOLGA_PONTA - ky040.SHAFT_FLAT_L + 0.8  # abaixo da face chata o eixo é redondo
+    return corpo.cut(furo).cut(cyl(dfuro + 0.2, redondo, 0.0, 0.0, 0.0))
 
 
 def build(altura: float, rebaixo: float, cor: str = "plastic_black") -> Part:
