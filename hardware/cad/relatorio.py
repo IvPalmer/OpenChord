@@ -185,12 +185,12 @@ def _teclas(cfg, pecas):
         f"- **Canto até a haste:** {f(round(cf, 2))} na capa da frente e nas de trás largas, abaixo do de uma 2u comum "
         f"({f(round(c2u, 2))}), onde a Cherry põe nivelador: {f(round(100 * cf / c2u, 1))} %. **Risco:** imprimir uma capa da "
         "frente e uma de trás larga e apertar no canto antes das 7.",
-        f"- Capas com {f(tc.VAO)} entre vizinhas num poço só da tampa; placa das chaves de {f(tc.MX_PLACA_T)} em PETG "
-        f"preto; placa perfurada de {f(lay.placa_x[1] - lay.placa_x[0])} × {f(lay.placa_y[1] - lay.placa_y[0])}, cortada de "
+        f"- Capas com {f(tc.VAO)} entre vizinhas num poço só da tampa; placa das chaves de {f(tc.MX_PLACA_T)} em PLA"
+        f"; placa perfurada de {f(lay.placa_x[1] - lay.placa_x[0])} × {f(lay.placa_y[1] - lay.placa_y[0])}, cortada de "
         "uma 8 × 12 (deitada), com recorte sobre a RJ45 e as USB-A a 2,0.",
         "- 9 pull-ups de 10 kΩ deitados entre as carcaças das fileiras (4 furos à frente e 6 atrás de cada haste da frente: "
-        "7 teclas e o contato do jack nº 1; o 9º, do clique do joystick, 4 furos atrás da haste da 1); 2× 100 kΩ, 10 Ω e "
-        "5,1 kΩ na borda da frente; o 33 Ω 3 W por baixo, sobre o multiplexador.", "",
+        "7 teclas e o contato do jack nº 1; o 9º, do clique do joystick, 4 furos atrás da haste da 1); 2× 100 kΩ e "
+        "10 Ω na borda da frente; o 33 Ω 3 W por baixo, sobre o multiplexador.", "",
     ]
 
 
@@ -383,14 +383,14 @@ def _montagem(cfg):
     kn = mt.knob_medidas(cfg.bloco_zt)
     return [
         "## Ordem de montagem", "",
-        "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto), as 7 capas e 4 "
+        "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PLA), as 7 capas e 4 "
         f"espaçadores (`espacador.stl`: Ø{f(tc.ESP_D)} × {f(g.P - tc.MX_PLACA_T - g.zp)}, furo {f(tc.ESP_FURO)}, entre a "
         "placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø"
         f"{f(kn_.D)} × {f(kn['altura'])}, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás "
         "larga para o teste do canto, e o knob para testar o encaixe no eixo.",
         f"2. Porcas M2 nos sextavados, de lado, com pinça ({len(cfg.fixacoes)} ao todo): as do casco (torres dos cantos, a suspensa "
         "pela esquerda, pilares da DEV-KIT, postes do joystick, do multiplexador e das travas) e as das torres da tampa.",
-        "3. Placa perfurada: 9 × 10 kΩ, os 4 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "
+        "3. Placa perfurada: 9 × 10 kΩ, os 3 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "
         f"perfurada, virar e soldar; soldar os {int(mt.FIOS_BLOCO)} fios que descem (compridos, até o multiplexador) e os "
         f"{int(mt.FIOS_JOYSTICK)} do joystick.",
         "4. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os "

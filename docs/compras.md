@@ -18,13 +18,13 @@ que falta. A lista de peças com as medidas está em `docs/plans/2026-12-15-mode
 Hu Infinito, CLN 205, bloco A, loja 21, WhatsApp (61) 3964-8800. Férias coletivas de 21/12 a 03/01, então tem de ser até sexta.
 
 - [ ] Retirar o pedido do site.
-- [ ] Comprar no balcão os parafusos M2 cabeça panela Phillips, avulsos (o kit M2 está esgotado na Hu Infinito e na SmartKits):
-  - 6 × M2 × 6 mm (o modelo usa 5: 4 na DEV-KIT e 1 no canto de trás da tampa)
-  - 4 × M2 × 8 mm (usa 3)
-  - 4 × M2 × 10 mm (usa 4)
-  - 12 porcas M2
-  - 4 arruelas M2 (os furos da DEV-KIT são de 3 mm)
+- [ ] Parafusos M2 cabeça panela Phillips (atualizado em 2026-12-19, com os suportes impressos). Cabem num kit com 10 de cada e 50 porcas:
+  - 9 × M2 × 6 mm: DEV-KIT 4, multiplexador 2, tela 2, canto de trás da tampa 1
+  - 8 × M2 × 8 mm: tampa 3, travas 3, alto-falante 2
+  - 8 × M2 × 10 mm: bloco das teclas 4, botões 4
+  - 6 × M2 × 12 mm: joystick 4, bateria 2
+  - 31 porcas M2
+- [ ] Fio: cerca de 14 m de 26 AWG no total (1 m do cabo flat de 14 vias dá 14 m) e 1 m de 22 AWG de cada cor, vermelho e preto. A lista fio a fio está no manual.
 - [ ] Conector JST fêmea com fio, igual ao plugue da LiPo: o MH-CD42 só tem terminais de solda (conferir o modelo na bateria entregue).
-- [ ] Na papelaria: fita dupla face de espuma, para colar o multiplexador.
 
 Só se quiser reserva, porque já vieram na SmartKits: placa perfurada e resistores de 10 kΩ.

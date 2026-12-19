@@ -30,8 +30,8 @@ Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabin
 
 - **Grade:** passo de 22,86 (9 furos, 1,2u) entre as hastes da frente; 30,48 (12 furos) entre as fileiras: as duas fileiras caem na grade de 2,54 da placa perfurada (a base anterior tinha as fileiras a 22,0, fora dela). A 2 e a 6 têm a haste no centro, a 2 e a 25 furos da 1; a 4, a 13,5 furos (meio furo em X). Os dois terminais de uma MX ficam a 6,35 (2,5 furos) um do outro, então em cada chave um deles cai entre dois furos (na 4, o outro), e o pino central (Ø3,85) pede furo de 4,0: a placa é furada para as chaves. Os resistores ficam na grade.
 - **Canto até a haste:** 20,54 na capa da frente e nas de trás largas, abaixo do de uma 2u comum (20,73), onde a Cherry põe nivelador: 99,1 %. **Risco:** imprimir uma capa da frente e uma de trás larga e apertar no canto antes das 7.
-- Capas com 0,6 entre vizinhas num poço só da tampa; placa das chaves de 1,5 em PETG preto; placa perfurada de 95,66 × 68,36, cortada de uma 8 × 12 (deitada), com recorte sobre a RJ45 e as USB-A a 2,0.
-- 9 pull-ups de 10 kΩ deitados entre as carcaças das fileiras (4 furos à frente e 6 atrás de cada haste da frente: 7 teclas e o contato do jack nº 1; o 9º, do clique do joystick, 4 furos atrás da haste da 1); 2× 100 kΩ, 10 Ω e 5,1 kΩ na borda da frente; o 33 Ω 3 W por baixo, sobre o multiplexador.
+- Capas com 0,6 entre vizinhas num poço só da tampa; placa das chaves de 1,5 em PLA; placa perfurada de 95,66 × 68,36, cortada de uma 8 × 12 (deitada), com recorte sobre a RJ45 e as USB-A a 2,0.
+- 9 pull-ups de 10 kΩ deitados entre as carcaças das fileiras (4 furos à frente e 6 atrás de cada haste da frente: 7 teclas e o contato do jack nº 1; o 9º, do clique do joystick, 4 furos atrás da haste da 1); 2× 100 kΩ e 10 Ω na borda da frente; o 33 Ω 3 W por baixo, sobre o multiplexador.
 
 ## Furos dos controles na tampa (centro, nas coordenadas da cavidade)
 
@@ -135,7 +135,7 @@ Sem M2: DEV-KIT com furos Ø3,0 (para M2,5): o M2 passa com 0,5 de folga por lad
   - joystick_2 (x 28, y 16): 3,68 até `ky023.hdr_plastico`
   - joystick_3 (x 8, y 43): 3 até `ky023.tampa`
   - joystick_4 (x 28, y 43): 3 até `ky023.tampa`
-  - trava_usb_carga (x 18, y 46): 28,88 até `chave.corpo`
+  - trava_usb_carga (x 18, y 49,1): 25,84 até `chave.corpo`
   - trava_pcm (x 39,9, y 52,45): 10,71 até `ky023.pcb`
   - trava_tda (x 36,5, y 27,3): 5,25 até `ky023.pot_x`
   - mux_1 (x 49,58, y 59,5): 6,74 até `devkit.botao`
@@ -162,6 +162,7 @@ Mínima 1,5, alvo 2,0; medida sólido a sólido (OCCT), em repouso e com as tecl
 | `paredes.paredes` × `torres_travessa.torre` | 0,45 | suporte impresso, parado: mínima 0,4 |
 | `placa_teclas.terminal` × `trava_lipo_1.corpo` | 0,5 | suporte impresso, parado: mínima 0,4 |
 | `pcm5102.pcb` × `sup_joystick.suporte` | 0,7 | suporte impresso, parado: mínima 0,4 |
+| `mhcd42.pcb` × `sup_usb.suporte` | 0,9 | suporte impresso, parado: mínima 0,4 |
 | `funcao_3.capa` × `torres_moldura.torre` | 1,09 | suporte impresso, parado: mínima 0,4 |
 | `oled.pcb` × `torres_bandeja.torre` | 1,15 | suporte impresso, parado: mínima 0,4 |
 | `moldura_oled.corpo` × `torres_bandeja.torre` | 1,15 | suporte impresso, parado: mínima 0,4 |
@@ -210,7 +211,7 @@ Fio 26 AWG de silicone, Ø1,4 (não verificado), 1,54 mm²; ocupação do feixe 
 | Feixe | Fios | Área pedida | Onde passa | Área livre |
 | --- | --- | --- | --- | --- |
 | Joystick → placa perfurada (VRx, VRy, SW, 3V3, GND) | 5 | 15,4 mm² | pinos para a frente, junto da parede (`fios_joystick`), x 24,35–39,5, y 0,5–5,4, z 13,2–15, acima do TDA1308 | 8,8 mm² de seção |
-| Placa perfurada → multiplexador (7 teclas e o clique em C0–C6 e C15, 3V3, GND, VRx e VRy) | 12 | 36,9 mm² | descida atrás da placa perfurada (`fios_bloco_descida`), x 34,48–52,08, sobre o multiplexador | 70 mm² em planta |
+| Placa perfurada → multiplexador (7 teclas e o clique em C0–C6 e C15, 3V3, GND, VRx e VRy) | 17 | 52,3 mm² | descida atrás da placa perfurada (`fios_bloco_descida`), x 34,48–52,08, sobre o multiplexador | 70 mm² em planta |
 | Tampa → header (OLED 4, funções 5, encoder 5, alto-falante 2) | 16 | 49,3 mm² | faixa sob as funções (`fios_tampa_faixa`), x 28,5–61,38, y 81,16–112,41, z 14–15,7 | 53 mm² de seção |
 | Multiplexador → header (S0–S3, SIG, 3V3, GND, VRx, VRy) | 9 | 27,7 mm² | pelo fundo, por cima da borda esquerda da DEV-KIT (sem canal modelado) | — |
 
@@ -238,9 +239,9 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 
 ## Ordem de montagem
 
-1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto), as 7 capas e 4 espaçadores (`espacador.stl`: Ø4,6 × 3,5, furo 2,2, entre a placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø13 × 14,5, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás larga para o teste do canto, e o knob para testar o encaixe no eixo.
+1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PLA), as 7 capas e 4 espaçadores (`espacador.stl`: Ø4,6 × 3,5, furo 2,2, entre a placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø13 × 14,5, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás larga para o teste do canto, e o knob para testar o encaixe no eixo.
 2. Porcas M2 nos sextavados, de lado, com pinça (31 ao todo): as do casco (torres dos cantos, a suspensa pela esquerda, pilares da DEV-KIT, postes do joystick, do multiplexador e das travas) e as das torres da tampa.
-3. Placa perfurada: 9 × 10 kΩ, os 4 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a perfurada, virar e soldar; soldar os 12 fios que descem (compridos, até o multiplexador) e os 5 do joystick.
+3. Placa perfurada: 9 × 10 kΩ, os 3 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a perfurada, virar e soldar; soldar os 17 fios que descem (compridos, até o multiplexador) e os 5 do joystick.
 4. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os dois (M2 × 8); TDA1308 e `trava_tda` (M2 × 8, a trava corre ±1,5 até encostar na placa); PCM5102 e `trava_pcm` (M2 × 8); multiplexador nos dois postes (2 × M2 × 6); joystick nos quatro postes, por cima do USB-C e do MH-CD42 (4 × M2 × 12); LiPo na baia, sem ligar, e as duas `trava_lipo` (2 × M2 × 12); gangorra e jacks com as porcas.
 5. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os 9 fios do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED, multiplexador e placa perfurada no 3V3 (pino 1 ou 17), nunca no 5 V.
 6. Tampa de cabeça para baixo: encoder no encaixe, com a porca da bucha por cima da tampa (o eixo fica inteiro); alto-falante entre as cantoneiras e a `travessa_som` (2 × M2 × 8); as três funções com as teclas e a `bandeja_funcoes` (4 × M2 × 10); OLED e a `moldura_oled` (2 × M2 × 6); o bloco nas torres, 4 × M2 × 10 pela placa perfurada.
@@ -298,8 +299,8 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 - porcas_fundo: x[2.2, 141.8] y[2.5, 110.4] z[0.0, 25.1]
 
 - Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.
-- Teclas MX em bloco: capas com 0,6 entre vizinhas num poço só da tampa, cada uma só na haste da chave; a placa das chaves (PETG preto) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo até porcas nas torres da tampa.
-- Resistores de 1/4 W deitados sobre a placa perfurada (9 × 10 kΩ entre as fileiras; 2× 100 kΩ, 10 Ω e 5,1 kΩ na borda da frente); o 33 Ω 3 W por baixo, sobre o multiplexador.
+- Teclas MX em bloco: capas com 0,6 entre vizinhas num poço só da tampa, cada uma só na haste da chave; a placa das chaves (PLA) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo até porcas nas torres da tampa.
+- Resistores de 1/4 W deitados sobre a placa perfurada (9 × 10 kΩ entre as fileiras; 2× 100 kΩ e 10 Ω na borda da frente); o 33 Ω 3 W por baixo, sobre o multiplexador.
 - Encoder atrás do joystick e alto-falante atrás do encoder, na coluna da esquerda; 3 funções e OLED numa fileira atrás do bloco.
 - DEV-KIT deitada, portas nas aberturas da parede da direita; a RJ45 fica à direita da tecla 6, não embaixo dela.
 - Tampa presa por 4 M2 nos cantos; a torre do canto de trás à direita é suspensa (as USB-A passam embaixo).

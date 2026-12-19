@@ -144,7 +144,7 @@ def usb_e_carga(hw, mh):
           cerca(b, "-y", b.xmin + 10.0, b.xmax - 4.0), ressalto(b, "+y", b.xmin + 4.0, b.xmax - 6.0),
           box(b.xmin - 0.2, b.ylen, b.zmax, 0, b.ymin, 0), cerca(b, "+x", b.ymin, b.ymin + 0.9, h=b.zmin + 0.8),
           cerca(b, "+x", b.ymax - 0.9, b.ymax, h=b.zmin + 0.8)]
-    x, y = 18.0, (a.ymax + b.ymin) / 2
+    x, y = 18.0, b.ymin - 4.4  # perto do MH-CD42: a porca entra pela direita, por trás do poste do joystick
     s1.append(poste(x, y))
     y0, y1 = a.ymax - TRAVA_SOBRE, b.ymin + TRAVA_SOBRE
     t = rbox(8.0, y1 - y0, TRAVA_T, 1.0, x - 4.0, y0, Z_TRAVA).cut(furo(x, y, 0, 10))
@@ -164,7 +164,7 @@ def pcm(p):
     s.append(poste(x, y, l=l))
     y0 = b.ymax - TRAVA_SOBRE
     t = rbox(8.0, y + l / 2 - y0, TRAVA_T, 1.0, x - 4.0, y0, Z_TRAVA).cut(furo(x, y, 0, 10))
-    f = fix("trava_pcm", x, y, -1, Z_TRAVA + TRAVA_T, 8, zn_poste(TOPO_POSTE), (-1, 0), "trava do PCM5102", "trava 2,4 + topo do poste 1,2")
+    f = fix("trava_pcm", x, y, -1, Z_TRAVA + TRAVA_T, 8, zn_poste(TOPO_POSTE), (1, 0), "trava do PCM5102", "trava 2,4 + topo do poste 1,2")
     return Suporte("sup_pcm", "casco", s, ("pcm5102",)), peca("trava_pcm", t), [f]
 
 

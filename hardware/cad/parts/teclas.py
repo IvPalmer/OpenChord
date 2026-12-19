@@ -135,7 +135,7 @@ SX = Spec(
         "smartkits": "https://www.smartkits.com.br/modulo-multiplexador-cd74hc4067-16-canais (SK3048, R$ 8,90: 'Aproximadamente 17,6mm x 40,5mm', ≈2,3 g, 2–6 V)",
         "projeto": "a listagem não dá furos nem alturas: suposição nossa",
     },
-    note="C0–C6: graus 1–7; C9: divisor da bateria; C15: clique do joystick. SIG no GPIO20 (pino 13); proposta do firmware (PR #6). No fundo da caixa, CI para cima, sobre fita dupla-face de espuma, ligado por fios.",
+    note="C0–C6: graus 1–7; C9: divisor da bateria; C15: clique do joystick. SIG no GPIO20 (pino 13); proposta do firmware (PR #6). No fundo da caixa, CI para cima, em dois postes impressos (M2 × 6), ligado por fios.",
 )
 MUX_L = SX.d("PCB_L", 40.5, "smartkits", "≈40,5 ('aproximadamente')", ok=False)
 MUX_W = SX.d("PCB_W", 17.6, "smartkits", "≈17,6 ('aproximadamente')", ok=False)
@@ -202,7 +202,7 @@ def layout(torres_x=(18.5, 72.3, 24.0, 44.0), folga=2.0):
                     (xc - 4.0, Y_MAX + 1.7, xc + 4.0, yp + 3.0), (xd - 4.0, Y_MAX + 1.7, xd + 4.0, yp + 3.0)],
         # pull-ups: 4 furos à frente da haste e 6 atrás (no meio entre as carcaças das fileiras)
         faixa=(4 * P_PITCH, 6 * P_PITCH),
-        resistores=[("r100k", gx(-1), gy(-7)), ("r100k", gx(7), gy(-7)), ("r10", gx(12), gy(-7)), ("r5k1", gx(17), gy(-7))],
+        resistores=[("r100k", gx(-1), gy(-7)), ("r100k", gx(7), gy(-7)), ("r10", gx(12), gy(-7))],
         r33=(gx(0), gy(16)),  # sobre o multiplexador, no fundo; o terminal da 2 (5,08 atrás da haste) fica fora dele
     )
 

@@ -54,9 +54,9 @@ ENCODER_Y = G.d("ENCODER_EIXO_Y", 58.05, "projeto", "eixo do encoder em y, no x 
 FIO_D = G.d("FIO_D", 1.4, "fio", "diâmetro externo do fio 26 AWG de silicone", ok=False)
 OCUPACAO = G.d("OCUPACAO", 0.5, "empacotamento", "fração da seção do canal ocupada pelos fios", ok=False, unit="—")
 FIOS_TAMPA = G.d("FIOS_TAMPA", 16, "projeto", "OLED 4 + funções 5 + encoder 5 + alto-falante 2, da tampa ao header", unit="fios")
-FIOS_BLOCO = G.d("FIOS_BLOCO", 12, "projeto", "da placa perfurada para baixo: 7 teclas e o clique do joystick (C0–C6, C15), 3V3, GND "
-                 "e os 2 eixos do joystick, que seguem do multiplexador ao header", unit="fios")
-FIOS_JOYSTICK = G.d("FIOS_JOYSTICK", 5, "projeto", "VRx, VRy, SW, 3V3 e GND do KY-023 até a placa perfurada, ao lado", unit="fios")
+FIOS_BLOCO = G.d("FIOS_BLOCO", 17, "projeto", "entre a placa perfurada e a caixa: 7 teclas, clique do joystick, bateria (2), 3V3, GND, contato do "
+                 "jack 1 (2) e MIDI (3); a lista fio a fio está em site/manual/fios.py", unit="fios")
+FIOS_JOYSTICK = G.d("FIOS_JOYSTICK", 5, "projeto", "VRx, VRy e GND do KY-023 ao header, SW e 3V3 ao multiplexador", unit="fios")
 FIOS_MUX = G.d("FIOS_MUX", 9, "projeto", "S0–S3, SIG, 3V3, GND e os 2 eixos do joystick, do multiplexador ao header", unit="fios")
 
 
@@ -308,9 +308,9 @@ def base() -> Config:
     c.notas += [
         "Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.",
         "Teclas MX em bloco: capas com 0,6 entre vizinhas num poço só da tampa, cada uma só na haste da chave; a placa das "
-        "chaves (PETG preto) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo até porcas "
+        "chaves (PLA) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo até porcas "
         "nas torres da tampa.",
-        "Resistores de 1/4 W deitados sobre a placa perfurada (9 × 10 kΩ entre as fileiras; 2× 100 kΩ, 10 Ω e 5,1 kΩ na "
+        "Resistores de 1/4 W deitados sobre a placa perfurada (9 × 10 kΩ entre as fileiras; 2× 100 kΩ e 10 Ω na "
         "borda da frente); o 33 Ω 3 W por baixo, sobre o multiplexador.",
         "Encoder atrás do joystick e alto-falante atrás do encoder, na coluna da esquerda; 3 funções e OLED numa fileira "
         "atrás do bloco.",

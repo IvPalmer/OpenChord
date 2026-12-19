@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 
+import cadquery as cq
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
@@ -227,6 +228,23 @@ PREFIXOS_SUPORTE = ("sup_", "trava_", "bandeja_", "moldura_", "travessa_", "torr
 
 def de_suporte(a, b):
     return any(n.startswith(PREFIXOS_SUPORTE) for n in (a, b)) or {a, b} == {"paredes", "mhcd42"}
+
+
+def porcas_entram(cfg, casco, tampa) -> list[str]:
+    """Cada porca precisa de caminho: 8 mm livres na saída do rasgo e, ali, uma coluna livre até a boca da peça."""
+    probs = []
+    for f in cfg.fixacoes:
+        corpo = tampa if f.na_tampa else casco
+        corpo = corpo.val() if isinstance(corpo, cq.Workplane) else corpo
+        presas = []
+        for dx, dy in [f.rasgo] if any(f.rasgo) else [(0, 1), (0, -1)]:  # (0, 0): o bolso atravessa o poste em Y
+            desliza = cq.Workplane().box(5.2 if dx else 3.9, 5.2 if dy else 3.9, 1.3).translate((f.x + 5.6 * dx, f.y + 5.6 * dy, f.zn + 0.8))
+            z = f.zn - 11.0 if f.na_tampa else f.zn + 0.1
+            desce = cq.Workplane().circle(2.0).extrude(12.0).translate((f.x + 6.2 * dx, f.y + 6.2 * dy, z))
+            presas.append(max(vol_comum(desliza.val(), corpo), vol_comum(desce.val(), corpo)))
+        if min(presas) > 0.5:
+            probs.append(f"porca {f.nome}: sem caminho até o rasgo ({min(presas):.1f} mm³ no caminho)")
+    return probs
 
 
 def checar_folgas(medidas, minimo) -> list[str]:

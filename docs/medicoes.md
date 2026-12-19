@@ -25,22 +25,35 @@ plano (`docs/plans/2026-12-15-modelo-3d.md`).
 | OLED 1,3" | Controlador | olhar a serigrafia e testar o driver | SH1106 | Alguns módulos de 1,3" trazem SSD1306. |
 | Alto-falante do kit | Variante | contar os pinos do conector e medir a espessura | 2 pinos e 6,8 (tipo B) | A placa usa um conector MX1.25 de 2 pinos; o kit não diz qual vem. |
 
-## Eixo do encoder (antes de cortar e de imprimir o knob)
+## Eixo do encoder (antes de imprimir o knob e a tampa)
 
 | O que medir | Valor no modelo | Tolerância | Parâmetro |
 | --- | --- | --- | --- |
 | Ø do eixo | 6,0 (ALPS EC11) | ± 0,05 | `ky040.SHAFT_D` (`parts/ky040.py`) |
 | Medida na face chata (da chata ao lado oposto) | 4,5 | ± 0,05 | `ky040.SHAFT_FLAT` |
 | Comprimento da face chata, da ponta para baixo | 10 (no desenho do `ky040.py`) | ± 0,5 | trecho em D dentro do knob (`knob_encoder.medidas`) |
-| Altura da ponta do eixo acima da face de cima da PCB | 24,5 (EC11E15244G1) | ± 0,3 | `ky040.SHAFT_TOP`; o corte (3,5 no modelo) muda junto |
+| Altura da ponta do eixo acima da face de cima da PCB | 26,5 (eixo de 20 acima do corpo, medido na foto da loja; a loja publica 32 × 19 × 30) | ± 0,3 | `ky040.SHAFT_TOP`; muda a altura do knob |
 | Altura do corpo do encoder acima da PCB | 6,5 | ± 0,2 | `ky040.ENC_BODY_H` |
 | Comprimento da bucha roscada M7 | 7,0 | ± 0,3 | `ky040.BUSH_L`; muda o rebaixo do knob |
 | Curso do clique | 0,5 ± 0,3 | até 0,8 | `knob.CURSO_CLIQUE`; a saia fica 1,5 acima da porca |
 | Espessura da porca M7 da bucha | 2,0 | ± 0,3 | `knob.PORCA_T` (`parts/knob_encoder.py`); sobe ou desce o knob |
 | Porca M7: medida entre faces | 9,0 | até 10,5 | `knob.PORCA_S`; só o desenho (a saia fica acima dela) |
 
-O clone do KY-040 pode ter um eixo de outro comprimento. Depois de medir, o corte sai da conta: a ponta deve ficar
-12,5 acima da face de cima da tampa.
+O eixo não é cortado: se a altura for outra, muda-se `ky040.SHAFT_TOP` e o knob sai do tamanho certo (hoje 14,5 de altura,
+topo 18 acima da tampa).
+
+## Furos e bordas usados pelos suportes (antes de imprimir a caixa)
+
+| Peça | O que medir | No modelo | O que o suporte aceita |
+| --- | --- | --- | --- |
+| KY-023 | centros dos 4 furos | 27 × 20 | só isso: furo de 2,2 na PCB de 3 |
+| CD74HC4067 | centros dos 2 furos, do lado das 8 vias | `teclas.MUX_FURO_X/Y`, medidos na foto | ± 1 no comprimento |
+| TDA1308 | lado da placa | 20 × 20 (estimado) | de 18,5 a 21,5 |
+| HW-189 e MH-CD42 | largura, altura e espessura da placa | 22 × 18 e 25 × 16 | ± 0,4; a trava cobre 1,6 de cada borda |
+| PCM5102 | largura e terminais sem uso na borda de trás | 32 × 17 | ± 0,4 |
+| OLED | placa e posição do vidro | `oled.py` | a moldura cobre as bordas |
+| LiPo | 12 × 40 × 65 | idem | 1,0 de folga acima da célula |
+
 
 ## Teste impresso
 

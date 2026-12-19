@@ -52,7 +52,7 @@ def lista(cfg) -> list[m2.Fixacao]:
     a, b = dk.HOLE_INSET, dk.HOLE_INSET
     for i, (xl, yl) in enumerate(((a, b), (a + dk.HOLE_DX, b), (a, b + dk.HOLE_DY), (a + dk.HOLE_DX, b + dk.HOLE_DY))):
         out.append(m2.Fixacao(f"devkit_{i + 1}", d.x + xl, d.y + yl, -1, d.z + dk.PCB_T, 6, d.z - m2.APOIO - m2.PORCA_M,
-                              (-1 if xl < dk.PCB_L / 2 else 1, 0), "DEV-KIT no pilar",
+                              (0, -1) if i == 0 else (-1 if xl < dk.PCB_L / 2 else 1, 0), "DEV-KIT no pilar",
                               f"PCB da DEV-KIT {f2(dk.PCB_T)} + topo do pilar {f2(m2.APOIO)}"))
     return out
 

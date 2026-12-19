@@ -299,6 +299,7 @@ def main(argv):
         cfg, pecas, casco, tampa = montar(n)
         ign = getattr(cfg, "ignorar", ())
         probs = verificar.checar(pecas, casco, tampa, ign)
+        probs += verificar.porcas_entram(cfg, casco, tampa)
         medidas = None if rapido else verificar.medir_folgas(cfg, pecas, casco, tampa, mt.FOLGA_ALVO)
         if medidas is not None:
             probs += verificar.checar_folgas(medidas, mt.FOLGA_MIN)
