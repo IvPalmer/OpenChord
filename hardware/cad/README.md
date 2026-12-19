@@ -50,6 +50,7 @@ Depois do build completo, apague os `exports/*/debug_topo.png` antes de versiona
 | `verificar.py` | interferência sólido a sólido entre peças, exclusões, casco e tampa; folga mínima entre corpos (1,5, alvo 2,0), em repouso e com as teclas no fundo |
 | `pinagem.py` | header de 40 pinos da DEV-KIT ("Pin Definitions") e a ligação de cada módulo (proposta do firmware, PR #6), conferida pino a pino |
 | `relatorio.py` | seções do relatório: caixa, teclas, chave, portas, parafusos, folgas, fios, pinagem, montagem |
+| `impressao/gerar_3mf.py` | projeto do Bambu Studio para a A1 em PLA (`exports/impressao/`), com placa de teste; guia em `docs/impressao.md` |
 | `build.py` | recortes a partir das âncoras, exportação, renders, relatórios |
 | `visualizar.py`, `visualizador_modelo.html` | visualizador 3D interativo |
 | `exports/base/` | `montagem_base.step`, `casco_base.step/.stl`, `tampa_base.step/.stl` (tampa virada para imprimir), `tecla.stl` (funções), `capa_mx_*.stl` (uma por tipo de capa, de cabeça para baixo), `placa_chaves_mx.stl`, `espacador.stl` (imprimir 4), PNGs (`corte_canto.png`: a torre suspensa), relatórios |
