@@ -11,7 +11,7 @@ que falta. A lista de peças com as medidas está em `docs/plans/2026-12-15-mode
 | Mercado Livre | Amplificador de fone TDA1308 (chega sábado, 19/12); LiPo Rontek 3,7 V 4000 mAh 12×40×65 |
 | Amazon | Chaves Redragon Tiger A118L-PC, 38 unidades (R$ 85,99) |
 | Hu Infinito, pelo site, para retirar (R$ 84,23) | 2 jacks PJ-324, solda 0,5 mm Sn63 15 g, fluxo pastoso 10 g, malha dessoldadora 1,5 mm, cabo flat 14 vias 26 AWG, alicate de corte 4,5", alicate de decapar |
-| Em casa | Multímetro, furadeira e brocas (4 mm para o pino central das chaves e ~1,5 mm para o terminal fora da grade), filamento PETG preto |
+| Em casa | Multímetro, furadeira e brocas (4 mm para o pino central das chaves e ~1,5 mm para o terminal fora da grade), filamento PLA |
 
 ## Falta: sexta, 18/12
 
