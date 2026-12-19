@@ -24,6 +24,7 @@ Hu Infinito, CLN 205, bloco A, loja 21, WhatsApp (61) 3964-8800. Férias coletiv
   - 4 × M2 × 10 mm (usa 4)
   - 12 porcas M2
   - 4 arruelas M2 (os furos da DEV-KIT são de 3 mm)
+- [ ] Conector JST fêmea com fio, igual ao plugue da LiPo: o MH-CD42 só tem terminais de solda (conferir o modelo na bateria entregue).
 - [ ] Na papelaria: fita dupla face de espuma, para colar o multiplexador.
 
 Só se quiser reserva, porque já vieram na SmartKits: placa perfurada e resistores de 10 kΩ.

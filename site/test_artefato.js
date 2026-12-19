@@ -8,14 +8,14 @@ const ler = nome => fs.readFileSync(path.join(pasta,nome),'utf8');
 for(const nome of ['index.html','presentation.html','simulator.html','visualizador.html','worklet.js','artefato.css','artefato.js','artefato_ponte.js','cores.js','fontes/Sora.woff2','fontes/ZalandoSans.woff2','fontes/OverpassMono.woff2','previa/og.png','previa/icone-32.png','previa/icone-180.png']) assert(fs.statSync(path.join(pasta,nome)).size>0,nome);
 const html=ler('index.html');
 assert(html.includes('property="og:image" content="https://openchord.grooveops.dev/previa/og.png"'));
-for(const id of ['presentation','simulator','3d']) assert(html.includes(`id="tab-${id}"`) && html.includes(`data-page="${id}"`));
-for(const nome of ['presentation.html','simulator.html','visualizador.html']) assert(ler(nome).includes('<script src="artefato_ponte.js"></script>'));
+for(const id of ['presentation','simulator','3d','build']) assert(html.includes(`id="tab-${id}"`) && html.includes(`data-page="${id}"`));
+for(const nome of ['presentation.html','simulator.html','visualizador.html','manual.html']) assert(ler(nome).includes('<script src="artefato_ponte.js"></script>'));
 assert(ler('simulator.html').includes('class="tema-artefato"'));
 assert(ler('simulator.html').includes('id="painel-synth"'));
 assert(ler('visualizador.html').includes('JSON.stringify({ tipo: "openchord.cores", ...cores })'));
 // O site, inclusive seu único rAF, permanece idêntico salvo a ponte de encerramento.
 assert.equal(ler('presentation.html').replace('\n<script src="artefato_ponte.js"></script>',''),fs.readFileSync(path.resolve(__dirname,'../build/site/index.html'),'utf8'));
-for(const nome of ['index.html','presentation.html','simulator.html','visualizador.html','artefato.css']) {
+for(const nome of ['index.html','presentation.html','simulator.html','visualizador.html','manual.html','artefato.css']) {
   for(const m of ler(nome).matchAll(/(?:src|href)="([^"#]+)"|url\(['"]?([^)'"\s]+)/g)) {
     const ref=m[1]||m[2];if(/^(data:|blob:)/.test(ref))continue;
     // Imports reais são locais; links informativos não carregam recursos externos.

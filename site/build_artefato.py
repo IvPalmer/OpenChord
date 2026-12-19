@@ -2,6 +2,7 @@
 """Empacota as três vistas sem alterar suas fontes nem o protocolo do áudio."""
 import pathlib
 import shutil
+import subprocess
 import sys
 
 if len(sys.argv) != 5:
@@ -39,6 +40,11 @@ try:
     for fonte in (site/'fontes').iterdir():
         if fonte.suffix == '.woff2' or fonte.name.endswith('-OFL.txt'):
             shutil.copyfile(fonte, saida/'fontes'/fonte.name)
+    subprocess.run([sys.executable, str(site/'manual/build_manual.py'), str(saida)], check=True)
+    manual = (saida/'manual.html').read_text(encoding='utf-8')
+    (saida/'manual.html').write_text(manual.replace('<head>', '<head>\n<script src="artefato_ponte.js"></script>', 1), encoding='utf-8')
+except subprocess.CalledProcessError:
+    sys.exit('o manual de montagem não foi gerado')
 except OSError as erro:
     sys.exit(f'não foi possível montar o artefato: {erro}')
 print(f'artefato: {saida}/index.html')
