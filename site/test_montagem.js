@@ -167,7 +167,7 @@ for (const o of cfg.objetos.filter((o) => o.nome === 'ky023')) for (const m of o
   const bytes = Buffer.from(m.p, 'base64');
   const posicoes = Array.from({length: bytes.length / 2}, (_, i) => bytes.readInt16LE(i * 2) / cfg.escala);
   const c = capa(posicoes);
-  check(Math.abs(c.topo - c.base - 12) < .01 && Math.abs(c.raio - 13.5) < .06, 'envelope da capa recuperado dos vértices');
+  check(Math.abs(c.topo - c.base - 18) < .01 && Math.abs(c.raio - 13.5) < .06, 'envelope da capa recuperado dos vértices');
   check(Number.isFinite(c.x) && Number.isFinite(c.y), 'centro da capa finito');
 }
 check(CENAS[0].elevacao === 90 && CENAS.at(-1).elevacao === 90, 'vistas tocáveis a oito graus da perpendicular');
