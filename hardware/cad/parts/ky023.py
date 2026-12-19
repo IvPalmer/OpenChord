@@ -7,6 +7,10 @@ Convenção: origem no canto inferior esquerdo da PCB; header de 5 pinos em âng
 reto saindo pela aresta X=0 (a de 26 mm); eixo do stick no centro da área restante.
 """
 
+import math
+
+import cadquery as cq
+
 from .cabos import dupont_side_keepout
 from .common import Part, Spec, box, cyl, pcb
 
@@ -28,15 +32,45 @@ TOTAL_H = S.d("TOTAL_H", 32.0, "mantech", "altura total com a tampa (Mantech e U
 HOLE_DX = S.d("HOLE_DX", 27.0, "flux", "27 ao longo dos 34 (uma fonte)", ok=False)
 HOLE_DY = S.d("HOLE_DY", 20.0, "flux", "20 ao longo dos 26 (uma fonte)", ok=False)
 HOLE_D = S.d("HOLE_D", 3.2, "shilleh", "M3; outras fontes dizem M3,5/M4", ok=False)
-BODY_H = S.d("BODY_H", 12.0, "smartkits", "corpo metálico 12 acima da PCB (leitura da seta)", ok=False)
+BODY_H = S.d("BODY_H", 12.0, "smartkits", "corpo metálico 12 acima da PCB (foto cotada)")
 BODY_L = S.d("BODY_L", 17.5, "foto", "corpo ≈17–18 quadrado", ok=False)
-STEM_H = S.d("STEM_H", 7.0, "smartkits", "haste 7 acima do corpo", ok=False)
-CAP_D = S.d("CAP_D", 27.0, "smartkits", "tampa Ø27 na saia", ok=False)
-CAP_Z0 = S.d("CAP_Z0", 20.0, "foto", "base da tampa acima da face de baixo da PCB (derivado: total 32, tampa ≈12)", ok=False)
+STEM_H = S.d("STEM_H", 7.0, "smartkits", "haste 7 acima do corpo (foto cotada)")
+CAP_D = S.d("CAP_D", 27.0, "smartkits", "capa Ø27 na saia (foto cotada)")
+CAP_H = S.d("CAP_H", 18.0, "smartkits", "capa de 18 de altura (foto cotada)")
+CAP_Z0 = S.d("CAP_Z0", TOTAL_H - CAP_H, "mantech", "base da capa acima da face de baixo da PCB: total 32 menos a capa de 18")
+CAP_TOPO_D = S.d("CAP_TOPO_D", 20.0, "foto", "disco de cima da capa, pela foto (0,76 da saia)", ok=False)
+CAP_SAIA_H = S.d("CAP_SAIA_H", 10.0, "foto", "saia em cúpula até o pescoço, pela foto", ok=False)
+CAP_PESCOCO_D = S.d("CAP_PESCOCO_D", 14.0, "foto", "pescoço entre a saia e o disco, pela foto", ok=False)
 STICK_CX = S.d("STICK_CX", 18.5, "foto", "eixo do stick em X", ok=False)
 TILT = S.d("TILT", 25.0, "foto", "inclinação máxima da haste (graus) — sem fonte", ok=False, unit="°")
 PIVOT_Z = S.d("PIVOT_Z", 9.0, "foto", "altura do pivô acima da face de baixo da PCB — sem fonte", ok=False)
 HDR_OUT = S.d("HDR_OUT", 8.0, "smartkits", "pinos 8 da ponta ao plástico")
+
+
+def capa_perfil():
+    """Perfil externo da capa (raio, z da face de baixo da PCB), de baixo para cima: saia, pescoço e disco."""
+    z = CAP_Z0
+    zn = z + CAP_SAIA_H
+    r, rp, rt = CAP_D / 2, CAP_PESCOCO_D / 2, CAP_TOPO_D / 2
+    return [(r, z), (r, z + 2.0), (r - 1.5, z + 5.0), (rp + 1.2, zn - 1.5), (rp, zn), (rp, zn + 1.0), (rt, zn + 4.0), (rt, TOTAL_H - 1.2),
+            (rt - 1.5, TOTAL_H)]
+
+
+def raio_varrido(z0: float, z1: float) -> float:
+    """Maior raio que a capa alcança entre as alturas z0 e z1 (da face de baixo da PCB), reta ou inclinada até TILT."""
+    pts = []
+    pf = capa_perfil()
+    for (ra, za), (rb, zb) in zip(pf, pf[1:]):
+        pts += [(ra + (rb - ra) * k / 20, za + (zb - za) * k / 20) for k in range(21)]
+    m = 0.0
+    for g in range(0, int(TILT) + 1):
+        c, s = math.cos(math.radians(g)), math.sin(math.radians(g))
+        for r, z in pts:
+            for lado in (r, -r):
+                x, y = lado * c + (z - PIVOT_Z) * s, (z - PIVOT_Z) * c - lado * s + PIVOT_Z
+                if z0 <= y <= z1:
+                    m = max(m, abs(x))
+    return m
 
 
 def build() -> Part:
@@ -49,10 +83,11 @@ def build() -> Part:
     p.add("corpo", box(BODY_L, BODY_L, BODY_H, cx - BODY_L / 2, cy - BODY_L / 2, T), "metal")
     p.add("pot_x", box(10.0, 4.5, 9.0, cx - 5.0, cy - BODY_L / 2 - 4.5, T), "plastic_black")
     p.add("pot_y", box(4.5, 10.0, 9.0, cx + BODY_L / 2, cy - 5.0, T), "plastic_black")
-    p.add("haste", cyl(4.0, CAP_Z0 - T - BODY_H + 4.0, cx, cy, T + BODY_H), "plastic_white")
-    cap_h = TOTAL_H - CAP_Z0
-    p.add("tampa_saia", cyl(CAP_D, 3.0, cx, cy, CAP_Z0), "plastic_black")
-    p.add("tampa_topo", cyl(18.0, cap_h - 3.0, cx, cy, CAP_Z0 + 3.0), "plastic_black")
+    p.add("haste", cyl(4.0, STEM_H, cx, cy, T + BODY_H), "plastic_white")
+    perfil = capa_perfil()
+    capa = cq.Workplane("XZ").polyline([(0, perfil[0][1] + 3.0)] + [(CAP_D / 2 - 1.5, perfil[0][1] + 3.0)]
+                                       + [(CAP_D / 2 - 1.5, perfil[0][1])] + perfil + [(0, perfil[-1][1])]).close().revolve(360, (0, 0, 0), (0, 1, 0))
+    p.add("tampa", capa.val().moved(cq.Location(cq.Vector(cx, cy, 0))), "plastic_black")
     p.add("hdr_plastico", box(2.5, 12.7, 2.5, 0.5, cy - 6.35, T), "plastic_black")
     for k in range(5):
         y = cy - 5.08 + k * 2.54

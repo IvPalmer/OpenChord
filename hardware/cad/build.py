@@ -59,9 +59,8 @@ def recortes(cfg, pecas):
                 r.append(gb.furo_tampa(cfg, x, y, tact12_module.CAP_D + 2 * T + 0.5, n))
         elif n == "ky023":
             x, y, _ = a["stick"]
-            pz = a["pivo"][2]
-            zt = cfg.inner[2] + mt.LID
-            rr = (zt - pz) * math.tan(math.radians(ky023.TILT)) + 2.0 + 1.0
+            zb, iz = p.bbox().zmin, cfg.inner[2]  # raio que a capa varre na altura da tampa, inclinada até o fim, + 1,0
+            rr = ky023.raio_varrido(iz - gb.LIP_H - zb, iz + mt.LID - zb) + 1.0
             r.append(gb.furo_tampa(cfg, x, y, 2 * rr, n))
         elif n == "ky040":
             x, y, _ = a["eixo"]
@@ -235,6 +234,22 @@ def exportar_teclas(cfg, d):
     cq.exporters.export(e.translate((-bb.center.x, -bb.center.y, -bb.zmin)), str(d / "espacador.stl"), tolerance=0.02, angularTolerance=0.1)
 
 
+SUPORTES = ("trava_", "bandeja_", "moldura_", "travessa_")
+
+
+def exportar_suporte(p, d):
+    """Peça de suporte na posição de impressão, sem apoio: as travas em degrau deitadas de lado; as outras, com a face
+    maior na mesa (a trava do TDA1308 de cabeça para baixo, com o dente para cima)."""
+    s = p.shape()
+    if p.name.startswith("trava_lipo"):
+        s = s.rotate((0, 0, 0), (1, 0, 0), 90)
+    elif p.name == "trava_tda":
+        s = s.rotate((0, 0, 0), (1, 0, 0), 180)
+    b = s.BoundingBox()
+    s = s.translate((-b.center.x, -b.center.y, -b.zmin))
+    cq.exporters.export(s, str(d / f"{p.name}.stl"), tolerance=0.02, angularTolerance=0.1)
+
+
 def tabela_doc():
     """Regenera a seção gerada do plano a partir do registro de dimensões."""
     out = []
@@ -284,6 +299,7 @@ def main(argv):
         cfg, pecas, casco, tampa = montar(n)
         ign = getattr(cfg, "ignorar", ())
         probs = verificar.checar(pecas, casco, tampa, ign)
+        probs += verificar.porcas_entram(cfg, casco, tampa)
         medidas = None if rapido else verificar.medir_folgas(cfg, pecas, casco, tampa, mt.FOLGA_ALVO)
         if medidas is not None:
             probs += verificar.checar_folgas(medidas, mt.FOLGA_MIN)
@@ -308,6 +324,9 @@ def main(argv):
         cq.exporters.export(tampa.rotate((0, 0, 0), (1, 0, 0), 180), str(d / f"tampa_{n}.stl"), tolerance=0.05, angularTolerance=0.2)
         tk = tecla_impressa.build(mt.LID).shape()  # tecla das funções, em pé como imprime (topo para cima, encaixe embaixo)
         cq.exporters.export(tk, str(d / "tecla.stl"), tolerance=0.02, angularTolerance=0.1)
+        for _, t_ in pecas:  # travas, bandeja, moldura e travessa: deitadas como imprimem
+            if t_.name.startswith(SUPORTES):
+                exportar_suporte(t_, d)
         kn = mt.knob_medidas(cfg.bloco_zt)  # knob de cabeça para baixo, como imprime (topo na mesa)
         ks = knob_encoder.solido(kn["altura"], kn["rebaixo"]).rotate((0, 0, 0), (1, 0, 0), 180)
         cq.exporters.export(ks.translate((0, 0, -ks.BoundingBox().zmin)), str(d / "knob_encoder.stl"), tolerance=0.02,

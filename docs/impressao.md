@@ -7,10 +7,13 @@ texturizada a 65 °C). Gerado por `hardware/cad/impressao/gerar_3mf.py` a partir
 | Placa | Peças | Cor (slot) | Tempo | PLA |
 | --- | --- | --- | --- | --- |
 | 1 | **Teste**, imprimir primeiro | branco (4) | 1 h 06 | 21 g |
-| 2 | Caixa | branco (4) | 2 h 02 | 72 g |
-| 3 | Tampa, face para baixo | preto (3) | 55 min | 24 g |
-| 4 | 4 capas da frente e 3 botões (HOLD, SOM, MODO) | branco (4) | 34 min | 15 g |
-| 5 | Placa das chaves, 3 capas de trás, knob, 4 espaçadores | preto (3) | 49 min | 17 g |
+| 2 | Caixa | branco (4) | 2 h 30 | 79 g |
+| 3 | Tampa, face para baixo | preto (3) | 1 h 10 | 28 g |
+| 4 | 4 capas da frente, 3 botões (HOLD, SOM, MODO) e os 8 suportes: travas da USB-C e carga, do PCM5102, do TDA1308 e da bateria (2), bandeja dos botões, moldura da tela, travessa do alto-falante | branco (4) | 57 min | 23 g |
+| 5 | Placa das chaves, 3 capas de trás, knob, 4 espaçadores | preto (3) | 53 min | 17 g |
+
+**Versões anteriores a 2026-12-19 não servem:** a caixa cresceu 3 mm, o knob ficou mais alto (o eixo não é cortado) e entraram os
+suportes. Só a placa de teste antiga continua válida.
 
 Tempos e gramas do fatiamento pelo CLI do Bambu Studio 2.9.2. Nada foi impresso ainda.
 
@@ -34,7 +37,7 @@ Se alguma folga diferente de 1 ponto ficar melhor, mudar o parâmetro, rodar `bu
 ## Antes das placas 2 e 3
 
 A caixa e a tampa têm furos para peças cujas medidas ainda não foram conferidas (`docs/medicoes.md`): DEV-KIT, OLED, KY-023,
-KY-040 e conectores. Medir com as peças na mão antes de gastar as 3 h.
+KY-040 e conectores. Medir com as peças na mão antes de gastar as quase 4 h.
 
 ## Ajustes
 

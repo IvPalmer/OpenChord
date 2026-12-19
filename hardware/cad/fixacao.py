@@ -52,15 +52,15 @@ def lista(cfg) -> list[m2.Fixacao]:
     a, b = dk.HOLE_INSET, dk.HOLE_INSET
     for i, (xl, yl) in enumerate(((a, b), (a + dk.HOLE_DX, b), (a, b + dk.HOLE_DY), (a + dk.HOLE_DX, b + dk.HOLE_DY))):
         out.append(m2.Fixacao(f"devkit_{i + 1}", d.x + xl, d.y + yl, -1, d.z + dk.PCB_T, 6, d.z - m2.APOIO - m2.PORCA_M,
-                              (-1 if xl < dk.PCB_L / 2 else 1, 0), "DEV-KIT no pilar",
+                              (0, -1) if i == 0 else (-1 if xl < dk.PCB_L / 2 else 1, 0), "DEV-KIT no pilar",
                               f"PCB da DEV-KIT {f2(dk.PCB_T)} + topo do pilar {f2(m2.APOIO)}"))
     return out
 
 
-def torres_tampa(cfg):
+def torres_tampa(cfg, nome=None):
     """As torres da tampa que recebem as porcas do bloco (Ø7,4, da face de cima da placa das chaves até a tampa)."""
     iz = cfg.inner[2]
-    return [cyl(m2.TORRE_D, iz - (f.zn - m2.APOIO) + 0.5, f.x, f.y, f.zn - m2.APOIO) for f in cfg.fixacoes if f.na_tampa]
+    return [cyl(m2.TORRE_D, iz - (f.zn - m2.APOIO) + 0.5, f.x, f.y, f.zn - m2.APOIO) for f in cfg.fixacoes if f.na_tampa and (nome is None or f.nome.startswith(nome))]
 
 
 def aplicar(cfg, casco, tampa):
@@ -76,6 +76,10 @@ def aplicar(cfg, casco, tampa):
             casco = casco.cut(cyl(m2.FURO, zt_t - z0 + 1.0, x, y, z0 - 0.5)).cut(m2.bolso(x, y, zn, d, gb.BOSS_D / 2))
         elif f.nome.startswith("devkit"):
             casco = casco.cut(cyl(m2.FURO, mt.STANDOFF + mt.FLOOR + 1.0, x, y, -mt.FLOOR - 0.5)).cut(m2.bolso(x, y, zn, d, r))
+        elif not f.na_tampa:  # postes dos suportes (suportes.py)
+            if f.nome.startswith("mux"):
+                continue  # o furo alongado já vem no corte do suporte
+            casco = casco.cut(cyl(m2.FURO, f.zh - f.ponta + 0.4, x, y, f.ponta - 0.4)).cut(m2.bolso(x, y, zn, d, r + 0.3))
         else:
             zp = zn - m2.APOIO  # face de cima da placa das chaves
             tampa = tampa.fuse(next(torres))

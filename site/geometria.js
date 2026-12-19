@@ -26,9 +26,9 @@ const OpenChordGeometria = (() => {
     return saida;
   }
   function capa(posicoes) {
-    // Os três planos superiores do envelope são topo, ombro e base da saia.
+    // A capa do KY-023 tem 18 de altura (foto cotada da loja); abaixo dela ficam os potenciômetros, da mesma cor.
     const niveis = [...new Set(Array.from(posicoes).filter((_, i) => i % 3 === 2))].sort((a, b) => b - a);
-    const topo = niveis[0], base = niveis[2], xs = [], ys = [];
+    const topo = niveis[0], base = Math.min(...niveis.filter((z) => z >= topo - 18.05)), xs = [], ys = [];
     for (let i = 0; i < posicoes.length; i += 3) if (posicoes[i + 2] >= base) { xs.push(posicoes[i]); ys.push(posicoes[i + 1]); }
     return { base, topo, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, raio: (Math.max(...xs) - Math.min(...xs)) / 2 };
   }

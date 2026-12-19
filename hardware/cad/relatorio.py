@@ -76,7 +76,9 @@ def acesso_parafusos(cfg, pecas):
         hb = h.BoundingBox()
         best = (99.0, "")
         for sp, p in pecas:
-            if p.name.startswith("porcas_") or (fx.nome.startswith("devkit") and sp.tampa) or (fx.na_tampa and not sp.tampa):
+            if fx.nome == "trava_usb_carga" and p.name == "ky023":  # o joystick entra depois, por cima
+                continue
+            if p.name.startswith("porcas_") or (fx.sentido < 0 and not fx.nome.startswith("canto") and sp.tampa) or (fx.na_tampa and not sp.tampa):
                 continue
             for lb, s, _ in p.items:
                 bz = s.BoundingBox()
@@ -183,12 +185,12 @@ def _teclas(cfg, pecas):
         f"- **Canto até a haste:** {f(round(cf, 2))} na capa da frente e nas de trás largas, abaixo do de uma 2u comum "
         f"({f(round(c2u, 2))}), onde a Cherry põe nivelador: {f(round(100 * cf / c2u, 1))} %. **Risco:** imprimir uma capa da "
         "frente e uma de trás larga e apertar no canto antes das 7.",
-        f"- Capas com {f(tc.VAO)} entre vizinhas num poço só da tampa; placa das chaves de {f(tc.MX_PLACA_T)} em PETG "
-        f"preto; placa perfurada de {f(lay.placa_x[1] - lay.placa_x[0])} × {f(lay.placa_y[1] - lay.placa_y[0])}, cortada de "
+        f"- Capas com {f(tc.VAO)} entre vizinhas num poço só da tampa; placa das chaves de {f(tc.MX_PLACA_T)} em PLA"
+        f"; placa perfurada de {f(lay.placa_x[1] - lay.placa_x[0])} × {f(lay.placa_y[1] - lay.placa_y[0])}, cortada de "
         "uma 8 × 12 (deitada), com recorte sobre a RJ45 e as USB-A a 2,0.",
         "- 9 pull-ups de 10 kΩ deitados entre as carcaças das fileiras (4 furos à frente e 6 atrás de cada haste da frente: "
-        "7 teclas e o contato do jack nº 1; o 9º, do clique do joystick, 4 furos atrás da haste da 1); 2× 100 kΩ, 10 Ω e "
-        "5,1 kΩ na borda da frente; o 33 Ω 3 W por baixo, sobre o multiplexador.", "",
+        "7 teclas e o contato do jack nº 1; o 9º, do clique do joystick, 4 furos atrás da haste da 1); 2× 100 kΩ e "
+        "10 Ω na borda da frente; o 33 Ω 3 W por baixo, sobre o multiplexador.", "",
     ]
 
 
@@ -298,8 +300,9 @@ def _fixacao(cfg, pecas):
             + f"; porcas: {len(cfg.fixacoes)} de {m2.PORCAS_N}." + (f" **Fora do kit: {fora}.**" if fora else ""), "",
             "Sem M2: DEV-KIT com furos Ø3,0 (para M2,5): o M2 passa com 0,5 de folga por lado e a cabeça apoia num anel de "
             "0,5 (uma arruela M2, fora do kit, daria mais apoio). Encoder e jacks pelas porcas das próprias buchas; gangorra "
-            "de pressão; joystick, OLED, funções, HW-189, PCM5102, TDA1308 e MH-CD42 em berço impresso ou fita (berços "
-            "ainda não modelados, salvo o da HW-189); multiplexador com fita de espuma.", ""]
+            "de pressão. HW-189, MH-CD42, PCM5102 e TDA1308 entram sob um ressalto do fundo e levam uma trava impressa; "
+            "joystick e multiplexador, parafuso nos furos da própria placa; LiPo numa baia com duas travas; funções, OLED e "
+            "alto-falante, molduras aparafusadas na tampa (`suportes.py`). Nenhuma peça usa fita nem cola.", ""]
     par = acesso_parafusos(cfg, pecas)
     sol = acesso_solda(pecas)
     lin += ["### Montagem à mão", "",
@@ -327,7 +330,7 @@ def _folgas(cfg, medidas):
     for dd, a, b, v in baixo:
         if (dd, a, b, v) in capas:
             continue
-        why = verificar.excecao(a, b) or ("**abaixo da mínima**" if dd < mt.FOLGA_MIN else f"entre {f1(mt.FOLGA_MIN)} e {f1(mt.FOLGA_ALVO)}")
+        why = verificar.excecao(a, b) or ("suporte impresso, parado: mínima 0,4" if verificar.de_suporte(a, b) and dd >= verificar.MIN_SUPORTE else "**abaixo da mínima**" if dd < mt.FOLGA_MIN else f"entre {f1(mt.FOLGA_MIN)} e {f1(mt.FOLGA_ALVO)}")
         lin.append(f"| `{a}.{v[1]}` × `{b}.{v[2]}` | {f1(dd) if abs(dd - round(dd, 1)) < 0.005 else f(round(dd, 2))}{' (tecla no fundo)' if v[3] == 'fundo' else ''} | {why} |")
     return lin + [""]
 
@@ -380,25 +383,27 @@ def _montagem(cfg):
     kn = mt.knob_medidas(cfg.bloco_zt)
     return [
         "## Ordem de montagem", "",
-        "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PETG preto), as 7 capas e 4 "
+        "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PLA), as 7 capas e 4 "
         f"espaçadores (`espacador.stl`: Ø{f(tc.ESP_D)} × {f(g.P - tc.MX_PLACA_T - g.zp)}, furo {f(tc.ESP_FURO)}, entre a "
         "placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø"
         f"{f(kn_.D)} × {f(kn['altura'])}, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás "
         "larga para o teste do canto, e o knob para testar o encaixe no eixo.",
-        "2. Porcas M2 nos sextavados, de lado, com pinça: 4 nas torres da caixa (a da torre suspensa entra pela esquerda, "
-        "por dentro), 4 nos pilares da DEV-KIT, 4 nas torres da tampa.",
-        "3. Placa perfurada: 9 × 10 kΩ, os 4 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "
+        f"2. Porcas M2 nos sextavados, de lado, com pinça ({len(cfg.fixacoes)} ao todo): as do casco (torres dos cantos, a suspensa "
+        "pela esquerda, pilares da DEV-KIT, postes do joystick, do multiplexador e das travas) e as das torres da tampa.",
+        "3. Placa perfurada: 9 × 10 kΩ, os 3 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "
         f"perfurada, virar e soldar; soldar os {int(mt.FIOS_BLOCO)} fios que descem (compridos, até o multiplexador) e os "
         f"{int(mt.FIOS_JOYSTICK)} do joystick.",
-        "4. Fundo: HW-189 no berço, MH-CD42, TDA1308, PCM5102, LiPo (sem ligar), multiplexador com fita; gangorra e jacks "
-        "com as porcas.",
+        "4. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os "
+        "dois (M2 × 8); TDA1308 e `trava_tda` (M2 × 8, a trava corre ±1,5 até encostar na placa); PCM5102 e `trava_pcm` "
+        "(M2 × 8); multiplexador nos dois postes (2 × M2 × 6); joystick nos quatro postes, por cima do USB-C e do MH-CD42 "
+        "(4 × M2 × 12); LiPo na baia, sem ligar, e as duas `trava_lipo` (2 × M2 × 12); gangorra e jacks com as porcas.",
         f"5. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os {int(mt.FIOS_MUX)} fios "
         "do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED, multiplexador e placa perfurada no "
         "3V3 (pino 1 ou 17), nunca no 5 V.",
-        f"6. Cortar {f(kn['corte'])} da ponta do eixo do encoder (fica {f(kn['ponta_acima_tampa'])} acima da tampa; "
-        "conferir antes a altura real do eixo, `docs/medicoes.md`). Tampa de cabeça para baixo: encoder (com a porca da "
-        "bucha por cima da tampa), alto-falante, "
-        "funções e OLED; o bloco nas torres, 4 × M2 × 10 pela placa perfurada.",
+        "6. Tampa de cabeça para baixo: encoder no encaixe, com a porca da bucha por cima da tampa (o eixo fica inteiro); "
+        "alto-falante entre as cantoneiras e a `travessa_som` (2 × M2 × 8); as três funções com as teclas e a "
+        "`bandeja_funcoes` (4 × M2 × 10); OLED e a `moldura_oled` (2 × M2 × 6); o bloco nas torres, 4 × M2 × 10 pela placa "
+        "perfurada.",
         "7. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás da placa até o "
         "multiplexador; LiPo no MH-CD42.",
         f"8. Fechar a tampa: {n8} × M2 × 8 nos cantos" + "".join(f" e 1 × M2 × {fx.L} no {fx.nome.replace('_', ' ')} (torre suspensa)"

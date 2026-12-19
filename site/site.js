@@ -125,13 +125,13 @@ function detalhe(grupo, geometria, cor, nome, rugosidade = .68) {
 function detalharJoystick(grupo) {
   const c = grupo.userData.capa, h = c.topo - c.base, r = c.raio;
   // Perfil de polegar contido na saia e no topo do envelope original.
-  const perfil = [[0, 0], [.82, 0], [.97, .05], [1, .13], [.96, .23], [.66, .25], [.59, .40], [.59, .78], [.66, .91], [.66, 1], [.57, 1], [.43, .90], [0, .84]].map(([x, y]) => new THREE.Vector2(x * r, y * h));
+  const perfil = [[0, .15], [.89, .15], [.89, 0], [.98, 0], [1, .03], [1, .11], [.95, .22], [.82, .34], [.63, .46], [.53, .55], [.53, .62], [.62, .72], [.74, .79], [.74, .93], [.70, .98], [.62, 1], [0, .96]].map(([x, y]) => new THREE.Vector2(x * r, y * h));
   const geo = new THREE.LatheGeometry(perfil, 48); geo.rotateX(Math.PI / 2);
   const mesh = detalhe(grupo, geo, '#20211f', 'ky023'); mesh.position.set(c.x, c.y, c.base);
   for (let i = 0; i < 28; i++) {
     const a = i * Math.PI * 2 / 28;
     const relevo = detalhe(grupo, new THREE.SphereGeometry(.18, 5, 3), '#292a27', 'ky023');
-    relevo.position.set(c.x + r * .60 * Math.cos(a), c.y + r * .60 * Math.sin(a), c.topo - .22);
+    relevo.position.set(c.x + r * .68 * Math.cos(a), c.y + r * .68 * Math.sin(a), c.topo - .35);
   }
 }
 function marcarKnob(grupo, caixa) {

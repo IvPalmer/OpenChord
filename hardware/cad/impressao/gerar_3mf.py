@@ -45,6 +45,7 @@ SUPORTE = dict(enable_support="1", support_type="normal(manual)", support_on_bui
 TAMPA = dict(CAIXA, wall_loops="4", sparse_infill_density="30%", brim_type="auto_brim", seam_position="aligned")
 FINA = dict(layer_height="0.16", wall_loops="4", sparse_infill_density="100%", sparse_infill_pattern="zig-zag",
             brim_type="no_brim", seam_position="aligned")
+PRENDE = dict(layer_height="0.2", wall_loops="4", sparse_infill_density="40%", sparse_infill_pattern="gyroid", brim_type="auto_brim", seam_position="aligned")
 PLACA = dict(FINA, layer_height="0.13")  # 0,2 + 10 × 0,13 = 1,5: a espessura que o clipe da chave MX pede
 
 
@@ -105,7 +106,7 @@ def canto(m, x0, y0, x1, y1):
 def suporte_torre(casco):
     """Caixa que liga o suporte só sob a torre suspensa (canto de trás à direita)."""
     z = casco.bounds[0][2]
-    return trimesh.creation.box(bounds=[[131.5, 104.8, z + 2.0], [138.6, 111.7, z + 25.4]])
+    return trimesh.creation.box(bounds=[[134.5, 104.8, z + 2.0], [141.6, 111.7, z + 25.4]])
 
 
 # ------------------------------------------------------------------ objetos: (nome, malha, ajustes, cor, x, y, giro, caixa de suporte)
@@ -114,7 +115,7 @@ def placas():
     sup = suporte_torre(casco)
     c = MESA / 2
     teste = [
-        ("teste torre suspensa", canto(casco, 118, 89, 150, 120), dict(CAIXA, **SUPORTE, brim_type="no_brim"), BRANCO, 80, 165, 0, sup),
+        ("teste torre suspensa", canto(casco, 121, 89, 153, 120), dict(CAIXA, **SUPORTE, brim_type="no_brim"), BRANCO, 80, 165, 0, sup),
         ("teste torre comum", canto(casco, -5, -5, 14, 14), dict(CAIXA, brim_type="outer_only"), BRANCO, 120, 165, 0, None),
         ("teste tampa", canto(tampa, -5, -14, 14, 5), TAMPA, BRANCO, 152, 165, 0, None),
         ("teste recorte da chave", malha(teste_recorte()), PLACA, BRANCO, 100, 128, 0, None),
@@ -128,6 +129,10 @@ def placas():
         teste.append((f"teste botao +{f:.2f}", malha(teste_tecla(i + 1, f)), FINA, BRANCO, 76 + 18 * i, 62, 0, None))
     brancas = [(f"capa {g}", stl("capa_mx_frente_1-3-5-7"), FINA, BRANCO, c - 45 + 30 * i, c + 15, 0, None) for i, g in enumerate((1, 3, 5, 7))]
     brancas += [(f"tecla {n}", stl("tecla"), FINA, BRANCO, c - 25 + 25 * i, c - 20, 0, None) for i, n in enumerate(("HOLD", "SOM", "MODO"))]
+    # suportes das peças (travas, bandeja das funções, moldura do OLED e travessa do alto-falante)
+    brancas += [(n.replace("_", " "), stl(n), PRENDE, BRANCO, c + x, c + y, 0, None) for n, x, y in (
+        ("bandeja_funcoes", -45, 68), ("moldura_oled", 40, 70), ("travessa_som", -60, -52), ("trava_usb_carga", -25, -52),
+        ("trava_pcm", -8, -52), ("trava_tda", 8, -52), ("trava_lipo_1", 28, -52), ("trava_lipo_2", 50, -52))]
     pretas = [("placa das chaves", stl("placa_chaves_mx"), PLACA, PRETO, c, c + 35, 0, None)]
     pretas += [(f"capa {g}", stl(f"capa_mx_tras_{g}"), FINA, PRETO, c + x, c - 30, 0, None) for g, x in ((2, -38), (4, 0), (6, 38))]
     pretas += [("knob do encoder", stl("knob_encoder"), FINA, PRETO, c - 30, c - 60, 0, None)]
@@ -136,7 +141,7 @@ def placas():
         ("1 TESTE (imprima primeiro)", teste),
         ("2 Caixa", [("caixa", casco, dict(CAIXA, **SUPORTE), BRANCO, c, c, 0, sup)]),
         ("3 Tampa (face para baixo)", [("tampa", tampa, TAMPA, PRETO, c, c, 0, None)]),
-        ("4 Capas da frente e botoes", brancas),
+        ("4 Capas da frente, botoes e suportes", brancas),
         ("5 Placa, capas de tras, knob", pretas),
     ]
 
