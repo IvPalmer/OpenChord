@@ -123,13 +123,14 @@ for (const dia of document.querySelectorAll('.dia')) {
   const fios = JSON.parse(dia.querySelector('script').textContent), $ = q => dia.querySelector(q), rola = $('.rola'), svg = $('.rola svg');
   const ficha = $('.ficha'), conta = $('.conta'), inicio = conta.innerHTML, caixa = $('.ficha input'), grupos = dia.querySelectorAll('.rola .f');
   let atual = -1;
-  const largura = +dia.dataset.w, base = () => Math.max(1, largura * .46 / rola.clientWidth);
-  let zoom = base(); const escala = () => { svg.style.width = zoom * 100 + '%'; };
-  if (largura < 3000 || rola.clientWidth < 600) escala(); else zoom = 1;
+  const largura = +dia.dataset.w, base = () => largura < 3000 || rola.clientWidth < 600 ? Math.max(1, largura * .46 / rola.clientWidth) : 1;
+  let zoom = base(), naMao = false; const escala = () => { svg.style.width = zoom * 100 + '%'; };
+  escala();
+  new ResizeObserver(([o]) => { if (naMao || o.contentRect.width === dia.larg) return; dia.larg = o.contentRect.width; if (atual < 0) { zoom = base(); escala(); } else dia.mostrar(); }).observe(dia);
   dia.mostrar = () => {
     const f = fios[atual]; dia.classList.toggle('um', !!f); ficha.hidden = !f;
     for (const x of dia.querySelectorAll('.on')) x.classList.remove('on');
-    if (!f) { conta.innerHTML = inicio; return; }
+    if (!f) { conta.innerHTML = inicio; if (!naMao) { zoom = base(); escala(); } return; }
     const tx = raiz.lang === 'en' ? f.en : f.pt, en = raiz.lang === 'en';
     for (const g of grupos) g.classList.toggle('on', +g.dataset.i === atual);
     for (const p of dia.querySelectorAll('.rola .peca')) p.classList.toggle('on', f.pecas.includes(p.dataset.p));
@@ -144,8 +145,15 @@ for (const dia of document.querySelectorAll('.dia')) {
       l.querySelector('strong').textContent = tx[o]; l.querySelector('span').textContent = tx[o + 1];
     }
     caixa.checked = !!feitos['f-' + f.k];
-    const v = svg.viewBox.baseVal, e = svg.clientWidth / v.width;  // centra o fio na área que rola
-    rola.scrollTo({ left: ((f.a[0] + f.b[0]) / 2 - v.x) * e - rola.clientWidth / 2, top: ((f.a[1] + f.b[1]) / 2 - v.y) * e - rola.clientHeight / 2 });
+    // afasta até o fio inteiro caber e centra nele, a menos que a pessoa já tenha escolhido o zoom
+    const v = svg.viewBox.baseVal, r = grupos[atual].getBBox(), m = new DOMPoint(r.x + r.width / 2, r.y + r.height / 2);
+    const t = grupos[atual].transform.baseVal.consolidate(), c = t ? m.matrixTransform(t.matrix) : m;
+    if (!naMao) {
+      const alto = parseFloat(getComputedStyle(rola).maxHeight) || Infinity, l = rola.clientWidth / v.width;
+      zoom = Math.max(1, Math.min(base(), .9 * rola.clientWidth / (r.width + 60) / l, .9 * alto / (r.height + 60) / l)); escala();
+    }
+    const e = svg.clientWidth / v.width;
+    rola.scrollTo({ left: (c.x - v.x) * e - rola.clientWidth / 2, top: (c.y - v.y) * e - rola.clientHeight / 2 });
   };
   const ir = i => { atual = i; dia.mostrar(); };
   for (const b of dia.querySelectorAll('[data-p]')) if (b.tagName === 'BUTTON') b.addEventListener('click', () => ir(atual < 0 ? (b.dataset.p > 0 ? 0 : fios.length - 1) : (atual + +b.dataset.p + fios.length) % fios.length));
@@ -153,6 +161,7 @@ for (const dia of document.querySelectorAll('.dia')) {
   $('.todos').addEventListener('click', () => ir(-1));
   caixa.addEventListener('change', () => { feitos['f-' + fios[atual].k] = caixa.checked; try { localStorage.setItem('openchord.montagem', JSON.stringify(feitos)); } catch (_) {} });
   for (const b of dia.querySelectorAll('[data-z]')) b.addEventListener('click', () => {
+    naMao = true;
     const cx = (rola.scrollLeft + rola.clientWidth / 2) / rola.scrollWidth, cy = (rola.scrollTop + rola.clientHeight / 2) / rola.scrollHeight;
     zoom = Math.min(6, Math.max(1, zoom * (b.dataset.z > 0 ? 1.4 : 1 / 1.4))); escala();
     rola.scrollLeft = cx * rola.scrollWidth - rola.clientWidth / 2; rola.scrollTop = cy * rola.scrollHeight - rola.clientHeight / 2;

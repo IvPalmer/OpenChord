@@ -151,7 +151,7 @@ HW_FUROS = SHW.d("FUROS", 12, "foto", "furos 2 × 6, passo 2,54, na ponta oposta
 def usbc_hw189() -> Part:
     """Origem no canto da PCB; receptáculo na aresta Y=0 (boca para −Y), furos na ponta oposta."""
     p = Part("hw189", SHW)
-    p.add("pcb", box(HW_W, HW_L, HW_T), "pcb_black")
+    p.add("pcb", box(HW_W, HW_L, HW_T), "pcb_green")
     xc = HW_W / 2
     p.add("usbc", fbox(HW_UW, HW_UL, HW_UH, 1.2, "|Y", xc - HW_UW / 2, -HW_UOUT, HW_T), "metal")
     yf = HW_L - 2.0 - 5 * 2.54

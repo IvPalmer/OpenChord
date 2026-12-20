@@ -48,7 +48,7 @@ topo 18 acima da tampa).
 | --- | --- | --- | --- |
 | KY-023 | centros dos 4 furos | 27 × 20 | só isso: furo de 2,2 na PCB de 3 |
 | CD74HC4067 | centros dos 2 furos, do lado das 8 vias | `teclas.MUX_FURO_X/Y`, medidos na foto | ± 1 no comprimento |
-| TDA1308 | lado da placa | 20 × 20 (estimado) | de 18,5 a 21,5 |
+| TDA1308 | lado da placa | 20 × 20 (cotado na foto do anúncio) | de 18,5 a 21,5 |
 | HW-189 e MH-CD42 | largura, altura e espessura da placa | 22 × 18 e 25 × 16 | ± 0,4; a trava cobre 1,6 de cada borda |
 | PCM5102 | largura e terminais sem uso na borda de trás | 32 × 17 | ± 0,4 |
 | OLED | placa e posição do vidro | `oled.py` | a moldura cobre as bordas |
@@ -71,7 +71,7 @@ A tabela sai do registro (`ok=False`), com 110 cotas, sem as 2 da USB-C fechadas
 - **Tolerância:** quanto a medida pode diferir do valor do modelo sem precisar mexer nele.
 - **Fontes de vendedor:** o que já foi procurado e não fechou está nas pendências do plano. Exemplos:
   - KY-023: 27 × 20 em dois vendedores, furo M3 ou M3,5;
-  - TDA1308: 20 × 20 em dois anúncios;
+  - TDA1308: 20 × 20, cotado na foto do anúncio do Mercado Livre (lido em 2026-12-20);
   - GY-PCM5102: vendedores dão de 16 a 24 de largura.
 - **Divergências já conhecidas:**
   - 100 nF: o máximo do Kemet C320 tem 6,6 de altura;
@@ -150,11 +150,9 @@ A tabela sai do registro (`ok=False`), com 110 cotas, sem as 2 da USB-C fechadas
 | Módulo 12×12 com capa | `tact12.EMBOLO` | êmbolo quadrado 3,8 (tipo projetado; o plano tem Ø7,1): variante do módulo não confirmada | 3,8 mm | ± 0,1 | `hardware/cad/parts/tact12_module.py` |
 | Módulo 12×12 com capa | `tact12.HDR_X` | fileira dos pinos a ≈2,2 da aresta esquerda | 2,2 mm | ± 0,3 | `hardware/cad/parts/tact12_module.py` |
 | Módulo 12×12 com capa | `tact12.HDR_OUT` | pontas saem ≈5,5 além da aresta esquerda | 5,5 mm | ± 0,3 | `hardware/cad/parts/tact12_module.py` |
-| TDA1308 | `tda1308.PCB_L` | 20 × 20 pelo título de um anúncio parecido; o do Mercado Livre não foi lido | 20 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
-| TDA1308 | `tda1308.PCB_W` | idem | 20 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
 | TDA1308 | `tda1308.PCB_T` | espessura não publicada | 1,6 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
-| TDA1308 | `tda1308.COMP_H` | envelope dos componentes acima da PCB (eletrolíticos de saída, se houver) | 7 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
-| TDA1308 | `tda1308.PAD_BORDA` | fileiras de pads a 1,5 da aresta, passo 2,54 (entrada, saída e alimentação) | 1,5 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
+| TDA1308 | `tda1308.COMP_H` | componentes de superfície; o CI é o mais alto | 2 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
+| TDA1308 | `tda1308.PAD_BORDA` | fileiras de entrada e saída, pela foto retificada | 1,7 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
 | Tecla impressa das funções | `tecla.ENCAIXE` | êmbolo quadrado 3,8 (variante do módulo não confirmada) | 3,8 mm | ± 0,1 | `hardware/cad/parts/tecla_impressa.py` |
 | Tecla impressa das funções | `tecla.FOLGA_ENCAIXE` | folga por lado no encaixe (testar na impressora) | 0,1 mm | ± 0,1 | `hardware/cad/parts/tecla_impressa.py` |
 | Capas MX impressas | `teclas.VAO` | entre capas vizinhas (0,3 por lado) e entre o bloco e a borda do poço; conferir com duas capas impressas | 0,6 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |

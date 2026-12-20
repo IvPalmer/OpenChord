@@ -169,8 +169,8 @@ def pcm(p):
 
 
 def tda(p, curso=1.5):
-    """TDA1308: medida não publicada. O ressalto da frente é fixo; a trava de trás corre ±1,5 e tem um dente que encosta
-    na borda, para servir em placas de 18,5 a 21,5."""
+    """TDA1308: 20 × 20 na foto do anúncio. O ressalto da frente é fixo; a trava de trás corre ±1,5 e tem um dente que encosta
+    na borda, para servir em placas de 18,5 a 21,5. Ela cobre só 1,2 da borda porque os terminais de VCC ficam a 2,6 dela."""
     b = cx_item(p, "pcb")
     c = 2.2
     s = [box(c, c + (b.ymin if yy == b.ymin else 0), b.zmin, xx, 0 if yy == b.ymin else yy - c, 0) for xx in (b.xmin, b.xmax - c) for yy in (b.ymin, b.ymax)]
@@ -178,7 +178,7 @@ def tda(p, curso=1.5):
     s += [cerca(b, "-x", b.ymin, b.ymin + 3.0), cerca(b, "+x", b.ymin, b.ymin + 3.0)]
     x, y = b.xmin + 3.0, b.ymax + curso + 0.3 + POSTE / 2
     s.append(poste(x, y))
-    y0 = b.ymax - TRAVA_SOBRE
+    y0 = b.ymax - 1.2
     t = rbox(8.0, y + POSTE / 2 - y0, TRAVA_T, 1.0, x - 4.0, y0, Z_TRAVA).fuse(box(8.0, 1.2, 1.2, x - 4.0, b.ymax + 0.1, Z_TRAVA - 1.2))
     t = t.cut(oblongo(x, y, curso, 0, 10))
     f = fix("trava_tda", x, y, -1, Z_TRAVA + TRAVA_T, 8, zn_poste(TOPO_POSTE), (1, 0), "trava do TDA1308 (furo alongado)", "trava 2,4 + topo do poste 1,2")

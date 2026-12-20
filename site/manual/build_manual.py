@@ -3,6 +3,7 @@
 uso: build_manual.py <pasta de saída>"""
 import html
 import json
+import re
 import pathlib
 import shutil
 import sys
@@ -106,6 +107,9 @@ def diagrama(d):
     """Um desenho com as peças e os fios, o botão que passa fio por fio e as duas lupas com o ponto de cada solda."""
     corpo, v, dados = R.verso() if d == 'verso' else R.desenhar(d, ROTAS[d])
     n = len(dados)
+    # os nomes ficam fora do <g> que as lupas repetem: num <use> o navegador não aplica a troca de idioma e sairiam os dois
+    nomes = ''.join(re.findall(r'<text class="nome".*?</text>', corpo))
+    corpo = re.sub(r'<text class="nome".*?</text>', '', corpo)
     dados = json.dumps(dados, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     zoom = f'<button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="1" aria-label="Zoom in">+</button>'
     sai = f'<a class="acao" href="manual/fiacao-pt.svg" target="_blank" rel="noopener" lang="pt-BR">Abrir sozinho, para imprimir</a><a class="acao" href="manual/fiacao-en.svg" target="_blank" rel="noopener" lang="en">Open on its own, to print</a>' if d == 'tudo' else ''
@@ -116,7 +120,7 @@ def diagrama(d):
             f'<button type="button" data-p="1" aria-label="Next wire">→</button></div>'
             f'<div class="ficha" hidden><p class="qual"><i></i><span></span></p>{lupa("a")}{lupa("b")}<div class="fim"><label class="feito"><input type="checkbox"><span>{t(("Soldado", "Soldered"))}</span></label>'
             f'<button type="button" class="todos">{t(("Ver todos os fios", "Show all wires"))}</button></div></div>'
-            f'<div class="rola"><svg viewBox="{v[0]} {v[1]} {v[2]} {v[3]}" role="img" aria-label="Wiring diagram"><g id="g-{d}">{corpo}</g></svg></div>'
+            f'<div class="rola"><svg viewBox="{v[0]} {v[1]} {v[2]} {v[3]}" role="img" aria-label="Wiring diagram"><g id="g-{d}">{corpo}</g>{nomes}</svg></div>'
             f'<div class="pe"><span class="zoom">{zoom}</span>{sai}</div><script type="application/json">{dados}</script></div>')
 
 

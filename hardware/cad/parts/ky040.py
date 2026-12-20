@@ -44,7 +44,7 @@ def build() -> Part:
     p = Part("ky040", S)
     cy = W / 2
     holes = [(ENC_CX - HOLE_PITCH / 2, 2.0, HOLE_D), (ENC_CX + HOLE_PITCH / 2, W - 2.0, HOLE_D)]
-    p.add("pcb", pcb(L, W, T, 0, holes), "pcb_blue")
+    p.add("pcb", pcb(L, W, T, 0, holes), "pcb_black")
     p.add("corpo", box(ENC_L, ENC_W, ENC_BODY_H, ENC_CX - ENC_L / 2, cy - ENC_W / 2, T), "metal")
     p.add("bucha", cyl(BUSH_D, BUSH_L, ENC_CX, cy, T + ENC_BODY_H), "metal")
     z0 = T + ENC_BODY_H + BUSH_L
