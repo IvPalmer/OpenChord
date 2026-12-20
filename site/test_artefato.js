@@ -18,6 +18,7 @@ assert.equal(ler('presentation.html').replace('\n<script src="artefato_ponte.js"
 for(const nome of ['index.html','presentation.html','simulator.html','visualizador.html','manual.html','artefato.css']) {
   for(const m of ler(nome).matchAll(/(?:src|href)="([^"#]+)"|url\(['"]?([^)'"\s]+)/g)) {
     const ref=m[1]||m[2];if(/^(data:|blob:)/.test(ref))continue;
+    if(ref.startsWith('#')) { assert(ler(nome).includes(`id="${ref.slice(1)}"`),`${nome}: ${ref}`); continue; }
     // Imports reais são locais; links informativos não carregam recursos externos.
     if(/^https?:/.test(ref)) { assert(!m[0].startsWith('src=')); continue; }
     assert(fs.existsSync(path.join(pasta,ref)),`${nome}: ${ref}`);
