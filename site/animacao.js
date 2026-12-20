@@ -273,7 +273,9 @@ function desenhar(agora){
   sombra.material.opacity=1-e.aberto*.55;sombra.scale.setScalar(1+e.aberto*.15);
   renderer.setScissorTest(false);renderer.clear();renderer.render(cena,camera);
   // O canvas inteiro recebe uma máscara contínua; nenhum recorte retangular.
-  canvas.style.maskImage=celular?`linear-gradient(to bottom,transparent ${a.top}px,black ${a.top+96}px,black ${a.bottom-96}px,transparent ${a.bottom}px)`:`linear-gradient(to right,transparent ${a.left}px,black ${a.left+Math.min(220,(a.right-a.left)*.22)}px,black ${a.right-64}px,transparent ${a.right}px)`;
+  // No celular a faixa cabe na margem que o enquadramento deixa, sem apagar a peça em foco.
+  const faixa=Math.min(96,(a.bottom-a.top)*(1-ocupacao)/2);
+  canvas.style.maskImage=celular?`linear-gradient(to bottom,transparent ${a.top}px,black ${a.top+faixa}px,black ${a.bottom-faixa}px,transparent ${a.bottom}px)`:`linear-gradient(to right,transparent ${a.left}px,black ${a.left+Math.min(220,(a.right-a.left)*.22)}px,black ${a.right-64}px,transparent ${a.right}px)`;
   canvas.style.visibility='';canvas.removeAttribute('aria-busy');
   if(!emPalco)atualizarEtiquetas(e);
   const px0=(limites.x0-camera.projectionMatrix.elements[8]+1)*w/2;

@@ -45,6 +45,7 @@ function fromWorklet(m) {
     document.getElementById('acorde').textContent = d[47] ? chord : '';
     document.getElementById('acorde-inicio').textContent = d[47] ? chord : '';
     document.getElementById('modo').textContent = MODES[d[38]] || '';
+    atualizarDicaJoy();
     const mudouTeclas = ultimoMaskVisual !== d[62]; ultimoMaskVisual = d[62];
     if (mudouTeclas) for (let i = 0; i < 7; i++) objetos.get(`tecla_${i + 1}`).grupo.traverse((mesh) => {
       if (mesh.isMesh) { const acesa = d[62] & (1 << i);

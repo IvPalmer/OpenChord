@@ -96,30 +96,64 @@ function atingir(x, y) {
   const c = OpenChordMontagem.controle(nome);
   return c ? { ...c, nome } : null;
 }
-function projetar(nome, dx = 0, saida = {x:0,y:0}) {
+function projetar(nome, dx = 0, saida = {x:0,y:0}, dy = 0) {
   const o=objetos.get(nome), c=o.dados ? o.dados.caixa : cfg.objetos.find((o)=>o.nome===nome).caixa;
-  if(c) vetorProjecao.set((c[0]+c[3])/2+dx,(c[1]+c[4])/2,c[5]);
-  else { o.caixaLocal.getCenter(vetorProjecao);vetorProjecao.x+=dx;vetorProjecao.z=o.caixaLocal.max.z; }
+  if(c) vetorProjecao.set((c[0]+c[3])/2+dx,(c[1]+c[4])/2+dy,c[5]);
+  else { o.caixaLocal.getCenter(vetorProjecao);vetorProjecao.x+=dx;vetorProjecao.y+=dy;vetorProjecao.z=o.caixaLocal.max.z; }
   o.grupo.localToWorld(vetorProjecao);vetorProjecao.project(camera);
   saida.x=(vetorProjecao.x+1)*janela.w/2;saida.y=(1-vetorProjecao.y)*janela.h/2;return saida;
+}
+// A linha para na borda da peça voltada para a legenda: dentro do visor, o ponto parecia defeito da tela.
+const pontoBorda={x:0,y:0};
+function projetarBorda(nome, saida) {
+  const c=cfg.objetos.find((o)=>o.nome===nome).caixa, mx=(c[3]-c[0])/2, my=(c[4]-c[1])/2;
+  saida.x=-Infinity;
+  for(let i=0;i<4;i++){
+    projetar(nome,i===0?mx:i===1?-mx:0,pontoBorda,i===2?my:i===3?-my:0);
+    if(pontoBorda.x>saida.x){saida.x=pontoBorda.x;saida.y=pontoBorda.y;}
+  }
+  return saida;
 }
 function legenda(c) {
   if (!info) return c.t === 'key' ? `key ${c.i + 1}` : c.t === 'fn' ? ['HOLD', 'SOUND', 'MODE'][c.i] : c.t === 'enc' ? 'encoder · Shift + wheel to turn' : 'joystick';
   if (c.t === 'key') return `degree ${c.i + 1}`;
   if (c.t === 'enc') return 'KEY; Shift + wheel to turn; hold and turn: scale; click: menu';
   if (c.t === 'fn') return ['tap: HOLD; + turn: volume', 'tap: next sound; + turn: brightness', OpenChordMontagem.traduzir(info.hints?.[d[38] || 0]?.[1]) || 'MODE'][c.i];
-  const setas = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
-  return [...(info.joymaps?.[d[80] || 0] || []).map((t, i) => t ? `${setas[i]} ${OpenChordMontagem.traduzir(t)}` : '').filter(Boolean), OpenChordMontagem.traduzir(info.hints?.[d[38] || 0]?.[0]) || ''].join('; ');
+  return OpenChordMontagem.traduzir(info.hints?.[d[38] || 0]?.[0]) || '';
 }
-function mostrarDica(c, x, y) {
+// Joystick: rosa dos ventos no mouse; no toque, só a direção em que o dedo está.
+const SETAS_JOY = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'], CASAS_JOY = [7, 0, 1, 6, -1, 2, 5, 4, 3];
+let dicaJoy = null;
+function preencherDica(c, toque) {
+  const mapa = c.t === 'joy' && info?.joymaps?.[d[80] || 0];
+  dicaJoy = mapa ? { c, toque } : null;
+  dica.classList.toggle('joy', Boolean(mapa) && !toque);
+  if (!mapa) { dica.textContent = legenda(c); return; }
+  const dir = (d[28] || 0) - 1, nome = (i) => OpenChordMontagem.traduzir(mapa[i] || '');
+  if (toque) { dica.textContent = nome(dir) ? `${SETAS_JOY[dir]} ${nome(dir)}` : 'drag to change the chord'; return; }
+  dica.replaceChildren(...CASAS_JOY.map((i) => {
+    const casa = document.createElement('span');
+    casa.textContent = nome(i) ? `${SETAS_JOY[i]} ${nome(i)}` : '';
+    casa.classList.toggle('ativa', i >= 0 && i === dir);
+    return casa;
+  }), Object.assign(document.createElement('p'), { textContent: legenda(c) }));
+}
+// A direção vem do firmware, um quadro depois do gesto. Com o stick seguro, a dica volta se a troca
+// do nome do acorde refez o layout e a escondeu.
+function atualizarDicaJoy() {
+  const s = [...dedos.values()].find((s) => s.c.t === 'joy');
+  if (s && dica.hidden) mostrarDica(s.c, s.x, s.y, !s.mouse);
+  else if (dicaJoy && !dica.hidden) preencherDica(dicaJoy.c, dicaJoy.toque);
+}
+function mostrarDica(c, x, y, toque = false) {
   if(typeof palco!=='undefined' && palco.ativo){dica.hidden=true;return;}
   dica.hidden = !c;
   canvas.style.cursor = c ? 'pointer' : '';
   if (!c) return;
-  dica.textContent = legenda(c);
+  preencherDica(c, toque);
   // Mede apenas no evento de entrada; o loop de render não consulta layout.
   const medida=dica.getBoundingClientRect(),b=retanguloAparelho;
-  const posicoes=[[x+14,y+18],[b.right+12,y],[b.left-medida.width-12,y],[x,b.bottom+12],[x,b.top-medida.height-12]];
+  const posicoes=[[x+14,y+18],[b.right+12,y],[b.left-medida.width-12,y],...[0,.25,.5,.75,1].map(f=>[x-medida.width*f,b.bottom+12]),[x,b.top-medida.height-12]];
   for(const [px,py] of posicoes){
     const left=Math.max(8,Math.min(px,janela.w-medida.width-8)),top=Math.max(8,Math.min(py,janela.h-medida.height-8));
     const right=left+medida.width,bottom=top+medida.height;
@@ -138,18 +172,19 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!c) { if (e.pointerType !== 'mouse') e.stopImmediatePropagation(); return; }
   e.stopImmediatePropagation(); e.preventDefault(); canvas.setPointerCapture(e.pointerId); powerOn();
   const center = c.t === 'enc' ? projetar('knob_encoder') : c.t === 'joy' ? projetar('ky023') : { x: 0, y: 0 };
-  const s = { c, x0: e.clientX, y0: e.clientY, center, inicio: performance.now(), moved: 0, mouse: e.pointerType === 'mouse', acc: 0, a: Math.atan2(e.clientY - center.y, e.clientX - center.x) };
+  const s = { c, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, center, inicio: performance.now(), moved: 0, mouse: e.pointerType === 'mouse', acc: 0, a: Math.atan2(e.clientY - center.y, e.clientX - center.x) };
   dedos.set(e.pointerId, s);
   if (c.t === 'key' || c.t === 'fn') pressionar({ t: c.t, i: c.i }, e.pointerId, true);
   if (c.t === 'enc') {
     const push = () => { s.pushed = true; pressionar({ t: 'encsw' }, e.pointerId, true); };
     if (s.mouse) push(); else s.timer = setTimeout(() => { if (s.moved <= 8) push(); }, 300);
   }
-  mostrarDica(c, e.clientX, e.clientY);
+  mostrarDica(c, e.clientX, e.clientY, !s.mouse);
 }, true);
 canvas.addEventListener('pointermove', (e) => {
   const s = dedos.get(e.pointerId);
   if (!s) { if (e.pointerType === 'mouse') mostrarDica(atingir(e.clientX, e.clientY), e.clientX, e.clientY); return; }
+  s.x = e.clientX; s.y = e.clientY;
   s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.x0, e.clientY - s.y0));
   // Deslizar entre teclas troca de acorde, como um glissando; fora das teclas fica a última.
   if (s.c.t === 'key') {
@@ -177,7 +212,7 @@ canvas.addEventListener('pointermove', (e) => {
     s.acc += Math.atan2(Math.sin(a - s.a), Math.cos(a - s.a)); s.a = a;
     while (Math.abs(s.acc) >= .4) { const d = Math.sign(s.acc); turn(d); s.acc -= d * .4; }
   }
-  mostrarDica(s.c, e.clientX, e.clientY);
+  mostrarDica(s.c, e.clientX, e.clientY, !s.mouse);
 });
 function soltarPonteiro(e) {
   const s = dedos.get(e.pointerId); if (!s) return;
