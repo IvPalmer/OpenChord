@@ -261,7 +261,7 @@ function atualizarEtiquetas(estado) {
   const {w,h,celular:pequeno}=janela, jogando=tocarVisivel();
   for (const r of chamadas) {
     mostrarAnotacao(r,jogando && !pequeno && estado.rotulos>0 && estado.id); if(!r.ativa) continue;
-    projetar(r.nome,0,r.p); ligar(r,r.p,r.lado);
+    r.id==='screen'?projetarBorda(r.nome,r.p):projetar(r.nome,0,r.p); ligar(r,r.p,r.lado);
     r.colchete.style.display='none';
     if(r.id==='buttons' || r.id==='keys') {
       projetar(r.id==='buttons'?'funcao_1':'tecla_6',0,pontoA);
@@ -278,7 +278,7 @@ function atualizarEtiquetas(estado) {
   const nomes=etiquetasDesktop.get(estado.id);
   for(const [nome,r] of rotulos) {
     mostrarAnotacao(r,!pequeno && !jogando && estado.rotulos>0 && nomes.includes(nome) && estado.id);
-    if(r.ativa)projetar(nome,0,r.p);
+    if(r.ativa)nome==='oled'?projetarBorda(nome,r.p):projetar(nome,0,r.p);
   }
   ordemRotulos.sort(ordenarRotulos);
   let y=h*.08,faltam=nomes.length;
