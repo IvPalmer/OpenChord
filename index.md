@@ -1,8 +1,10 @@
-# HiChord: laboratório
+# OpenChord: índice do projeto
 
 Construção da nossa própria versão de um sintetizador de acordes de bolso, com o Pocket Audio
 HiChord como referência de interação. Pesquisa iniciada em 2026-12-15; revisada no mesmo dia com
 a leitura completa do manual, do código do site e dos clones (issue #1).
+
+Apresentação e links do projeto: [README](README.md). Site: https://openchord.grooveops.dev.
 
 **Estado:**
 - A pesquisa está concluída e revisada.
