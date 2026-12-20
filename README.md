@@ -69,6 +69,15 @@ Code comments and most documents are in Portuguese.
 
 Want a feature, or found something broken? [Open an issue](https://github.com/IvPalmer/OpenChord/issues/new), in English or Portuguese.
 
+## License
+
+| What | License |
+| --- | --- |
+| Case and 3D model ([`hardware/`](hardware)), build manual ([`site/manual/`](site/manual)) | [CC BY-SA 4.0](hardware/LICENSE) |
+| Everything else: firmware, simulator, website, tools, docs | [MIT](LICENSE) |
+
+You can build, change and sell it. Keep the credit to OpenChord with a link to this repository, and share modified versions of the case and the manual under the same license. Third-party parts keep their own licenses: three.js (MIT) and the fonts (SIL OFL 1.1).
+
 ## Credits
 
 OpenChord is an independent project inspired by the [HiChord](https://hichord.shop) by Pocket Audio. It is not affiliated with them and uses none of their code, art or presets; HiChord is their trademark.
