@@ -210,7 +210,7 @@ Fio 26 AWG de silicone, Ø1,4 (não verificado), 1,54 mm²; ocupação do feixe 
 
 | Feixe | Fios | Área pedida | Onde passa | Área livre |
 | --- | --- | --- | --- | --- |
-| Joystick → placa perfurada (VRx, VRy, SW, 3V3, GND) | 5 | 15,4 mm² | pinos para a frente, junto da parede (`fios_joystick`), x 24,35–39,5, y 0,5–5,4, z 13,2–15, acima do TDA1308 | 8,8 mm² de seção |
+| Joystick → placa perfurada (VRx, VRy, SW, 3V3, GND) | 5 | 15,4 mm² | pinos para a frente, junto da parede (`fios_joystick`), x 24,35–39,5, y 0,5–5,4, z 7,95–15, acima do TDA1308 | 34,5 mm² de seção |
 | Placa perfurada → multiplexador (7 teclas e o clique em C0–C6 e C15, 3V3, GND, VRx e VRy) | 17 | 52,3 mm² | descida atrás da placa perfurada (`fios_bloco_descida`), x 34,48–52,08, sobre o multiplexador | 70 mm² em planta |
 | Tampa → header (OLED 4, funções 5, encoder 5, alto-falante 2) | 16 | 49,3 mm² | faixa sob as funções (`fios_tampa_faixa`), x 28,5–61,38, y 81,16–112,41, z 14–15,7 | 53 mm² de seção |
 | Multiplexador → header (S0–S3, SIG, 3V3, GND, VRx, VRy) | 9 | 27,7 mm² | pelo fundo, por cima da borda esquerda da DEV-KIT (sem canal modelado) | — |
@@ -280,7 +280,7 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 - chave: x[-6.0, 18.5] y[73.5, 89.8] z[2.3, 18.6]
 - jack_audio: x[10.0, 21.5] y[99.5, 118.4] z[2.0, 12.0]
 - jack_midi: x[23.5, 35.0] y[99.5, 118.4] z[2.0, 12.0]
-- tda1308: x[33.5, 53.5] y[2.0, 22.0] z[2.6, 11.2]
+- tda1308: x[33.5, 53.5] y[2.0, 22.0] z[2.6, 6.0]
 - pcm5102: x[32.4, 64.0] y[30.5, 49.0] z[2.6, 9.2]
 - lipo: x[65.8, 132.8] y[2.5, 42.5] z[-0.0, 12.0]
 - mux: x[34.5, 52.1] y[57.0, 97.5] z[2.6, 9.2]
@@ -289,7 +289,7 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 - alto_falante: x[8.4, 28.4] y[70.5, 108.5] z[21.3, 28.1]
 - trava_usb_carga: x[14.0, 22.0] y[36.9, 55.1] z[4.2, 6.6]
 - trava_pcm: x[35.9, 43.9] y[47.4, 55.7] z[4.2, 6.6]
-- trava_tda: x[32.5, 40.5] y[20.4, 30.8] z[3.0, 6.6]
+- trava_tda: x[32.5, 40.5] y[20.8, 30.8] z[3.0, 6.6]
 - trava_lipo_1: x[57.6, 72.3] y[5.0, 13.0] z[9.0, 14.6]
 - trava_lipo_2: x[128.3, 142.8] y[26.0, 34.0] z[9.0, 14.6]
 - bandeja_funcoes: x[30.9, 96.7] y[82.3, 110.8] z[17.5, 21.9]

@@ -6,7 +6,11 @@ Python; as imagens ficam no git porque o build do site não tem Blender.
 | Arquivo | O que é |
 | --- | --- |
 | `conteudo.py` | Todo o texto, em pares (pt, en): passos, lista de peças, medições |
-| `fios.py` | A fiação, fio a fio: esquemas, listas de marcar, verso da placa e mapa do conector. `python3 fios.py` confere com `pinagem.py` |
+| `fios.py` | As 80 ligações: peça e nome impresso no terminal, nas duas pontas. `python3 fios.py` confere com `pinagem.py` |
+| `pecas.py` | Cada peça desenhada em escala a partir das fotos dos produtos, com a posição de cada pino |
+| `rotas.py` | Onde cada peça fica em cada diagrama e o caminho de cada fio. `python3 rotas.py [ids]` recalcula `rotas.json` (≈ 2,5 min) e é obrigatório depois de mexer em ligação, peça ou posição: o build recusa caminhos velhos |
+| `test_fios.py` | Confere o resultado sem usar o roteador: pino a pino, sem fio por cima de fio (roda em `make test`) |
+| `contorno.py` | Contorno da placa perfurada |
 | `cenas.json` | Uma cena por imagem: o que aparece, o que está afastado, câmera, pontos numerados, guias e cotas (mm do CAD) |
 | `build_manual.py` | Gera a página e o molde 1:1 da placa perfurada; recusa legenda que não bate com os pontos |
 | `manual.html` | Estrutura, estilo e script da página |
@@ -27,5 +31,6 @@ O contorno do molde está em `molde()` e a pinagem vem de `hardware/cad/pinagem.
 ## A conferir com as peças na mão
 
 - Medidas dos furos e bordas que os suportes usam: tabela em `docs/medicoes.md`.
-- Nomes e ordem dos terminais do TDA1308, do MH-CD42 e da tela: seguir a serigrafia.
+- Nomes e ordem dos terminais: os desenhos seguem as fotos dos anúncios; se a placa entregue for outra, corrigir `pecas.py`.
+- Terminais do PJ-324: posição do desenho XKB PJ-324M0 (ponta 5, chave da ponta 4, anel 2, corpo 1); confirmar com plugue e multímetro.
 - Alimentação do GY-PCM5102 pelo VIN em 5 V e as quatro pontes de solda do verso (1 = L, 2 = L, 3 = H, 4 = L).

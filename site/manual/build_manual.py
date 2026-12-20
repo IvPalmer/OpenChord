@@ -3,6 +3,7 @@
 uso: build_manual.py <pasta de saída>"""
 import html
 import json
+import re
 import pathlib
 import shutil
 import sys
@@ -11,6 +12,8 @@ AQUI = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(AQUI))
 import conteudo as C  # noqa: E402
 import fios as F  # noqa: E402
+import pecas as Q  # noqa: E402
+import rotas as R  # noqa: E402
 
 saida = pathlib.Path(sys.argv[1])
 pontos = json.loads((AQUI / 'img/pontos.json').read_text(encoding='utf-8'))
@@ -56,9 +59,7 @@ def figura(cena, alt, rotulos=(), cotas=(), preguica=True):
 
 
 # ---- esquemas -------------------------------------------------------------------------------------------------------
-# contorno da placa perfurada (mm), a partir do canto da frente à esquerda
-CONTORNO = [(17.98, 2.7), (17.98, 0), (25.98, 0), (25.98, 2.7), (71.78, 2.7), (71.78, 0), (79.78, 0), (79.78, 2.7), (95.66, 2.7), (95.66, 50.95), (85.08, 50.95),
-            (85.08, 71.06), (51.48, 71.06), (51.48, 77.76), (43.48, 77.76), (43.48, 71.06), (31.48, 71.06), (31.48, 77.76), (23.48, 77.76), (23.48, 71.06), (0, 71.06), (0, 2.7)]
+from contorno import CONTORNO  # noqa: E402
 
 
 def molde():
@@ -91,12 +92,45 @@ def extra(k):
     if k == 'impressao':
         li = ''.join(f'<tr><th>{t(n)}</th><td>{a}</td><td>{g}</td></tr>' for n, a, g in C.PLACAS)
         return f'<table><thead><tr><th>{t(("placa de impressão", "print plate"))}</th><th>{t(("tempo", "time"))}</th><th>PLA</th></tr></thead><tbody>{li}</tbody></table><p class="miudo">{t(("Tempos do fatiador para a Bambu Lab A1.", "Slicer estimates for a Bambu Lab A1."))}</p>'
-    if k == 'mapa':
-        return ''
     if k == 'medicoes':
         li = ''.join(f'<li><label><input type="checkbox" data-k="m{i}"><span>{t(a)}</span><em>{t(b)}</em></label></li>' for i, (a, b) in enumerate(C.MEDICOES))
         return f'<ul class="conf">{li}</ul><p class="miudo">{t(("Um apito curto que para sozinho é capacitor carregando; curto é o apito que continua.", "A brief beep that stops is a capacitor charging; a short keeps beeping."))}</p>'
     return ''
+
+
+ROTAS = R.ler()
+CORTE = f'<clipPath id="corte"><rect x="-60" y="-20" width="1400" height="{R.CORTE + 20}"/></clipPath>'
+TITULOS = {'verso': ("As ligações desta placa", "This board’s own links"), 'tudo': ("O diagrama completo", "The complete diagram")}
+
+
+def diagrama(d):
+    """Um desenho com as peças e os fios, o botão que passa fio por fio e as duas lupas com o ponto de cada solda."""
+    corpo, v, dados = R.verso() if d == 'verso' else R.desenhar(d, ROTAS[d])
+    n = len(dados)
+    # os nomes ficam fora do <g> que as lupas repetem: num <use> o navegador não aplica a troca de idioma e sairiam os dois
+    nomes = ''.join(re.findall(r'<text class="nome".*?</text>', corpo))
+    corpo = re.sub(r'<text class="nome".*?</text>', '', corpo)
+    dados = json.dumps(dados, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    zoom = f'<button type="button" data-z="-1" aria-label="Zoom out">−</button><button type="button" data-z="1" aria-label="Zoom in">+</button>'
+    sai = f'<a class="acao" href="manual/fiacao-pt.svg" target="_blank" rel="noopener" lang="pt-BR">Abrir sozinho, para imprimir</a><a class="acao" href="manual/fiacao-en.svg" target="_blank" rel="noopener" lang="en">Open on its own, to print</a>' if d == 'tudo' else ''
+    lupa = lambda q: f'<div class="lupa" data-q="{q}"><svg viewBox="0 0 10 10" aria-hidden="true"><use href="#g-{d}"/><circle r="17"/></svg><p><strong></strong><span></span></p></div>'  # noqa: E731
+    h = f'<h4>{t(TITULOS[d])}</h4>' if d in TITULOS else ''
+    return (f'<div class="dia" id="dia-{d}" data-w="{v[2]}">{h}<div class="barra"><button type="button" data-p="-1" aria-label="Previous wire">←</button>'
+            f'<p class="conta" aria-live="polite"><b>{n}</b> {t(("ligações. Use as setas para ver uma de cada vez, ou toque em um fio.", "connections. Use the arrows to see one at a time, or tap a wire."))}</p>'
+            f'<button type="button" data-p="1" aria-label="Next wire">→</button></div>'
+            f'<div class="ficha" hidden><p class="qual"><i></i><span></span></p>{lupa("a")}{lupa("b")}<div class="fim"><label class="feito"><input type="checkbox"><span>{t(("Soldado", "Soldered"))}</span></label>'
+            f'<button type="button" class="todos">{t(("Ver todos os fios", "Show all wires"))}</button></div></div>'
+            f'<div class="rola"><svg viewBox="{v[0]} {v[1]} {v[2]} {v[3]}" role="img" aria-label="Wiring diagram"><g id="g-{d}">{corpo}</g>{nomes}</svg></div>'
+            f'<div class="pe"><span class="zoom">{zoom}</span>{sai}</div><script type="application/json">{dados}</script></div>')
+
+
+def solto(l):
+    """O diagrama completo em um arquivo só, para abrir em tela cheia ou imprimir."""
+    corpo, v, _ = R.desenhar('tudo', ROTAS['tudo'])
+    css = ('svg{--ground:#ece3d3}text{font-family:"Overpass Mono",ui-monospace,Menlo,monospace}.nome{font-family:Sora,system-ui,sans-serif;font-weight:700;text-anchor:middle;fill:#0c0b0b}'
+           '.f path{fill:none;stroke-linejoin:round}.f .h{stroke:#ece3d3;stroke-width:14}.f .t{stroke:none}' + ('[lang=en]' if l == 'pt' else '[lang=pt-BR]') + '{display:none}')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{v[0]} {v[1]} {v[2]} {v[3]}"><style>{css}</style><defs>{Q.DEFS}</defs>'
+            f'<rect x="{v[0]}" y="{v[1]}" width="{v[2]}" height="{v[3]}" fill="#ece3d3"/>{corpo}</svg>')
 
 
 def passo(i, p):
@@ -107,9 +141,7 @@ def passo(i, p):
     det = f'<div class="det">{det}</div>' if det else ''
     av = ''.join(f'<p class="aviso">{t(v)}</p>' for v in p.get('a', ()))
     ex = p.get('extra')
-    fora = ''.join(F.placa(CONTORNO) if g == 'verso' else F.grupo(g) for g in p.get('fios', ()))
-    if ex == 'mapa':
-        fora = f'<div class="mapa"><h4>{t(("O conector de 40 pinos", "The 40-pin header"))}</h4><p>{t(("Visto por cima, com o pino 1 no canto. O número no círculo é o pino; o selo ao lado é o fio.", "Seen from above, pin 1 in the corner. The number in the circle is the pin; the badge beside it is the wire."))}</p>{F.mapa()}</div>'
+    fora = ''.join(diagrama(d) for d in p.get('dia', ()))
     fora = f'<div class="largo">{fora}</div>' if fora else ''
     img = f'<div class="img">{figura(p["cena"], p["t"], p["l"], cotas)}{leg}{det}</div>' if p['cena'] else ''
     return (f'<article id="{p["id"]}" class="passo{"" if img else " sem-img"}"><header><span class="num">{i}</span><h3>{t(p["t"])}</h3></header>{img}'
@@ -134,8 +166,11 @@ ab = tuple(x.format(n=i) for x in C.ABERTURA)
 expl = [("capas das teclas", "key caps"), "knob", ("tampa", "lid"), ("tela", "screen"), ("chaves", "switches"), "DEV-KIT", ("bateria", "battery"), ("caixa", "case")]
 
 pagina = (AQUI / 'manual.html').read_text(encoding='utf-8')
+usados = [d for p in PASSOS for d in p.get('dia', ())]
+if sorted(usados) != sorted([*R.DIAGRAMAS, 'verso']):
+    sys.exit(f'diagramas: cada um tem de aparecer em um passo, e só um: {usados}')
 for k, v in {
-    '<!--TITULO-->': t(C.TITULO), '<!--ABERTURA-->': t(ab, 'p'), '<!--AVISO-->': t(C.AVISO, 'p'), '<!--CAPA-->': figura('capa', C.TITULO, preguica=False),
+    '<!--DEFS-->': Q.DEFS + CORTE, '<!--TITULO-->': t(C.TITULO), '<!--ABERTURA-->': t(ab, 'p'), '<!--AVISO-->': t(C.AVISO, 'p'), '<!--CAPA-->': figura('capa', C.TITULO, preguica=False),
     '<!--INDICE-->': ''.join(indice), '<!--PECAS-->': pecas, '<!--SEGURANCA-->': seg, '<!--PASSOS-->': ''.join(corpo),
     '<!--EXPLODIDO-->': figura('explodido', ("O aparelho aberto em camadas", "The instrument opened into layers"), expl) + '<ol class="leg">' + ''.join(f'<li><b>{j + 1}</b>{t(v)}</li>' for j, v in enumerate(expl)) + '</ol>',
 }.items():
@@ -145,9 +180,8 @@ for k, v in {
 (saida / 'manual').mkdir(parents=True, exist_ok=True)
 (saida / 'manual.html').write_text(pagina, encoding='utf-8')
 (saida / 'manual/molde-placa.svg').write_text(molde(), encoding='utf-8')
-for g in ('verso', *F.NUM):  # nenhum esquema pode ficar fora do manual
-    if sum(g in p.get('fios', ()) for p in PASSOS) != 1:
-        sys.exit(f'fios: o grupo {g} tem de aparecer em um passo, e só um')
+for l in ('pt', 'en'):
+    (saida / f'manual/fiacao-{l}.svg').write_text(solto(l), encoding='utf-8')
 usadas = {'capa', 'explodido'} | {p['cena'] for p in PASSOS if p['cena']} | {c for p in PASSOS for c, _ in p.get('det', ())}
 for c in usadas:
     shutil.copyfile(AQUI / f'img/{c}.webp', saida / f'manual/{c}.webp')

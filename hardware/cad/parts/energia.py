@@ -43,7 +43,7 @@ LP_SWELL = SLP.d("FOLGA_INCHACO", 1.0, "dnk", "folga reservada para inchaço/tol
 
 def mhcd42() -> Part:
     p = Part("mhcd42", SCD)
-    p.add("pcb", box(CD_L, CD_W, CD_T), "pcb_blue")
+    p.add("pcb", box(CD_L, CD_W, CD_T), "pcb_black")
     p.add("indutor", box(6.0, 6.0, CD_H - CD_T, 6.5, 5.0, CD_T), "ic")
     p.add("chip", box(3.0, 3.0, 1.0, 14.0, 6.0, CD_T), "ic")
     p.add("botao", box(4.0, 3.5, 2.0, CD_BTN_X - 2.0, CD_W - 2.5, CD_T), "plastic_white")
