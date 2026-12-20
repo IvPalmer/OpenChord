@@ -20,3 +20,5 @@ sintetizador de bolso da Pocket Audio que toca acordes. Responda em português.
 - Compras de componentes são decisão dele: liste com links e preços, mas não compre.
 - Versionamento: repo público desde 2026-12-20 `IvPalmer/OpenChord` (este diretório; chamava `IvPalmer/hichord` até 2026-12-16, e o GitHub redireciona o nome antigo), por branch + PR. Pesquisa em
   `docs/research/`, planos em `docs/plans/`, mapa em `index.md`.
+- **Licenças (2026-12-20, decisão do Palmer):** `hardware/` e `site/manual/` em CC BY-SA 4.0; o resto em MIT.
+  Código ou arte de terceiros só entra se a licença dele permitir, com o aviso junto.
