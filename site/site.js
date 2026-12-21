@@ -145,6 +145,23 @@ cena.remove(aparelho);
 pivo.add(aparelho);
 cena.add(pivo);
 aparelho.position.set(-cfg.externo[0] / 2, -cfg.externo[1] / 2, 0);
+// O 3D não projeta sombras: pela folga entre a capa e o furo da tampa o interior aparecia iluminado.
+// Um anel escuro logo abaixo da tampa faz o papel da sombra, só com a caixa fechada.
+const sombraJoy = (() => {
+  const c = objetos.get('ky023').grupo.userData.capa, tampa = objetos.get('tampa').grupo;
+  let topo = -Infinity, furo = Infinity;
+  tampa.traverse((m) => {
+    const p = m.geometry?.attributes.position?.array;
+    for (let i = 0; p && i < p.length; i += 3) topo = Math.max(topo, p[i + 2]);
+  });
+  tampa.traverse((m) => {
+    const p = m.geometry?.attributes.position?.array;
+    for (let i = 0; p && i < p.length; i += 3) if (p[i + 2] > topo - .01) furo = Math.min(furo, Math.hypot(p[i] - c.x, p[i + 1] - c.y));
+  });
+  const anel = new THREE.Mesh(new THREE.RingGeometry(c.raio + .1, furo + 1, 64), new THREE.MeshBasicMaterial({ color: '#141413' }));
+  anel.position.set(c.x, c.y, topo - 2.1); anel.visible = false; aparelho.add(anel);
+  return anel;
+})();
 // A silhueta é projetada uma vez; não há passe de sombra durante a animação.
 const sombraCanvas = document.createElement('canvas'); sombraCanvas.width=sombraCanvas.height=256;
 const contexto=sombraCanvas.getContext('2d'); contexto.fillStyle='#000';
