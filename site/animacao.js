@@ -232,6 +232,8 @@ function desenhar(agora){
       }
     }
   }
+  const fechada=n=>{const g=objetos.get(n).grupo;return g.position.lengthSq()<1e-4&&Math.abs(g.quaternion.w)>.99999;};
+  sombraJoy.visible=fechada('tampa')&&fechada('ky023')&&objetos.get('tampa').grupo.children.every(m=>!m.material||m.material.opacity>=.999);
   atualizarPivos();pivo.updateMatrixWorld(true);caixaTotal.makeEmpty();
   for(const item of entradas){item.box.copy(item.o.caixaLocal).applyMatrix4(item.o.grupo.matrixWorld);caixaTotal.union(item.box);}
   const caixaFoco=indice=>{const c=OpenChordMontagem.CENAS[indice];caixaCamera.makeEmpty();

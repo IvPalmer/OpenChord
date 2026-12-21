@@ -422,7 +422,7 @@ const contextoQuadro={
   performance:{now:()=>0,getEntriesByType:()=>[{type:'reload'}]},
   pressionados:new Map(),anguloEncoder:0,joyX:0,joyY:0,direcaoOrbita:null,ajustandoOrbita:false,orbita:{target:new THREE.Vector3()},
   grosseiro:{matches:false},movimentoReduzido:{matches:false},canvas:{style:{},setAttribute(){},removeAttribute(){}},sombra:{material:{},scale:{setScalar(){}}},pendente:false,animacaoExplosao:null,eUsuario:0,
-  solicitar(){},redimensionar(){},atualizarExplosao(){},atualizarPivos(){},iniciarTelaSilenciosa(){},
+  sombraJoy:{visible:false},solicitar(){},redimensionar(){},atualizarExplosao(){},atualizarPivos(){},iniciarTelaSilenciosa(){},
   renderer:{info:{render:{calls:35}},shadowMap:{},setSize(){},setPixelRatio(){},compile(){},setScissorTest(){},clear(){},setScissor(){},render(){rendersTeste++;}},
 };
 contextoQuadro.canvas.getBoundingClientRect=()=>({width:contextoQuadro.largura??1440,height:contextoQuadro.altura??960});
