@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<script>
+// Antes de pintar: idioma salvo, ou o do navegador.
+(() => { let l; try { l = localStorage.getItem('openchord.idioma'); } catch (_) {}
+  document.documentElement.lang = l || (/^pt/i.test(navigator.language) ? 'pt-BR' : 'en'); })();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OpenChord · animated assembly</title>
+<meta name="description" content="Every screw, wire and solder joint of the OpenChord, animated in 3D as you scroll.">
+<link rel="icon" type="image/png" sizes="32x32" href="previa/icone-32.png">
+<style>
+@font-face { font-family:Sora; src:url('fontes/Sora.woff2'); font-weight:400 700; font-display:swap; }
+@font-face { font-family:'Zalando Sans'; src:url('fontes/ZalandoSans.woff2'); font-weight:400 500; font-display:swap; }
+@font-face { font-family:'Overpass Mono'; src:url('fontes/OverpassMono.woff2'); font-weight:300 500; font-display:swap; }
+:root { --ground:#ece3d3; --ink:#0c0b0b; --rust:#853728; --fio:#0c0b0b33; --barra:64px; --col:clamp(320px,30vw,440px); --pe:calc(var(--barra) + env(safe-area-inset-bottom)); color-scheme:light; -webkit-text-size-adjust:100%; }
+* { box-sizing:border-box; }
+html[lang="en"] [lang="pt-BR"], html[lang="pt-BR"] [lang="en"], [hidden] { display:none !important; }
+body { margin:0; background:var(--ground); color:var(--ink); font:18px/1.45 'Zalando Sans',sans-serif; }
+#cena, #veu, #rotulos { position:fixed; left:var(--col); top:0; width:calc(100% - var(--col)); height:calc(100dvh - var(--pe)); }
+#cena { display:block; }
+#veu { background:var(--ground); opacity:0; pointer-events:none; }
+#rotulos { overflow:hidden; pointer-events:none; }
+#rotulos b { position:absolute; left:0; top:0; width:max-content; max-width:240px; font:500 14px/1.3 'Overpass Mono',monospace; background:var(--ground); padding:4px 8px; border:1px solid var(--ink); }
+#rotulos b::after { content:''; position:absolute; top:50%; left:100%; width:20px; border-top:1px solid var(--ink); } #rotulos b.dir::after { left:auto; right:100%; }
+a, button { color:inherit; } button { font:inherit; background:none; border:0; padding:0; cursor:pointer; }
+a { text-decoration-color:var(--rust); text-underline-offset:4px; } a:hover, button:hover { color:var(--rust); }
+:focus-visible { outline:2px solid var(--rust); outline-offset:3px; }
+.mono, .topo, .barra, .conta { font:400 14px/1.4 'Overpass Mono',monospace; }
+.topo { position:fixed; z-index:5; top:0; right:0; display:flex; gap:18px; align-items:center; padding:0 20px; background:var(--ground); }
+.topo a, .topo button { min-height:44px; display:inline-flex; align-items:center; } #ler { font:400 15px 'Overpass Mono',monospace; display:inline-flex; align-items:center; min-height:44px; margin-top:auto; }
+.topo [aria-pressed="true"] { text-decoration:underline; text-decoration-color:var(--rust); text-underline-offset:6px; }
+#painel { position:fixed; z-index:2; left:0; top:0; width:var(--col); height:calc(100dvh - var(--pe)); overflow:auto; padding:28px 28px 12px; background:var(--ground); border-right:1px solid var(--fio); display:flex; flex-direction:column; }
+#num { display:block; font:700 60px/1 Sora,sans-serif; letter-spacing:-.05em; color:var(--rust); }
+h1 { font:700 24px/1.12 Sora,sans-serif; letter-spacing:-.03em; margin:4px 0 4px; text-wrap:balance; } .conta { margin:0 0 14px; }
+#texto { margin:0; text-wrap:pretty; font-size:19px; min-height:4.35em; } #texto.aviso { color:var(--rust); border-block:1px solid var(--rust); padding:10px 0; }
+#ficha { margin-top:16px; } #ficha > i { display:block; height:6px; margin-bottom:12px; border-radius:3px; box-shadow:inset 0 0 0 1px #0003; }
+.lupas { display:grid; grid-template-columns:1fr 1fr; gap:14px; } .lupa { opacity:.55; } .lupa.agora { opacity:1; }
+.lupa svg { display:block; width:100%; aspect-ratio:4/3; background:#fff8ed; border:1px solid var(--fio); font-family:ui-monospace,Menlo,Consolas,monospace; } .lupa.agora svg { border-color:var(--rust); box-shadow:0 0 0 1px var(--rust); }
+.lupa circle.alvo { fill:none; stroke:var(--rust); stroke-width:5; }
+.lupa strong { display:block; font:500 14px/1.25 'Overpass Mono',monospace; margin-top:7px; } .lupa span { font:400 14px/1.25 'Overpass Mono',monospace; }
+#medidor { margin-top:16px; background:var(--ink); color:var(--ground); padding:14px 18px; } #medidor output { font:500 24px/1.25 'Overpass Mono',monospace; }
+.barra { position:fixed; z-index:3; left:0; right:0; bottom:0; height:var(--pe); padding:0 24px env(safe-area-inset-bottom); display:flex; align-items:center; gap:10px; background:var(--ground); border-top:1px solid var(--fio); }
+.barra button { min-width:44px; height:44px; display:grid; place-items:center; } .barra svg { width:22px; height:22px; fill:currentColor; }
+#tocar { width:48px; height:48px; border-radius:50%; background:var(--rust); color:#fff8ed; } #tocar:hover { background:var(--ink); color:#fff8ed; } #tocar.on .t, #tocar:not(.on) .p { display:none; }
+#linha { position:relative; flex:1; height:44px; cursor:pointer; touch-action:none; } #linha::before, #feito { content:''; position:absolute; left:0; right:0; top:20px; height:4px; background:var(--fio); } #feito { background:var(--rust); transform-origin:0 0; transform:scaleX(0); }
+#marcas i { position:absolute; top:14px; height:16px; border-left:1px solid var(--ink); opacity:.45; } #tempo { min-width:104px; text-align:right; font-variant-numeric:tabular-nums; }
+#menu { position:fixed; z-index:4; right:0; top:0; bottom:0; width:min(400px,100vw); overflow:auto; background:var(--ground); border-left:1px solid var(--ink); padding:64px 24px 90px; }
+#menu h2 { font:700 18px/1.2 Sora,sans-serif; letter-spacing:-.02em; margin:22px 0 6px; } #menu a { display:grid; grid-template-columns:36px 1fr; min-height:40px; align-items:center; text-decoration:none; } #menu a b { font:400 14px 'Overpass Mono',monospace; color:var(--rust); } #menu a[aria-current] { text-decoration:underline; text-decoration-color:var(--rust); }
+#falha { position:fixed; inset:0; display:grid; place-content:center; padding:24px; text-align:center; background:var(--ground); z-index:7; }
+#painel > * { flex-shrink:0; }
+@media (max-height:500px) { #painel { padding:12px 16px 8px; } #num { font-size:34px; } h1 { font-size:18px; } .conta { margin-bottom:6px; } #texto { font-size:16px; min-height:0; } #ficha, #medidor { margin-top:8px; } }
+@media (max-width:860px) and (orientation:portrait) {
+  :root { --alt:264px; } #cena, #veu, #rotulos { left:0; width:100%; height:calc(100dvh - var(--pe) - var(--alt)); }
+  .topo { padding:0 14px; gap:16px; } #painel { left:0; right:0; top:auto; bottom:var(--pe); width:auto; height:var(--alt); padding:12px 16px; border-right:0; border-top:1px solid var(--fio); display:grid; grid-template-columns:auto 1fr; grid-auto-rows:max-content; column-gap:12px; align-content:start; }
+  #num { font-size:34px; grid-row:1 / 3; } h1 { font-size:17px; margin:0; } .conta { margin:0 0 6px; font-size:13px; } #texto { grid-column:1 / -1; font-size:16px; line-height:1.35; min-height:0; } #ficha, #medidor { grid-column:1 / -1; margin-top:8px; } #medidor { padding:8px 12px; } #medidor output { font-size:18px; }
+  #ficha > i { height:4px; margin-bottom:8px; } #ler { grid-column:1 / -1; min-height:36px; font-size:13px; } #ficha:not([hidden]) ~ #ler { display:none; } .lupa { display:grid; grid-template-columns:80px 1fr; column-gap:8px; align-items:start; } .lupa svg { grid-row:1 / 3; } .lupa strong { font-size:12.5px; margin:0; } .lupa span { display:none; } .barra { padding-left:10px; padding-right:12px; gap:4px; } #tempo { min-width:0; font-size:12px; } #vel { min-width:38px; } #marcas { display:none; } #rotulos b { font-size:12.5px; max-width:150px; }
+}
+@media (prefers-reduced-motion:reduce) { #tocar, #vel { display:none; } }
+</style>
+</head>
+<body>
+<canvas id="cena" role="img" aria-label="3D assembly animation"></canvas>
+<div id="rotulos" aria-hidden="true"></div><div id="veu"></div>
+<nav class="topo"><button type="button" data-l="pt-BR" aria-label="Português">PT</button><button type="button" data-l="en" aria-label="English">EN</button>
+<button type="button" id="passos" aria-expanded="false" aria-controls="menu"><span lang="pt-BR">Passos</span><span lang="en">Steps</span></button></nav>
+<main id="painel"><span id="num"></span><h1 id="titulo"></h1><p class="conta" id="conta"></p><p id="texto"></p>
+<div id="ficha" hidden><i></i><div class="lupas"><div class="lupa"><svg aria-hidden="true"><g></g><circle class="alvo" r="16"/></svg><strong></strong><span></span></div><div class="lupa"><svg aria-hidden="true"><g></g><circle class="alvo" r="16"/></svg><strong></strong><span></span></div></div></div>
+<div id="medidor" hidden><output></output></div>
+<a href="manual.html" id="ler"><span lang="pt-BR">Ler este passo no manual</span><span lang="en">Read this step in the manual</span></a></main>
+<div class="barra"><button type="button" id="antes" aria-label="Previous scene"><svg viewBox="0 0 24 24"><path d="M5 4h3v16H5zM20 4v16L9 12z"/></svg></button><button type="button" id="tocar" aria-label="Play" aria-pressed="false"><svg class="t" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg><svg class="p" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><button type="button" id="depois" aria-label="Next scene"><svg viewBox="0 0 24 24"><path d="M16 4h3v16h-3zM4 4v16l11-8z"/></svg></button><button type="button" id="vel" aria-label="Speed">1×</button>
+<div id="linha" role="slider" tabindex="0" aria-label="Time" aria-valuemin="0"><div id="marcas"></div><div id="feito"></div></div><span id="tempo"></span></div>
+<nav id="menu" aria-label="Steps" hidden></nav>
+<div id="falha" hidden><p><span lang="pt-BR">Este navegador não abriu a cena 3D. Siga pelo <a href="manual.html">manual ilustrado</a>.</span><span lang="en">This browser could not open the 3D scene. Use the <a href="manual.html">illustrated manual</a>.</span></p></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><!--DEFS--></defs></svg>
+<script>addEventListener('error', () => { if (!document.body.classList.contains('pronto')) document.getElementById('falha').hidden = false; });</script>
+<script src="passo/three.js"></script>
+<script src="passo/dados.js"></script>
+<script src="passo/cena.js"></script>
+</body>
+</html>

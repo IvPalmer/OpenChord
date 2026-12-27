@@ -9,13 +9,13 @@ for(const nome of ['index.html','presentation.html','simulator.html','visualizad
 const html=ler('index.html');
 assert(html.includes('property="og:image" content="https://openchord.grooveops.dev/previa/og.png"'));
 for(const id of ['presentation','simulator','3d','build']) assert(html.includes(`id="tab-${id}"`) && html.includes(`data-page="${id}"`));
-for(const nome of ['presentation.html','simulator.html','visualizador.html','manual.html']) assert(ler(nome).includes('<script src="artefato_ponte.js"></script>'));
+for(const nome of ['presentation.html','simulator.html','visualizador.html','manual.html','passo-a-passo.html']) assert(ler(nome).includes('<script src="artefato_ponte.js"></script>'));
 assert(ler('simulator.html').includes('class="tema-artefato"'));
 assert(ler('simulator.html').includes('id="painel-synth"'));
 assert(ler('visualizador.html').includes('JSON.stringify({ tipo: "openchord.cores", ...cores })'));
 // O site, inclusive seu único rAF, permanece idêntico salvo a ponte de encerramento.
 assert.equal(ler('presentation.html').replace('\n<script src="artefato_ponte.js"></script>',''),fs.readFileSync(path.resolve(__dirname,'../build/site/index.html'),'utf8'));
-for(const nome of ['index.html','presentation.html','simulator.html','visualizador.html','manual.html','artefato.css']) {
+for(const nome of ['index.html','presentation.html','simulator.html','visualizador.html','manual.html','passo-a-passo.html','artefato.css']) {
   for(const m of ler(nome).matchAll(/(?:src|href)="([^"#]+)"|url\(['"]?([^)'"\s]+)/g)) {
     const ref=m[1]||m[2];if(/^(data:|blob:)/.test(ref))continue;
     if(ref.startsWith('#')) { assert(ler(nome).includes(`id="${ref.slice(1)}"`),`${nome}: ${ref}`); continue; }

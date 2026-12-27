@@ -12,6 +12,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8010", "--bind", "127.0.0.1", "-d", "build/site"],
       "port": 8010
+    },
+    {
+      "name": "artefato",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8020", "--bind", "127.0.0.1", "-d", "build/artefato"],
+      "port": 8020
     }
   ]
 }

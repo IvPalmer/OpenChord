@@ -146,6 +146,7 @@ def passo(i, p):
     img = f'<div class="img">{figura(p["cena"], p["t"], p["l"], cotas)}{leg}{det}</div>' if p['cena'] else ''
     return (f'<article id="{p["id"]}" class="passo{"" if img else " sem-img"}"><header><span class="num">{i}</span><h3>{t(p["t"])}</h3></header>{img}'
             f'<div class="txt">{"".join(t(x, "p") for x in p["x"])}{extra(ex)}{av}'
+            f'<p><a class="acao" href="passo-a-passo.html#{p["id"]}">{t(("Ver este passo animado", "Watch this step animated"))}</a></p>'
             f'<label class="feito"><input type="checkbox" data-k="{p["id"]}"><span>{t(("Passo feito", "Step done"))}</span></label></div>{fora}</article>')
 
 
