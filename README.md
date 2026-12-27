@@ -28,7 +28,7 @@ Seven keys play the seven chords of a scale. A joystick bends each one into a 7t
 
 <a href="https://openchord.grooveops.dev/#build"><img src="site/manual/img/explodido.webp" alt="Exploded view of the OpenChord, every part separated" width="640"></a>
 
-The [build manual](https://openchord.grooveops.dev/#build) goes from the printer to the first chord in 29 illustrated steps, in English and Portuguese. It shows all 80 wires one at a time, from pin to pin, and there is a [printable wiring diagram](https://openchord.grooveops.dev/manual/fiacao-en.svg).
+The [animated build](https://openchord.grooveops.dev/passo-a-passo.html) shows every screw, wire and solder joint in 3D as you scroll. The [build manual](https://openchord.grooveops.dev/#build) goes from the printer to the first chord in 29 illustrated steps, in English and Portuguese. It shows all 80 wires one at a time, from pin to pin, and there is a [printable wiring diagram](https://openchord.grooveops.dev/manual/fiacao-en.svg).
 
 | Part | Used here |
 | --- | --- |

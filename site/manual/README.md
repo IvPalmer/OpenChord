@@ -16,6 +16,22 @@ Python; as imagens ficam no git porque o build do site não tem Blender.
 | `manual.html` | Estrutura, estilo e script da página |
 | `exportar.py`, `cena.py`, `converter.py` | CAD → malhas → Blender → `img/` |
 
+## A montagem animada (`passo/`)
+
+`passo-a-passo.html` mostra a montagem inteira em 3D, movida pela rolagem ou pelo play: 595 cenas curtas, uma por peça,
+porca, parafuso, furo, ponta de fio e ponto de solda (252).
+
+| Arquivo | O que é |
+| --- | --- |
+| `passo/roteiro.py` | A ordem e o movimento de cada cena. O texto vem de `conteudo.py` e a fiação de `fios.py`; rodar sozinho mostra a contagem |
+| `passo/test_roteiro.py` | Recusa ligação, solda, porca, parafuso, peça ou aviso que falte ou se repita, e terminal fora do pino do CAD (roda em `make test`) |
+| `passo/cad.json`, `passo/exportar.py` | As malhas, uma por peça, e como tirá-las de novo do CAD quando o modelo mudar (≈ 2 min, cadquery) |
+| `passo/cena.js`, `passo/passo.html` | Quem desenha a cena e a página. A tela é função só do tempo, então rolar para trás desfaz a montagem |
+| `passo/build_passo.py` | Junta tudo; o three.js sai do visualizador do CAD |
+
+O caminho dos fios no ar é ilustrativo; pontas, cor, bitola e comprimento são os de `fios.py`. A HW-189 fica fora da
+comparação com o CAD, porque o desenho dela segue a foto do produto.
+
 ## Refazer as imagens
 
 Quando o modelo 3D mudar (na pasta `site/manual`, com `T` sendo uma pasta temporária):

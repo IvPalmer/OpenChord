@@ -43,6 +43,9 @@ try:
     subprocess.run([sys.executable, str(site/'manual/build_manual.py'), str(saida)], check=True)
     manual = (saida/'manual.html').read_text(encoding='utf-8')
     (saida/'manual.html').write_text(manual.replace('<head>', '<head>\n<script src="artefato_ponte.js"></script>', 1), encoding='utf-8')
+    subprocess.run([sys.executable, str(site/'manual/passo/build_passo.py'), str(saida)], check=True)
+    animado = (saida/'passo-a-passo.html').read_text(encoding='utf-8')
+    (saida/'passo-a-passo.html').write_text(animado.replace('<head>', '<head>\n<script src="artefato_ponte.js"></script>', 1), encoding='utf-8')
 except subprocess.CalledProcessError:
     sys.exit('o manual de montagem não foi gerado')
 except OSError as erro:

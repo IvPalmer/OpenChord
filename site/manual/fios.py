@@ -193,7 +193,7 @@ def descrever(f):
     nome = CORES[cor][1]
     if meio:
         o = "capacitor" if 'nF' in meio else "resistor"
-        return (f"{o} de {meio}".capitalize(), f"{meio.replace(',', '.')} {o}")
+        return (f"{o.capitalize()} de {meio}", f"{meio.replace(',', '.')} {o}")
     if f[1] == 'plugue':
         return ("Cabo do próprio alto-falante, só encaixar", "The speaker’s own cable, just plug it in")
     if a == b:

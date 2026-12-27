@@ -179,8 +179,8 @@ PARTES = [
        "Now solder to the DEV-KIT the second end of the wires already in the case: power, USB, multiplexer, joystick, audio converter and MIDI jack. Follow each of those steps’ drawings, or the complete diagram in the “Every wire” step."),
       ("Comece pela fila de dentro do conector, da esquerda para a direita, porque a de fora cobre o acesso. Os nomes estão impressos ao lado dos pinos. A cada fio, meça se ele não encostou no pino vizinho.",
        "Start with the header’s inner row, left to right, because the outer row blocks access to it. The names are printed beside the pins. After each wire, check it does not touch the next pin."),
-      ("Solde também os fios que vão de um módulo a outro: do joystick ao multiplexador, do conversor ao amplificador, do amplificador ao jack do fone e do carregador à chave.",
-       "Also solder the wires that run between modules: joystick to multiplexer, converter to amplifier, amplifier to headphone jack and charger to switch.")],
+      ("Solde também os fios que vão de um módulo a outro: do joystick ao multiplexador, do conversor ao amplificador, do amplificador ao jack do fone e do carregador à chave. Montado, o jack do fone fica com os terminais para baixo: solte a porca, vire-o para soldar e só o ponha de volta depois do último fio da tampa.",
+       "Also solder the wires that run between modules: joystick to multiplexer, converter to amplifier, amplifier to headphone jack and charger to switch. Once mounted, the headphone jack’s terminals face down: undo its nut, turn it over to solder and only put it back after the last lid wire.")],
    l=[("conector de 40 pinos","40-pin header"),("multiplexador","multiplexer"),"MH-CD42",("joystick, sobre a USB-C","joystick, above the USB-C board"),"PCM5102","TDA1308",("liga/desliga","power switch"),("jack 1, fone","jack 1, headphones"),("jack 2, MIDI","jack 2, MIDI"),("bateria","battery")]),
  ]),
  (("A tampa", "The lid"), [

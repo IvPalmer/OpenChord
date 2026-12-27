@@ -29,6 +29,7 @@ CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -fno-exceptions -fno-rtti
 
 test: $(B)/tests/test_core $(B)/tests/test_usb $(B)/tests/ota_device
 	python3 $(ROOT)/site/manual/test_fios.py
+	python3 $(ROOT)/site/manual/passo/test_roteiro.py
 	node $(ROOT)/site/test_palco.js
 	node $(ROOT)/site/test_sim_palco.js
 	node $(ROOT)/site/test_sim_dedos.js
@@ -131,5 +132,5 @@ $(B)/site/index.html: $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site
 artefato: $(B)/artefato/index.html
 	node $(ROOT)/site/test_artefato.js
 
-$(B)/artefato/index.html: $(B)/site/index.html $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site/fontes/* $(ROOT)/site/manual/* $(ROOT)/site/manual/img/*)
+$(B)/artefato/index.html: $(B)/site/index.html $(B)/sim/index.html $(wildcard $(ROOT)/site/* $(ROOT)/site/fontes/* $(ROOT)/site/manual/* $(ROOT)/site/manual/img/* $(ROOT)/site/manual/passo/*)
 	python3 $(ROOT)/site/build_artefato.py $(B)/site $(B)/sim $(ROOT)/site $(B)/artefato
