@@ -65,6 +65,27 @@ for p in R.PASSOS.values():
         assert tuple(a) in ditos, (p['id'], a)
 assert all(isinstance(c['tx'], str) or (len(c['tx']) == 2 and all(c['tx'])) for c in R.cenas)
 
+# Toda solda da placa das teclas cai num furo: da grade ou de 1,5 mm, aberto para o terminal que fica no meio passo.
+fora = set()
+for j in R.juntas:
+    if j['e'] == 'placa' and not R.na_grade(*j['p'][:2]):
+        furo = min((math.dist(j['p'][:2], f[:2]), i) for i, f in enumerate(R.FUROS) if f[2] == 1.5)
+        assert furo[0] < .15, ('solda fora de furo', j['nome'], j['p'])
+        fora.add(furo[1])
+assert len(fora) == 7
+
+# Visão geral: cada peça do CAD está em um item só, com ao menos uma etapa; toda etapa existe.
+G = R.geral()
+itens = [p for g in G['grupos'] for p in g['pecas']]
+assert sorted(e for p in itens for e in p['e']) == sorted(R.E) == sorted(G['sobe'])
+assert len({p['id'] for p in itens}) == len(itens) and not {p['id'] for p in itens} & {'visao-geral'}
+for p in itens:
+    assert p['etapas'] and all(R.cenas[k]['passo'] == q and u and set(u) <= set(p['e']) for q, k, u in p['etapas']), p['id']
+    assert p['qtd'] == len([e for e in p['e'] if not e.endswith('_porca') and e not in ('porca_encoder', 'ky023_capa')]), p['id']
+
+usa = {(p['id'], q): len(u) for p in itens for q, _, u in p['etapas']}
+assert usa['m2x8', 'botoes'] == 4 and usa['m2x10', 'bloco'] == 4 and usa['m2x6', 'devkit'] == 4 and usa['chaves', 'solda'] == 7, usa
+
 # As operações citam coisas que existem e cabem na cena.
 alvos = set(R.TUDO) | set(R.QUADROS) | {'*'}
 for c in R.cenas:
