@@ -179,6 +179,20 @@ def _teclas(cfg, pecas):
         "- **Sem placa de circuito:** cada tecla tem um fio direto até o multiplexador e um fio de GND passa pelas 7 chaves. "
         "Não há resistor nas teclas nem no clique do joystick (pull-up interno do SIG, ligado pelo firmware). Os 4 que ficam "
         "no meio de fios, 2× 100 kΩ (bateria), 10 Ω e 33 Ω (MIDI), encaixam nos berços da borda da frente.", "",
+    ]
+
+
+def _chave(cfg, pecas):
+    zt = cfg.bloco_zt
+    g = tc.geo(zt)
+    fund = []
+    for c_ in (3.2, tc.CURSO, 3.8, tc.MX_CURSO):
+        pc = dict((p.name, p) for _, p in tc.afundar(pecas, c_))
+        caps = [[s for lb, s, _ in pc[f"tecla_{gr}"].items if lb == "capa"][0].BoundingBox() for gr in (1, 2)]
+        saia = min(b.zmin for b in caps) - g.P
+        nota = " (nominal)" if c_ == tc.CURSO else (" (padrão MX, para comparar)" if c_ == tc.MX_CURSO else "")
+        fund.append(f"| {f(c_)}{nota} | {f(round(saia, 2))} | {f(round(caps[0].zmax - zt, 2))} | {f(round(caps[1].zmax - zt, 2))} |")
+    return [
         "## Chave: Redragon Tiger A118L-PC", "",
         "- Compra ainda não confirmada pelo operador.",
         "- **Do vendedor (Amazon B0FQYZDMXK, não verificado):** haste em cruz MX, linear, 3 pinos (sem pinos plásticos de "

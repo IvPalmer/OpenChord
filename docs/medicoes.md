@@ -75,7 +75,6 @@ A tabela sai do registro (`ok=False`), com 110 cotas, sem as 2 da USB-C fechadas
   - GY-PCM5102: vendedores dão de 16 a 24 de largura.
 - **Divergências já conhecidas:**
   - 100 nF: o máximo do Kemet C320 tem 6,6 de altura;
-  - placa perfurada: outro vendedor dá 1,5 de espessura e furo de Ø0,9;
   - fio 26 AWG: de 1,4 a 1,52 conforme a marca;
   - MH-CD42: vendedores dão 25 × 16.
 
@@ -121,9 +120,6 @@ A tabela sai do registro (`ok=False`), com 110 cotas, sem as 2 da USB-C fechadas
 | OLED 1,3" | `oled13.HDR_BACK` | pinos do header saem pelas costas (pré-soldado?) | 1 | sim/não | `hardware/cad/parts/oled13.py` |
 | Gangorra SK4829 (ou SK5093) | `rocker.RECORTE_D` | recorte não publicado para a SK4829 | 15 mm | ± 0,1 | `hardware/cad/parts/painel.py` |
 | Gangorra SK4829 (ou SK5093) | `rocker.FLANGE_T` | espessura do flange | 2 mm | ± 0,3 | `hardware/cad/parts/painel.py` |
-| Placa perfurada 8×12 | `perfboard.T` | espessura não publicada; 1,6 é o FR-4 comum | 1,6 mm | ± 0,3 | `hardware/cad/parts/painel.py` |
-| Placa perfurada 8×12 | `perfboard.FUROS_X` | 42 furos ao longo dos 120 (campo de 41 × 2,54 = 104,1, centrado); a listagem SmartKits não diz | 42 | exato | `hardware/cad/parts/painel.py` |
-| Placa perfurada 8×12 | `perfboard.FURO_D` | furo não publicado; ≈1,0 é o comum | 1 mm | ± 0,1 | `hardware/cad/parts/painel.py` |
 | Resistor 33 Ω 3 W (SK6060) | `resistor_3w.CORPO_L` | CFR-3WS no máximo (15,5 + 1,0); o SK6060 (OEM) não publica medidas | 16,5 mm | ± 0,3 | `hardware/cad/parts/painel.py` |
 | Resistor 33 Ω 3 W (SK6060) | `resistor_3w.CORPO_D` | CFR-3WS no máximo (5,0 + 0,5); idem | 5,5 mm | ± 0,3 | `hardware/cad/parts/painel.py` |
 | Resistor 33 Ω 3 W (SK6060) | `resistor_3w.TERMINAL_D` | CFR-3WS no máximo (0,8 + 0,05); idem | 0,85 mm | ± 0,3 | `hardware/cad/parts/painel.py` |
@@ -159,8 +155,8 @@ A tabela sai do registro (`ok=False`), com 110 cotas, sem as 2 da USB-C fechadas
 | Capas MX impressas | `teclas.CAPA_1U` | base de uma capa MX de 1u, para comparar o canto com o de uma 2u | 18,2 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.HASTE` | topo da haste acima da face de cima da placa: 0,60 pol da PCB menos 0,197 pol da PCB à placa; Redragon: não medido; medir na peça quando chegar | 10,2 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.CARCACA_TOPO` | 11,60 (topo da carcaça acima da base) − 5,00; Cherry: 0,46 − 0,197 pol; Redragon: não medido; medir na peça quando chegar | 6,6 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
-| Redragon A118L-PC | `chave_mx.PLACA_A_PCB` | 5,00 da face de cima da placa à base da carcaça, que assenta na placa perfurada; Cherry: 0,197 +0,012 pol; Redragon: não medido; medir na peça quando chegar | 5 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
-| Redragon A118L-PC | `chave_mx.TERMINAIS` | 0,13 pol abaixo da base; cortados a 1,5 abaixo da placa perfurada; Redragon: não medido; medir na peça quando chegar | 3,3 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
+| Redragon A118L-PC | `chave_mx.PLACA_A_PCB` | 5,00 da face de cima da placa à base da carcaça; Cherry: 0,197 +0,012 pol; Redragon: não medido; medir na peça quando chegar | 5 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
+| Redragon A118L-PC | `chave_mx.TERMINAIS` | 0,13 pol abaixo da base; o fio dá a volta neles, sem cortar; Redragon: não medido; medir na peça quando chegar | 3,3 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.POSTE` | pino central 2,70 abaixo da base; Redragon: não medido; medir na peça quando chegar | 2,7 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.POSTE_D` | pino central Ø3,85; furo Ø4,00 ± 0,10; Redragon: não medido; medir na peça quando chegar | 3,85 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.RECORTE` | recorte da placa 14,00 +0,05/−0,02; Cherry: 0,551 ± 0,002 pol; Redragon: não medido; medir na peça quando chegar | 14 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |

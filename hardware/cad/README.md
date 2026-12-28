@@ -41,7 +41,7 @@ Depois do build completo, apague os `exports/*/debug_topo.png` antes de versiona
 | `parts/common.py` | registro de cotas, cores, primitivas, classe `Part` (sólidos, exclusões, âncoras) |
 | `parts/cabos.py` | envelopes de plugues e fios; modo de fiação (`FIACAO`) |
 | `parts/tecla_impressa.py` | tecla nossa das 3 funções (encaixe no êmbolo da chave 12×12); STL em `exports/base/tecla.stl` |
-| `parts/teclas.py` | os 7 acordes num bloco: chaves MX Redragon Tiger A118L-PC numa placa das chaves impressa (PETG preto), capas impressas com 0,6 entre vizinhas (1-3-5-7 na frente, 2-4-6 atrás, a 2 e a 6 largas), placa perfurada 5,0 abaixo com as chaves soldadas e os resistores (9× 10 kΩ, 2× 100 kΩ, 10 Ω, 5,1 kΩ por cima; 33 Ω 3 W por baixo); o CD74HC4067 fica no fundo da caixa. Arranjo em `layout()`, alturas em `geo()` |
+| `parts/teclas.py` | os 7 acordes num bloco: chaves MX Redragon Tiger A118L-PC numa placa das chaves impressa (PETG preto), capas impressas com 0,6 entre vizinhas (1-3-5-7 na frente, 2-4-6 atrás, a 2 e a 6 largas), sem placa de circuito: a placa das chaves traz nervuras, espaçadores, canaleta dos fios e berços de 4 resistores (2× 100 kΩ, 10 Ω, 33 Ω 3 W); o CD74HC4067 fica no fundo da caixa. Arranjo em `layout()`, alturas em `geo()` |
 | `parts/m2.py` | parafuso M2 (6, 8, 10 mm) direto no plástico: furo-piloto, boca e rosca mínima |
 | `parts/tda1308.py` | módulo amplificador de fone TDA1308 (envelope não verificado: o anúncio não abriu), com exclusões de fio nos pads |
 | `montagem.py` | configuração `base` (o arranjo v2l): posição de cada peça a partir das regras de folga, canais de fios |

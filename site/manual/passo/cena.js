@@ -101,45 +101,21 @@ const visor = (() => {
   const { min, max } = b.boundingBox, m = new THREE.Mesh(new THREE.PlaneGeometry(max.x - min.x, max.y - min.y), new THREE.MeshBasicMaterial({ map: t })); m.position.set((min.x + max.x) / 2, (min.y + max.y) / 2, max.z + .06); ents.oled.g.add(m); return m;
 })();
 
-// Placa perfurada: um ladrilho de 2,54 mm com a ilha de cobre e o furo.
-const Z0 = CAD.ents.placa.bb[2], Z1 = CAD.ents.placa.bb[5];
-{
-  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = '#b98a52'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#d99a5b'; x.beginPath(); x.arc(32, 32, 23, 0, 7); x.fill(); x.fillStyle = '#3a2414'; x.beginPath(); x.arc(32, 32, 12, 0, 7); x.fill();
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / 2.54, 1 / 2.54); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  t.offset.set(.5 - (48.13 / 2.54 % 1), .5 - (28.66 / 2.54 % 1));
-  const m = new THREE.MeshStandardMaterial({ map: t, roughness: .75, side: THREE.DoubleSide }), lado = material('#a87a45');
-  const forma = pts => new THREE.Shape(pts.map(p => new THREE.Vector2(...p)));
-  const chapa = f => { const g = new THREE.Group(), e = malha(new THREE.ExtrudeGeometry(f, { depth: Z1 - Z0 - .1, bevelEnabled: false }), lado); e.position.z = Z0 + .05; g.add(e);
-    for (const z of [Z0, Z1]) { const q = malha(new THREE.ShapeGeometry(f), m, false); q.position.z = z; g.add(q); } return g; };
-  ents.placa.g.clear(); ents.placa.g.add(chapa(forma(R.contorno)));
-  const ret = [[22, -1.5], [142, -1.5], [142, 81.5], [22, 81.5]], bb = [22, -1.5, Z0, 142, 81.5, Z1];
-  nova('virgem', bb).g.add(chapa(forma(ret)));
-  const s = forma(ret); s.holes.push(new THREE.Path(R.contorno.map(p => new THREE.Vector2(...p)))); nova('sobra', bb).g.add(chapa(s));
-  // o molde de papel
-  const w = 1200, h = 830, p = document.createElement('canvas'); p.width = w; p.height = h; const k = 10, y = p.getContext('2d'), P = (a, b) => [(a - 22) * k, (81.5 - b) * k];
-  y.fillStyle = '#fffdf6'; y.fillRect(0, 0, w, h); y.strokeStyle = '#111'; y.lineWidth = 3; y.beginPath(); R.contorno.forEach((q, i) => y[i ? 'lineTo' : 'moveTo'](...P(...q))); y.closePath(); y.stroke();
-  for (const [a, b, d] of R.furos) { const [u, v] = P(a, b); y.beginPath(); y.arc(u, v, d * k / 2, 0, 7); y.moveTo(u - 30, v); y.lineTo(u + 30, v); y.moveTo(u, v - 30); y.lineTo(u, v + 30); y.stroke(); }
-  const tp = new THREE.CanvasTexture(p); tp.colorSpace = THREE.SRGBColorSpace; const f = malha(new THREE.PlaneGeometry(120, 83), new THREE.MeshStandardMaterial({ map: tp, roughness: .9, transparent: true, opacity: .86, side: THREE.DoubleSide }), false);
-  f.position.set(82, 40, Z1 + .15); nova('molde', bb).g.add(f);
-  R.furos.forEach(([a, b, d], i) => { const o = nova('furo_' + i, [a - 2, b - 2, Z0, a + 2, b + 2, Z1]); o.g.add(Object.assign(malha(new THREE.CylinderGeometry(d / 2, d / 2, Z1 - Z0 + .08, 28), new THREE.MeshBasicMaterial({ color: '#1a100a' }), false), { name: 'f' })); o.g.children[0].rotation.x = Math.PI / 2; o.g.children[0].position.set(a, b, (Z0 + Z1) / 2); });
-}
-// Linha do corte e as ligações do verso.
+const Z0 = Math.min(...Object.entries(CAD.ents).filter(([n]) => n.startsWith('mx_')).map(([, e]) => e.bb[2])); // pontas dos terminais das chaves
+// As ligações do próprio bloco das teclas.
 function tubo(pts, raio, mat, tension = .001) {
   const p = new THREE.CurvePath(); for (let i = 1; i < pts.length; i++) p.add(new THREE.LineCurve3(pts[i - 1], pts[i]));
   return malha(new THREE.TubeGeometry(p, Math.max(8, (pts.length - 1) * 14), raio, 7, false), mat);
 }
-const corte = tubo([...R.contorno, R.contorno[0]].map(([x, y]) => V(x, y, Z1 + .35)), .45, new THREE.MeshBasicMaterial({ color: '#853728' }));
-nova('corte', [22, 0, Z0, 142, 81, Z1]).g.add(corte);
 const elos = R.elos.map(e => {
-  const ts = e.tr.map(tr => tubo(tr.map(([x, y]) => V(x, y, e.z)), .42, material(e.cor))); ts.forEach(x => ents.placa.g.add(x)); return ts;
+  const ts = e.tr.map(tr => tubo(tr.map(([x, y, z]) => V(x, y, z)), .55, material(e.cor))); ts.forEach(x => ents[e.e].g.add(x)); return ts;
 });
 
 // ---------------------------------------------------------------------------------------------- linha do tempo
 let T = 0; const cenas = R.cenas; for (const c of cenas) { c.t = T; T += c.d; }
 const TOTAL = T;
 const poses = {}, vis = {}, numeros = {}, fiosT = R.fios.map(() => []), juntasT = R.juntas.map(() => null), elosT = R.elos.map(() => [1e9, 1e9]);
-for (const n of [...Object.keys(quadros), ...Object.keys(ents)]) { poses[n] = [{ t0: -1, t1: -1, p: n.startsWith('furo_') || n === 'corte' ? 'blocoF' : 'mundo', d0: [0, 0, 0], r0: [0, 0, 0], d: [0, 0, 0], r: [0, 0, 0] }]; vis[n] = [[-1, 0]]; }
+for (const n of [...Object.keys(quadros), ...Object.keys(ents)]) { poses[n] = [{ t0: -1, t1: -1, p: 'mundo', d0: [0, 0, 0], r0: [0, 0, 0], d: [0, 0, 0], r: [0, 0, 0] }]; vis[n] = [[-1, 0]]; }
 const efeitos = [];
 cenas.forEach((c, i) => {
   const em = u => c.t + u * c.d; c.i = i; c.rotulos = []; c.medida = null;
@@ -152,11 +128,10 @@ cenas.forEach((c, i) => {
     } else if (o[0] === 'f') fiosT[o[1]].push({ t0: em(o[3]), t1: em(o[4]), s: o[2] });
     else if (o[0] === 's') { const s = { k: 's', j: o[1], t0: em(o[2]), t1: em(o[3]), modo: o[4], c }; juntasT[o[1]] ??= s; efeitos.push(s); c.rotulos.push({ j: o[1], n: R.juntas[o[1]].nome }); }
     else if (o[0] === 't') efeitos.push({ k: 't', e: o[1], t0: em(o[2]), t1: em(o[3]), c });
-    else if (o[0] === 'b') { efeitos.push({ k: 'b', i: o[1], t0: em(o[2]), t1: em(o[3]), c }); vis['furo_' + o[1]].push([em((o[2] + o[3]) / 2), 1]); }
     else if (o[0] === 'e') elosT[o[1]] = [em(o[2]), em(o[3])];
     else if (o[0] === 'm') { c.medida = o; for (const j of [o[1], o[2]]) c.rotulos.push({ j, n: R.juntas[j].nome }); }
     else if (o[0] === 'l') c.rotulos.push(typeof o[1] === 'number' ? { j: o[1], n: o[2] } : { e: o[1], n: o[2] });
-    else if (o[0] === 'n') { (numeros[o[1]] ??= []).push([em(o[4]), em(o[5]), o[2], o[3]]); if (o[1] === 'corte') vis.corte.push([em(o[4]), o[3] || o[2] ? 1 : 0]); }
+    else if (o[0] === 'n') { (numeros[o[1]] ??= []).push([em(o[4]), em(o[5]), o[2], o[3]]); }
   }
 });
 for (const l of Object.values(vis)) l.sort((a, b) => a[0] - b[0]);
@@ -186,9 +161,9 @@ for (const c of cenas) {
 for (const c of cenas) {
   c.vulto = new Set(); const k = c.cam; if (k.j === undefined && c.parafuso === undefined) continue;
   const t = c.t + c.d * .97, q = quadrosEm(t, qTmp), a = k.az * G, e = k.el * G, d = V(Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)), m = new THREE.Matrix4();
-  const lado = V(-Math.sin(a), Math.cos(a), 0), cima = V(0, 0, 0).crossVectors(d, lado), fora = new Set([k.j === undefined ? k.e[0] : R.juntas[k.j].e, 'casco', 'tampa', 'placa', 'quadro']);
+  const lado = V(-Math.sin(a), Math.cos(a), 0), cima = V(0, 0, 0).crossVectors(d, lado), fora = new Set([k.j === undefined ? k.e[0] : R.juntas[k.j].e, 'casco', 'tampa', 'quadro']);
   const raios = [[0, 0], [.3, 0], [-.3, 0], [0, .3], [0, -.3]].map(([x, y]) => new THREE.Ray(c.olho.p.clone().addScaledVector(d, 2.5).addScaledVector(lado, x * k.r).addScaledVector(cima, y * k.r), d));
-  for (const n in ents) { if (fora.has(n) || n.startsWith('furo_') || !visivel(n, t)) continue; const b = new THREE.Box3(V(...ents[n].bb.slice(0, 3)), V(...ents[n].bb.slice(3))).applyMatrix4(matriz(n, t, q, m)); if (raios.some(r => !b.containsPoint(r.origin) && r.intersectsBox(b))) c.vulto.add(n); }
+  for (const n in ents) { if (fora.has(n) || !visivel(n, t)) continue; const b = new THREE.Box3(V(...ents[n].bb.slice(0, 3)), V(...ents[n].bb.slice(3))).applyMatrix4(matriz(n, t, q, m)); if (raios.some(r => !b.containsPoint(r.origin) && r.intersectsBox(b))) c.vulto.add(n); }
 }
 const vultos = new Map(), VULTO = .13;
 function atualizarVultos(c, u) {
@@ -216,7 +191,7 @@ function filmar(c, t) {
 }
 
 // ---------------------------------------------------------------------------------------------- fios
-const SOLTO = { usbc_painel: [.8, .6, 0], mhcd42: [1, .1, 0], pcm5102: [-.5, .8, 0], tda1308: [-.9, .4, 0], mux: [1, .3, 0], ky023: [1, -.2, 0], chave: [1, -.3, 0], jack_audio: [.8, -.7, 0], jack_midi: [.8, -.7, 0], ky040: [1, .4, 0], funcao_1: [0, .9, 0], funcao_2: [0, .9, 0], funcao_3: [0, .9, 0], oled: [-.3, -1, 0], placa: [0, 1, 0], conector_f: [-1, 0, 0], alto_falante: [1, -.3, 0] };
+const SOLTO = { usbc_painel: [.8, .6, 0], mhcd42: [1, .1, 0], pcm5102: [-.5, .8, 0], tda1308: [-.9, .4, 0], mux: [1, .3, 0], ky023: [1, -.2, 0], chave: [1, -.3, 0], jack_audio: [.8, -.7, 0], jack_midi: [.8, -.7, 0], ky040: [1, .4, 0], funcao_1: [0, .9, 0], funcao_2: [0, .9, 0], funcao_3: [0, .9, 0], oled: [-.3, -1, 0], conector_f: [-1, 0, 0], alto_falante: [1, -.3, 0] };
 const naTampa = (e, t) => { const p = seg(e, t).p; return p === 'tampaF' || p === 'blocoF'; }, _inv = new THREE.Matrix4();
 function contido(pts, q, f) { const m = quadros[q].m; _inv.copy(m).invert(); for (const p of pts) { p.applyMatrix4(_inv); f(p); p.applyMatrix4(m); } return pts; }
 const VIA = { 'usbc_painel>devkit': [[25, 49.8, 8.5], [29, 73, 12], [43, 101, 17]], 'mhcd42>devkit': [[29, 73, 12], [43, 101, 17]], 'chave>devkit': [[27, 88, 14], [43, 101, 17]], 'ky023>devkit': [[32, 10, 15], [32, 47, 15], [31, 76, 15], [43, 101, 18]], 'ky023>mux': [[32, 10, 15], [32, 47, 15]],
@@ -233,13 +208,17 @@ const fios = R.fios.map((f, i) => {
 });
 const noMundo = (j, m = ents[R.juntas[j].e].g.matrix) => V(...R.juntas[j].p).applyMatrix4(m), direcao = j => V(...R.juntas[j].n).transformDirection(ents[R.juntas[j].e].g.matrix);
 function amostrar(pts, n) { return new THREE.CatmullRomCurve3(pts, false, 'centripetal').getPoints(n - 1); }
-function saidaDe(j, i) { // os fios da placa das teclas saem todos juntos, ao lado do resistor de 33 Ω
+const DO_BLOCO = /^(mx_|r100k_|r10_|r33_)/;
+function saidaDe(j, i) { // os fios do bloco correm pela canaleta (ou pela borda da frente, os dos resistores) e saem juntos pela esquerda
   const J = R.juntas[j], m = ents[J.e].g.matrix, p = noMundo(j), n = direcao(j);
-  if (J.e === 'placa') return [p, p.clone().addScaledVector(n, 3 + i % 4), V(37 + (i % 9) * .95, 73.5, Z0 - 4 - i % 2).applyMatrix4(m)];
+  if (DO_BLOCO.test(J.e)) {
+    const x = J.p[0], z = Z0 - .4 - i % 3 * .5, y = J.e.startsWith('mx_') ? 44 + (i % 5 - 2) * .9 : 9.5 + i % 4 * .7, via = seg(J.e, tAgora).d.some(Math.abs) ? [] : [V(x, y, z), V(Math.min(x, 38), y, z)];
+    return [p, p.clone().addScaledVector(n, 1.5), ...via.map(q => q.applyMatrix4(m))];
+  }
   return [p, p.clone().addScaledVector(n, (J.e === 'devkit' ? 5.5 : 4) + i % 3 * .6)];
 }
 function curvaSolta(j, i) {
-  const J = R.juntas[j], m = ents[J.e].g.matrix, pts = saidaDe(j, i), n = direcao(j), d = V(...(SOLTO[J.e] ?? [0, -1, 0])).transformDirection(m), z = V(0, 0, 1), f = pts[pts.length - 1], l = V(0, 0, 0).crossVectors(d, z).normalize();
+  const J = R.juntas[j], m = ents[J.e].g.matrix, pts = saidaDe(j, i), n = direcao(j), d = V(...(SOLTO[J.e] ?? (DO_BLOCO.test(J.e) ? [-1, .15, 0] : [0, -1, 0]))).transformDirection(m), z = V(0, 0, 1), f = pts[pts.length - 1], l = V(0, 0, 0).crossVectors(d, z).normalize();
   const abre = (i % 5 - 2) * 1.5;
   const r = amostrar([...pts, f.clone().addScaledVector(d, 11).addScaledVector(n, 2).addScaledVector(l, abre), f.clone().addScaledVector(d, 24).addScaledVector(n, -.5).addScaledVector(l, abre * 2)], 12);
   return seg(J.e, tAgora).p === 'caixaF' ? contido(r, 'caixaF', p => { p.x = Math.max(3, Math.min(139, p.x)); p.y = Math.max(3, Math.min(109, p.y)); p.z = Math.max(3, p.z); }) : r;
@@ -300,14 +279,13 @@ function cil(r0, r1, h, cor, z, metal) { const m = malha(new THREE.CylinderGeome
 function ferramenta(...ms) { const g = new THREE.Group(); g.add(...ms); g.visible = false; cena.add(g); return g; }
 const ferro = ferramenta(cil(.12, 1.1, 5, '#c9a27a', 0, 1), cil(1.1, 1.1, 5, '#c9c9c9', 5, 1), cil(2, 2.4, 22, '#b9b9bd', 10, 1), cil(4.6, 4.6, 2.5, '#1b1b1c', 32), cil(4.2, 5, 60, '#853728', 34.5));
 const arame = ferramenta(cil(.32, .32, 60, '#dfe0e0', 0, 1)), chaveF = ferramenta(cil(.5, 1.15, 2, '#8d8d90', 0, 1), cil(1.15, 1.15, 34, '#b5b5b8', 2, 1), cil(3.2, 4.6, 5, '#0c0b0b', 36), cil(4.6, 4.2, 42, '#853728', 41));
-const broca = ferramenta(cil(.1, .5, 1, '#8d8d90', 0, 1), cil(.5, .5, 24, '#a5a5a8', 1, 1), cil(5, 6, 14, '#2a2a2b', 24, 1)), serra = ferramenta(malha(new THREE.BoxGeometry(18, .5, 16).translate(0, 0, 6), material('#c9c9cc', 'metal')), malha(new THREE.BoxGeometry(22, 2.4, 5).translate(0, 0, 16), material('#853728')));
 const pontaV = ferramenta(cil(.1, .7, 9, '#d8d8d8', 0, 1), cil(1.6, 2.2, 42, '#c4301f', 9)), pontaP = ferramenta(cil(.1, .7, 9, '#d8d8d8', 0, 1), cil(1.6, 2.2, 42, '#1b1b1c', 9));
 const fumaca = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(120,110,100,.55)'); g.addColorStop(1, 'rgba(120,110,100,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); return [0, 1, 2, 3].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); s.visible = false; cena.add(s); return s; }); })();
 const aponta = (g, p, d) => { g.position.copy(p); g.quaternion.setFromUnitVectors(V(0, 0, 1), d.normalize()); g.visible = true; };
 const direitaCam = () => V(-Math.sin(cam.az * G), Math.cos(cam.az * G), 0);
 const _m = new THREE.Matrix4(), Y = V(0, 1, 0);
 function atualizarEfeitos(t, c) {
-  for (const g of [ferro, arame, chaveF, broca, serra, pontaV, pontaP, ...fumaca]) g.visible = false;
+  for (const g of [ferro, arame, chaveF, pontaV, pontaP, ...fumaca]) g.visible = false;
   R.juntas.forEach((j, i) => {
     const o = pingos[i]; if (!o) return; const { s, m, tuboT } = o, u = suave(rampa(t, s.t0 + (s.t1 - s.t0) * .3, s.t0 + (s.t1 - s.t0) * .85)), lado = s.modo === 2 ? .6 : 1.02;
     m.visible = u > 0; m.scale.set(lado * u || 1e-4, (s.modo === 1 ? 1.5 : 1.15) * u * (s.modo === 2 ? .5 : 1) || 1e-4, lado * u || 1e-4);
@@ -326,13 +304,8 @@ function atualizarEfeitos(t, c) {
     } else if (e.k === 't') {
       const f = R.fix.find(x => 'par_' + x.n === e.e), o = ents[e.e], m = o.g.matrix, k = suave(rampa(t, e.t0 - .2, e.t0 + .05)) * (1 - suave(rampa(t, e.t1 - .05, e.t1 + .12))); if (k <= 0) continue;
       const p = V(o.c[0], o.c[1], f.s < 0 ? o.bb[5] - .4 : o.bb[2] + .4).applyMatrix4(m), n = V(0, 0, -f.s).transformDirection(m); aponta(chaveF, p.addScaledVector(n, (1 - k) * 40), n);
-    } else if (e.k === 'b') {
-      const [x, y, dd] = R.furos[e.i], m = quadros.blocoF.m, u = rampa(t, e.t0, e.t1); if (u <= 0 || u >= 1) continue;
-      const n = V(0, 0, 1).transformDirection(m), z = Math.abs(u - .5) * 2, p = V(x, y, Z0 - 1 + 16 * suave(z)).applyMatrix4(m); aponta(broca, p, n); broca.children[0].scale.set(dd, 1, dd); broca.children[1].scale.set(dd, 1, dd); broca.rotateZ(t * 40);
     }
   }
-  const k = numero('corte', t); corte.geometry.setDrawRange(0, Math.floor(corte.geometry.index.count * k / 42) * 42);
-  if (k > 0 && k < 1) { const n = R.contorno.length, x = k * n, i = Math.floor(x), a = R.contorno[i], b = R.contorno[(i + 1) % n], u = x - i; serra.visible = true; serra.position.set(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, Z1 - 1 + Math.sin(t * 22) * 1.5).applyMatrix4(quadros.blocoF.m); serra.rotation.set(0, 0, Math.atan2(b[1] - a[1], b[0] - a[0])); }
   if (c.medida) {
     const [, a, b] = c.medida, w = suave(rampa(t, c.t + c.d * .3, c.t + c.d * .5)); [[pontaV, a, 1], [pontaP, b, -1]].forEach(([g, j, s]) => { const n = direcao(j), d = n.clone().addScaledVector(direitaCam(), .6 * s).add(V(-Math.cos(cam.az * G) * .55, -Math.sin(cam.az * G) * .55, .5)); aponta(g, noMundo(j).addScaledVector(d.clone().normalize(), .6 + (1 - w) * 30), d); });
   }

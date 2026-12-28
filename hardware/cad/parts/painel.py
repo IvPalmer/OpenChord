@@ -1,4 +1,4 @@
-"""Peças de painel e placa de protótipo: chave gangorra, placa perfurada, jack PJ-324, USB-C HW-189.
+"""Peças de painel: chave gangorra, jack PJ-324, USB-C HW-189.
 
 Convenção das peças de painel: Z = eixo de inserção apontando para fora do gabinete;
 a face da frente do flange fica em Z=0 e o corpo vai para Z negativo (para dentro).

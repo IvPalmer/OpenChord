@@ -185,7 +185,7 @@ def base_config(tmp):
     f = ";".join([str(tmp / "f.json")] * len(CORES))
     rc, log = cli("--arrange", 1, "--orient", 0, "--curr-bed-type", "Textured PEI Plate", "--load-settings", f"{tmp / 'm.json'};{tmp / 'p.json'}",
                   "--load-filaments", f, "--load-filament-ids", "1,2,3,4", "--allow-multicolor-oneplate", "--outputdir", tmp, "--export-3mf", "base.3mf",
-                  *[BASE / f"{n}.stl" for n in ("tecla", "knob_encoder", "capa_mx_tras_2")])
+                  *[BASE / f"{n}.stl" for n in ("tecla", "knob_encoder", "capa_mx_tras_2", "capa_mx_tras_4")])
     if not (tmp / "base.3mf").exists():
         sys.exit(f"o CLI não gerou o projeto base ({rc}):\n{log[-2000:]}")
     cfg = json.loads(zipfile.ZipFile(tmp / "base.3mf").read("Metadata/project_settings.config"))

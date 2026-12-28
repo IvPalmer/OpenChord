@@ -31,4 +31,4 @@ A Hu Infinito (CLN 205, bloco A, loja 21, WhatsApp (61) 3964-8800) está em fér
 - [ ] Alicate de corte diagonal: não entrou no pedido do site. Só se o PCAFC170 não der conta das pernas dos componentes.
 - [ ] Conector JST fêmea com fio, igual ao plugue da LiPo: o MH-CD42 só tem terminais de solda (conferir o modelo na bateria entregue).
 
-Só se quiser reserva, porque já vieram na SmartKits: placa perfurada e resistores de 10 kΩ.
+Não são mais usados: a placa perfurada e os resistores de 10 kΩ que vieram na SmartKits.

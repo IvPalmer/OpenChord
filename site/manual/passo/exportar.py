@@ -1,7 +1,7 @@
 """Exporta as malhas do CAD para o passo a passo animado (cad.json). Rodar em hardware/cad, com cadquery (≈ 2 min):
-    ../../build/venv/bin/python ../../site/manual/passo/exportar.py
+    ../../build/venv312/bin/python ../../site/manual/passo/exportar.py
 
-Cada parafuso, resistor, chave e espaçador sai como uma peça própria, porque cada um entra na sua vez."""
+Cada parafuso, resistor e chave sai como uma peça própria, porque cada um entra na sua vez."""
 import base64
 import json
 import pathlib
@@ -31,7 +31,7 @@ def add(ent, item, shape, cor):
     e = ents.setdefault(ent, dict(bb=[1e9] * 3 + [-1e9] * 3, m=[]))
     bb = (b.xmin, b.ymin, b.zmin, b.xmax, b.ymax, b.zmax)
     e['bb'] = [round(min(x, y), 2) for x, y in zip(e['bb'][:3], bb[:3])] + [round(max(x, y), 2) for x, y in zip(e['bb'][3:], bb[3:])]
-    if item in ('pcb', 'mux_pcb', 'placa'):
+    if item in ('pcb', 'mux_pcb'):
         e['pcb'] = [round(x, 2) for x in bb]
     if item == 'hdr_pino' or item == 'pad':
         e.setdefault('pinos', []).append([round((bb[i] + bb[i + 3]) / 2, 2) for i in range(3)])
@@ -55,11 +55,11 @@ for spec, p in pecas:
         if n == 'chaves_teclas':
             atual = novo('mx') if item == 'corpo' else atual
         elif n == 'quadro_teclas':
-            atual = novo('espacador') if item == 'espacador' else 'quadro'
-        elif n == 'placa_teclas':
             if item == 'cabeca_parafuso':
                 continue
-            atual = 'placa' if item == 'placa' else atual if item == 'terminal' else novo(item)
+            atual = 'quadro'
+        elif n == 'resistores_teclas':
+            atual = atual if item == 'terminal' else novo(item)
         elif n.startswith('funcao_'):
             atual = n + '_capa' if item == 'capa' else n
         elif n == 'knob_encoder' and item == 'porca':

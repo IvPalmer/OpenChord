@@ -29,7 +29,8 @@ NOMES = {
 DEV, PLACA, MUX, USB, CARGA, PCM, AMP, JOY, ENC, TELA = 'DEV', 'PLACA', 'MUX', 'USB', 'CARGA', 'PCM', 'AMP', 'JOY', 'ENC', 'TELA'
 JACK1, JACK2, CHAVE, BAT, HOLD, SOM, MODO, FALANTE = 'JACK1', 'JACK2', 'CHAVE', 'BAT', 'HOLD', 'SOM', 'MODO', 'FAL'
 PONTA, ANEL, CORPO, CONTATO = ("ponta", "tip"), ("anel", "ring"), ("corpo", "sleeve"), ("contato", "contact")
-TG = ("fio comum preto (GND)", "shared black wire (GND)")
+TG = ("terminal preto da chave 2 (GND)", "black terminal of switch 2 (GND)")
+PRETO = ("fio preto das sete chaves (GND)", "black wire of the seven switches (GND)")
 DIVISOR, BATERIA = ("emenda dos dois resistores de 100 kΩ", "joint of the two 100 kΩ resistors"), ("ponta livre do resistor de 100 kΩ", "free leg of the 100 kΩ resistor")
 MIDI_E, MIDI_S = ("resistor de 10 Ω, perna de cá", "10 Ω resistor, near leg"), ("resistor de 10 Ω, outra perna", "10 Ω resistor, other leg")
 MIDI_V, MIDI_A = ("resistor de 33 Ω, perna de cá", "33 Ω resistor, near leg"), ("resistor de 33 Ω, outra perna", "33 Ω resistor, other leg")
@@ -131,14 +132,14 @@ CHAVES = [((44.32, 31.2), (50.67, 33.74)), ((55.75, 64.23), (49.4, 61.69)), ((67
           ((90.04, 31.2), (96.39, 33.74)), ((106.55, 61.69), (109.09, 55.34)), ((112.9, 31.2), (119.25, 33.74))]  # (GND, sinal)
 POSTES = [(48.13, 28.66), (53.21, 59.15), (70.99, 28.66), (82.42, 59.15), (93.85, 28.66), (111.63, 59.15), (116.71, 28.66)]  # pino central
 INTERNAS = [
-    ('A', TG, 'pt', [[(112.9, 31.2), (39.6, 31.2), (39.6, 64.23), (84.96, 64.23), (104, 64.23), (106.55, 61.69)]],
+    ('A', PRETO, 'pt', [[(112.9, 31.2), (39.6, 31.2), (39.6, 64.23), (84.96, 64.23), (104, 64.23), (106.55, 61.69)]],
      ("Um fio contínuo que toca um terminal de cada uma das sete chaves.", "One continuous wire touching one terminal of each of the seven switches.")),
-    ('B', TG, 'pt', [[(43.1, 16.6), (39.6, 16.6), (39.6, 31.2)]],
-     ("Do mesmo fio preto à perna livre do segundo resistor de 100 kΩ.", "From the same black wire to the free leg of the second 100 kΩ resistor.")),
+    ('B', ("GND da medida da bateria", "GND of the battery reading"), 'pt', [[(43.1, 16.6), (41.5, 19), (41.5, 29), (44.32, 31.2)]],
+     ("Da perna livre do segundo resistor de 100 kΩ ao terminal preto da chave 1.", "From the free leg of the second 100 kΩ resistor to switch 1’s black terminal.")),
     ('C', DIVISOR, 'rx', [[(55.1, 11.5), (55.1, 16.6)]], ("Junta os dois resistores de 100 kΩ.", "Joins the two 100 kΩ resistors.")),
 ]
 SAIDAS = [  # onde cada fio do bloco sai: (x, y), nome igual ao terminal em GRUPOS
-    ((39.6, 47.5), TG), *[(CHAVES[n - 1][1], k(n)) for n in range(1, 8)], (RES[1][1], DIVISOR), (RES[0][0], BATERIA),
+    (CHAVES[1][0], TG), *[(CHAVES[n - 1][1], k(n)) for n in range(1, 8)], (RES[1][1], DIVISOR), (RES[0][0], BATERIA),
     (RES[2][0], MIDI_E), (RES[2][1], MIDI_S), (RES[3][0], MIDI_V), (RES[3][1], MIDI_A),
 ]
 

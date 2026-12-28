@@ -5,7 +5,7 @@ const OpenChordMontagem = (() => {
     { id: 'energia', pecas: ['usbc_painel', 'mhcd42', 'trava_usb_carga', 'lipo', 'trava_lipo_1', 'trava_lipo_2', 'chave'] },
     { id: 'som', pecas: ['tda1308', 'trava_tda', 'pcm5102', 'trava_pcm', 'mux', 'parafusos_suportes_fundo', 'jack_audio', 'jack_midi'] },
     { id: 'cerebro', pecas: ['parafusos_devkit', 'devkit'] },
-    { id: 'controles', pecas: ['placa_teclas', 'quadro_teclas', 'chaves_teclas', 'parafusos_bloco', 'ky040', 'travessa_som', 'alto_falante', 'bandeja_funcoes', 'funcao_1', 'funcao_2', 'funcao_3', 'moldura_oled', 'oled', 'parafusos_suportes_tampa', 'ky023'] },
+    { id: 'controles', pecas: ['resistores_teclas', 'quadro_teclas', 'chaves_teclas', 'parafusos_bloco', 'ky040', 'travessa_som', 'alto_falante', 'bandeja_funcoes', 'funcao_1', 'funcao_2', 'funcao_3', 'moldura_oled', 'oled', 'parafusos_suportes_tampa', 'ky023'] },
     { id: 'tampa', pecas: ['tampa', 'parafusos_tampa'] },
     { id: 'teclas', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'knob_encoder'] },
   ];
@@ -98,11 +98,11 @@ const OpenChordMontagem = (() => {
     { id: 'cerebro', pecas: ['devkit', 'parafusos_devkit'], aberto: 1, casco: .18, azimute: 35, elevacao: 40 },
     { id: 'som', pecas: ['pcm5102', 'tda1308', 'alto_falante', 'jack_audio', 'jack_midi'], aberto: 1, casco: .18, azimute: 70, elevacao: 30 },
     { id: 'energia', pecas: ['lipo', 'mhcd42', 'usbc_painel', 'chave'], aberto: 1, casco: .18, azimute: 105, elevacao: 28 },
-    { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'placa_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 140, elevacao: 38 },
+    { id: 'controles', pecas: ['tecla_1', 'tecla_2', 'tecla_3', 'tecla_4', 'tecla_5', 'tecla_6', 'tecla_7', 'chaves_teclas', 'resistores_teclas', 'quadro_teclas', 'ky023', 'ky040', 'knob_encoder', 'oled', 'funcao_1', 'funcao_2', 'funcao_3', 'mux'], aberto: 1, casco: .18, azimute: 140, elevacao: 38 },
     { id: 'tocar', pecas: [], aberto: 0, casco: 1, azimute: 160, elevacao: 90 },
   ];
   const ETIQUETAS = {
-    casco: 'enclosure', tampa: 'lid', placa_teclas: 'control board',
+    casco: 'enclosure', tampa: 'lid', quadro_teclas: 'switch plate',
     devkit: 'ESP32-P4 · Waveshare DEV-KIT',
     pcm5102: 'PCM5102 · DAC', tda1308: 'TDA1308 · headphones', alto_falante: 'speaker', jack_audio: 'audio output', jack_midi: 'MIDI output',
     lipo: 'LiPo battery', mhcd42: 'MH-CD42 · charging', usbc_painel: 'USB-C input', chave: 'power switch',
@@ -119,7 +119,7 @@ const OpenChordMontagem = (() => {
   const traduzir = (texto) => TRADUCOES[texto] ?? texto;
   function etiquetas(id, celular = false) {
     const cena = CENAS.find((c) => c.id === id);
-    const nomes = id === 'por-dentro' ? ['casco', 'devkit', 'placa_teclas', 'tampa'] : Object.keys(ETIQUETAS).filter((nome) => nome !== 'placa_teclas' && cena?.pecas.includes(nome));
+    const nomes = id === 'por-dentro' ? ['casco', 'devkit', 'quadro_teclas', 'tampa'] : Object.keys(ETIQUETAS).filter((nome) => nome !== 'quadro_teclas' && cena?.pecas.includes(nome));
     return nomes.slice(0, celular ? 5 : 7);
   }
   function etiquetasDoEstado(estado, celular = false) {

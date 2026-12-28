@@ -6,20 +6,20 @@ Python; as imagens ficam no git porque o build do site não tem Blender.
 | Arquivo | O que é |
 | --- | --- |
 | `conteudo.py` | Todo o texto, em pares (pt, en): passos, lista de peças, medições |
-| `fios.py` | As 80 ligações: peça e nome impresso no terminal, nas duas pontas. `python3 fios.py` confere com `pinagem.py` |
+| `fios.py` | As 78 ligações: peça e nome impresso no terminal, nas duas pontas. `python3 fios.py` confere com `pinagem.py` |
 | `pecas.py` | Cada peça desenhada em escala a partir das fotos dos produtos, com a posição de cada pino |
 | `rotas.py` | Onde cada peça fica em cada diagrama e o caminho de cada fio. `python3 rotas.py [ids]` recalcula `rotas.json` (≈ 2,5 min) e é obrigatório depois de mexer em ligação, peça ou posição: o build recusa caminhos velhos |
 | `test_fios.py` | Confere o resultado sem usar o roteador: pino a pino, sem fio por cima de fio (roda em `make test`) |
-| `contorno.py` | Contorno da placa perfurada |
+| `contorno.py` | Contorno da placa das chaves, para o diagrama |
 | `cenas.json` | Uma cena por imagem: o que aparece, o que está afastado, câmera, pontos numerados, guias e cotas (mm do CAD) |
-| `build_manual.py` | Gera a página e o molde 1:1 da placa perfurada; recusa legenda que não bate com os pontos |
+| `build_manual.py` | Gera a página; recusa legenda que não bate com os pontos |
 | `manual.html` | Estrutura, estilo e script da página |
 | `exportar.py`, `cena.py`, `converter.py` | CAD → malhas → Blender → `img/` |
 
 ## A montagem animada (`passo/`)
 
-`passo-a-passo.html` mostra a montagem inteira em 3D, movida pela rolagem ou pelo play: 561 cenas curtas, uma por peça,
-parafuso, furo, ponta de fio e ponto de solda (252).
+`passo-a-passo.html` mostra a montagem inteira em 3D, movida pela rolagem ou pelo play: 442 cenas curtas, uma por peça,
+parafuso, ponta de fio e ponto de solda (185).
 
 | Arquivo | O que é |
 | --- | --- |
@@ -42,7 +42,7 @@ Blender -b -P cena.py -- $T/pecas.npz $T/pecas.json cenas.json $T [ids...] [--ra
 python converter.py $T                                              # numpy e Pillow
 ```
 
-O contorno do molde está em `molde()` e a pinagem vem de `hardware/cad/pinagem.py`.
+Só as cenas refeitas precisam estar em `T`: as outras imagens ficam como estão. A pinagem vem de `hardware/cad/pinagem.py`.
 
 ## A conferir com as peças na mão
 
