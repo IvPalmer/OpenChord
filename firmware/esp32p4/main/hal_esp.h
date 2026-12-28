@@ -10,7 +10,7 @@
 class EspHal final : public openchord::Hal {
  public:
   void init();
-  void mux_select(uint8_t channel) override;
+  void mux_select(uint8_t channel, bool pull_up) override;
   uint16_t mux_read_raw() override;
   uint16_t raw_to_mv(uint16_t raw) override;
   uint16_t joy_read_raw(uint8_t axis) override;

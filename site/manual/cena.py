@@ -60,22 +60,7 @@ for m in meta["meta"]:
     except Exception: pass
     objs.append((m, o))
 
-# furos da placa perfurada (passo 2,54; a grade passa pelo centro da tecla 1): discos escuros nas duas faces
-def grade():
-    o = next(o for m, o in objs if (m["obj"], m["item"]) == ("placa_teclas", "placa")); b = next(m["bb"] for m, _ in objs if m["item"] == "placa")
-    v, f = [], []
-    for i in range(60):
-        for j in range(60):
-            x, y = 45.08 + (i - 20) * 2.54, 28.64 + (j - 20) * 2.54
-            if not all(o.ray_cast(Vector((x + dx, y + dy, b[5] + 5)) * E, Vector((0, 0, -1)))[0] for dx in (-1, 1) for dy in (-1, 1)): continue
-            for z, s in ((b[5] + 0.02, 1), (b[2] - 0.02, -1)):
-                k = len(v); v += [(E * (x + 0.5 * math.cos(s * t * math.pi / 6)), E * (y + 0.5 * math.sin(s * t * math.pi / 6)), E * z) for t in range(12)]
-                f.append(list(range(k, k + 12)))
-    me = bpy.data.meshes.new("grade"); me.from_pydata(v, [], f); me.update()
-    g = bpy.data.objects.new("placa_teclas.grade", me); bpy.context.collection.objects.link(g)
-    m = {"k": "grade", "obj": "placa_teclas", "item": "grade", "cor": "furo", "rgb": [0.42, 0.24, 0.1], "tampa": True, "bb": b}
-    me.materials.append(material(m)); objs.append((m, g))
-bpy.context.view_layer.update(); grade()
+bpy.context.view_layer.update()
 
 # chão que só recebe a sombra
 bpy.ops.mesh.primitive_plane_add(size=400); chao = bpy.context.object; chao.is_shadow_catcher = True

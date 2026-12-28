@@ -23,7 +23,7 @@ struct Config {
   uint8_t battery_channel = 9;   // divisor 100k/100k
   uint8_t joy_sw_channel = 15;   // clique do KY-023: não sobrou GPIO no header (ver docs)
 
-  // ADC de 12 bits. Tecla solta: pull-up de 10 kΩ, lê ~4095. Tecla apertada: GND, lê ~0.
+  // ADC de 12 bits. Tecla solta: pull-up interno do SIG, lê ~4095. Tecla apertada: GND, lê ~0.
   uint16_t key_press_below = 1365;    // abaixo de 1/3 da escala: fechada
   uint16_t key_release_above = 2730;  // acima de 2/3: aberta (o meio é histerese)
   uint8_t debounce_ticks = 3;         // leituras iguais seguidas (1 tick = 1 ms)

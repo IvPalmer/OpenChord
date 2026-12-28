@@ -10,8 +10,12 @@ from PIL import Image
 aqui = pathlib.Path(__file__).resolve().parent
 de, para = pathlib.Path(sys.argv[1]), aqui / "img"
 para.mkdir(exist_ok=True)
+antes = json.loads((para / "pontos.json").read_text()) if (para / "pontos.json").exists() else {}
 pontos = {}
 for c in json.loads((aqui / "cenas.json").read_text(encoding="utf-8")):
+    if not (de / f"{c['id']}.png").exists():  # cena não refeita: fica a imagem de antes
+        pontos[c["id"]] = antes[c["id"]]
+        continue
     im = Image.open(de / f"{c['id']}.png").convert("RGBA")
     p = np.asarray(im).astype(np.float32) / 255
     a, sombra = p[..., 3], (p[..., :3].max(-1) < 0.12) & (p[..., 3] < 0.97)

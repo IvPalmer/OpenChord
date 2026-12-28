@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""O roteiro do passo a passo animado: cada parafuso, corte, furo, fio e ponto de solda vira uma cena curta.
+"""O roteiro do passo a passo animado: cada parafuso, corte, fio e ponto de solda vira uma cena curta.
 
 O texto dos passos vem de `conteudo.py`, a fiação de `fios.py` e as malhas de `cad.json`; aqui fica só a ordem e o
 movimento. `montar()` devolve o que `cena.js` toca; `python3 roteiro.py` mostra a contagem; `test_roteiro.py` confere que
@@ -18,13 +18,27 @@ sys.path.insert(0, str(AQUI.parent))
 import conteudo as C  # noqa: E402
 import fios as F  # noqa: E402
 import pecas as Q  # noqa: E402
-from contorno import CONTORNO  # noqa: E402
 
 CAD = json.loads((AQUI / 'cad.json').read_text(encoding='utf-8'))
 E, FIX = CAD['ents'], {f['n']: f for f in CAD['fix']}
 LAYOUT = {c['id']: c for c in json.loads((AQUI.parent / 'cenas.json').read_text(encoding='utf-8'))}
 U = Q.U
-Z_PLACA = E['placa']['pcb'][2]  # face de baixo da placa perfurada
+MX = [f'mx_{i}' for i in range(1, 8)]
+RES = ['r100k_1', 'r100k_2', 'r10_1', 'r33_3w_1']  # na ordem de fios.RES
+BLOCO = ['quadro', *MX, *RES]
+MX_DE = {n: min(MX, key=lambda e: abs((E[e]['bb'][0] + E[e]['bb'][3]) / 2 - x) + abs((E[e]['bb'][1] + E[e]['bb'][4]) / 2 - y)) for n, (x, y) in enumerate(F.POSTES, 1)}
+Z_TERM = min(E[e]['bb'][2] for e in MX) + 1  # o fio dá a volta perto da ponta do terminal
+
+
+def no_bloco(q):
+    """Peça e altura do ponto (x, y) do bloco: terminal de chave ou perna de resistor."""
+    for n, par in enumerate(F.CHAVES, 1):
+        if q in par:
+            return MX_DE[n], Z_TERM
+    for e, par in zip(RES, F.RES):
+        if q in par:
+            return e, (E[e]['bb'][2] + E[e]['bb'][5]) / 2
+    raise ValueError(q)
 
 # Como cada desenho de pecas.py assenta na placa do CAD: canto do (0, 0), para onde vão u e v, e a face do desenho.
 ASSENTO = {
@@ -33,8 +47,8 @@ ASSENTO = {
     'JOY': ('ky023', 0, 1, (0, 1), (1, 0)), 'ENC': ('ky040', 0, 4, (1, 0), (0, -1)), 'HOLD': ('funcao_1', 3, 4, (0, -1), (-1, 0)),
     'SOM': ('funcao_2', 3, 4, (0, -1), (-1, 0)), 'MODO': ('funcao_3', 3, 4, (0, -1), (-1, 0)), 'TELA': ('oled', 3, 1, (-1, 0), (0, 1)),
 }
-ENT = {k: v[0] for k, v in ASSENTO.items()} | {'PLACA': 'placa', 'JACK1': 'jack_audio', 'JACK2': 'jack_midi', 'CHAVE': 'chave', 'BAT': 'conector_f', 'FAL': 'alto_falante'}
-CURTO = {**F.NOMES, 'PLACA': ("placa das teclas", "key board"), 'MUX': ("multiplexador", "multiplexer"), 'CARGA': ("carregador", "charger"),
+ENT = {k: v[0] for k, v in ASSENTO.items()} | {'PLACA': 'quadro', 'JACK1': 'jack_audio', 'JACK2': 'jack_midi', 'CHAVE': 'chave', 'BAT': 'conector_f', 'FAL': 'alto_falante'}
+CURTO = {**F.NOMES, 'PLACA': ("bloco das teclas", "key block"), 'MUX': ("multiplexador", "multiplexer"), 'CARGA': ("carregador", "charger"),
          'PCM': ("conversor de som", "audio converter"), 'AMP': ("amplificador", "amplifier"), 'JOY': "joystick", 'ENC': "encoder", 'TELA': ("tela", "screen"),
          'JACK1': ("jack do fone", "headphone jack"), 'JACK2': ("jack MIDI", "MIDI jack"), 'CHAVE': ("chave liga/desliga", "power switch"), 'BAT': ("conector da bateria", "battery connector"),
          'HOLD': ("botão HOLD", "HOLD button"), 'SOM': ("botão SOM", "SOUND button"), 'MODO': ("botão MODO", "MODE button"), 'FAL': ("alto-falante", "speaker")}
@@ -55,7 +69,8 @@ def terminal(peca, nome, vez=0):
     ent, n = ENT[peca], F.pt(nome)
     if peca == 'PLACA':
         x, y = next(q for q, m in F.SAIDAS if F.pt(m) == n)
-        return ent, (x, y - (2.54 * vez if n.startswith('fio comum') else 0), Z_PLACA), (0, 0, -1)
+        ent, z = no_bloco((x, y))
+        return ent, (x, y, z), (0, 0, -1)
     if peca in ('JACK1', 'JACK2'):
         dx, lado, y = JACK_T[n]
         return ent, (E[ent]['bb'][0] + dx, y, 3.0), (lado, 0, 0)
@@ -92,19 +107,14 @@ PRIMS = {
     'regua': [('caixa', (0, -9, -2), (120, 6, 1), '#e0b83c')] + [('caixa', (i * 5, -5.2 if i % 2 else -6.2, -.98), (.35, 2 if i % 2 else 3, .05), '#0c0b0b') for i in range(25)],
     'lamina': [('caixa', (49.7, -4, 7), (.6, 8, 14), '#c9c9cc')], 'lamina_2': [('caixa', (49.7, -4, -9), (.6, 8, 14), '#c9c9cc')],
 }
-_q, _p = E['quadro']['bb'], E['placa']['pcb']  # fita crepe em três bordas do bloco, só durante a solda
-PRIMS['fita_bloco'] = [('caixa', (_q[0] + d, _p[1] - .4, _p[2] - .3), (9, .3, _q[5] - _p[2] + .6), '#d9c48f') for d in (14, 62)] + [
-    ('caixa', (x, _p[1] + 18, _p[2] - .3), (.3, 9, _q[5] - _p[2] + .6), '#d9c48f') for x in (min(_p[0], _q[0]) - .4, max(_p[3], _q[3]) + .1)]
 CAPS = [i for i in E if i.startswith('tecla_')]
-TUDO = [*E, *PRIMS, 'virgem', 'sobra', 'corte', 'molde']
+TUDO = [*E, *PRIMS]
 
 
 def objetos(nome):
     """Nome de objeto usado em cenas.json -> peças daqui."""
     if nome == 'quadro_teclas':
         return ['quadro']
-    if nome == 'quadro_teclas.espacador':
-        return [f'espacador_{i}' for i in range(1, 5)]
     return [x for x in (nome, nome + '_capa', nome + '_porca') if x in E]
 
 
@@ -136,7 +146,7 @@ for i, (g, f) in enumerate(F.TODOS):
     uv = []
     for peca, nome, vez in ((f[0], f[1], _uso[f[0], F.pt(f[1])] - 1), (f[2], f[3], _uso[f[2], F.pt(f[3])] - 1)):
         q = Q.PECAS[peca]['pinos']
-        uv.append(list(Q.pinos_placa()[F.pt(nome)][vez if F.pt(nome).startswith('fio comum') else 0] if q is None else q[nome if nome in q else F.pt(nome)][:2]))
+        uv.append(list(Q.pinos_placa()[F.pt(nome)][0] if q is None else q[nome if nome in q else F.pt(nome)][:2]))
     fios.append(dict(uv=uv, a=pontas[0], b=pontas[1], cor=F.CORES[f[4]][0], awg=f[5], cm=f[6], meio=f[7], local=f[0] == f[2], pa=f[0], pb=f[2], ta=str(F.pt(f[1])), tb=str(F.pt(f[3])),
                      txt=F.descrever(f), oa=F.onde(f[0], f[1]), ob=F.onde(f[2], f[3]), na=CURTO[f[0]], nb=CURTO[f[2]]))
 
@@ -260,12 +270,14 @@ CHEGA_CAIXA = [pose('caixaF', 'mundo', (0, 0, 0), t0=.1, t1=.8)]
 CHEGA_TAMPA = [pose('tampaF', 'mundo', VIRADA['d'], VIRADA['r'], .1, .8)]
 
 
-def assenta(grupo, de, quadro, tx, d, cam, banca, r=(0, 0, 0)):
+def assenta(grupo, de, quadro, tx, d, cam, banca, r=(0, 0, 0), meio=None):
     """Peças saem da bancada, sobem, a caixa (ou a tampa) chega por baixo e elas descem."""
     up = -1 if quadro == 'tampaF' else 1
     b = 'bancaV' if quadro == 'tampaF' else 'mundo'
     cena(("Agora traga a tampa, de cabeça para baixo." if up < 0 else "Agora traga a caixa.", "Now bring in the lid, upside down." if up < 0 else "Now bring in the case."), 2.4, dict(cam, r=cam['r'] * 1.25),
          [pose(g, b, [0, 0, 48 * up], r, 0, .4) for g in grupo] + [[*(CHEGA_TAMPA if up < 0 else CHEGA_CAIXA)[0][:3], .3, .95]])
+    if meio:  # soldas feitas com a peça ainda fora do lugar
+        meio()
     cena(tx, d, cam, [x for g in grupo for x in (pose(g, quadro, [0, 0, 48 * up], r), pose(g, quadro, t0=.12, t1=.7))])
 
 
@@ -290,10 +302,10 @@ def passo_pecas():
                 ops += entra(x, 'mundo', (0, 0, 60), .05, .6, (mov[g][0], mov[g][1], z))
         n = nomes.get(grupo[0]) or leg.get(grupo[0]) or leg.get('funcao_2')
         cena(n, 1.7, olha(*grupo, az=-90, el=52, r=48), [*ops, ['l', grupo[0], n]])
-    soltas = [([f'mx_{i}' for i in range(1, 8)], ("7 chaves MX lineares de 3 pinos", "7 linear 3-pin MX switches"), 17), ([f'r10k_{i}' for i in range(1, 10)], ("9 resistores de 10 kΩ", "9 resistors, 10 kΩ"), 12),
+    soltas = [([f'mx_{i}' for i in range(1, 8)], ("7 chaves MX lineares de 3 pinos", "7 linear 3-pin MX switches"), 17),
               (['r100k_1', 'r100k_2', 'r10_1', 'r33_3w_1'], ("2 resistores de 100 kΩ, 1 de 10 Ω e 1 de 33 Ω 3 W", "2 resistors of 100 kΩ, 1 of 10 Ω and 1 of 33 Ω 3 W"), 26),
               ([f'par_{n}' for n in FIX], ("31 parafusos M2: 12 de 6 mm, 15 de 8 mm e 4 de 10 mm", "31 M2 screws: 12 × 6 mm, 15 × 8 mm and 4 × 10 mm"), 5.4)]
-    soltas[3][0].sort(key=lambda n: FIX[n[4:]]['L'])
+    soltas[2][0].sort(key=lambda n: FIX[n[4:]]['L'])
     for k, (es, n, dx) in enumerate(soltas):
         y, ops, x0 = -78 - k * 17, [], 78 - dx * (len(es) - 1) / 2
         for i, x in enumerate(es):
@@ -307,8 +319,8 @@ def passo_imprimir():
     abre('imprimir', 6, dict(p=[165, 68, 0], f='mundo', az=-90, el=55, r=110))
     lay = LAYOUT['impressas']
     mov = {m['de'][0]: m['d'] for m in lay['move']}
-    n = dict(zip(['casco', 'tampa', 'quadro_teclas', 'tecla_1', 'tecla_2', 'funcao_1', 'knob_encoder', 'quadro_teclas.espacador', 'bandeja_funcoes', 'moldura_oled', 'travessa_som', 'trava_usb_carga', 'trava_lipo_1'], PASSOS['imprimir']['l']))
-    ordem = [('casco',), ('tampa',), ('quadro_teclas',), ('quadro_teclas.espacador',), ('tecla_1', 'tecla_3', 'tecla_5', 'tecla_7'), ('tecla_2', 'tecla_4', 'tecla_6'), ('funcao_1', 'funcao_2', 'funcao_3'), ('knob_encoder',),
+    n = dict(zip(['casco', 'tampa', 'quadro_teclas', 'tecla_1', 'tecla_2', 'funcao_1', 'knob_encoder', 'bandeja_funcoes', 'moldura_oled', 'travessa_som', 'trava_usb_carga', 'trava_lipo_1'], PASSOS['imprimir']['l']))
+    ordem = [('casco',), ('tampa',), ('quadro_teclas',), ('tecla_1', 'tecla_3', 'tecla_5', 'tecla_7'), ('tecla_2', 'tecla_4', 'tecla_6'), ('funcao_1', 'funcao_2', 'funcao_3'), ('knob_encoder',),
              ('trava_usb_carga', 'trava_pcm', 'trava_tda'), ('trava_lipo_1', 'trava_lipo_2'), ('bandeja_funcoes',), ('moldura_oled',), ('travessa_som',)]
     for g in ordem:
         ops, alvo = [], []
@@ -317,7 +329,7 @@ def passo_imprimir():
             if o == 'knob_encoder':
                 es = ['knob_encoder']
             z = -2 - min(E[x]['bb'][2] for x in es)
-            d = mov.get(o) if o != 'quadro_teclas.espacador' else mov['quadro_teclas']
+            d = mov[o]
             for x in es:
                 ops += entra(x, 'mundo', (0, 0, 60), .05, .6, (d[0], d[1], z))
             alvo += es
@@ -358,85 +370,17 @@ def passo_fios():
     diz('fios', 2, dict(**k, az=-90, el=40, r=30), d=6)
 
 
-MESA = dict(p='mundo', d=[0, 0, -14.6])
-VIRADO_R = dict(p='mundo', d=[0, 0, -15.2], r=[180, 0, 0])
-VIRADO = dict(p='mundo', d=[0, 0, -2.5], r=[180, 0, 0])
-CONT = [(x + 33.5, y + 2.7) for x, y in CONTORNO]
-FUROS = [(c['x'], c['y'], 1.5 if c['d'] == 1.9 else c['d']) for c in LAYOUT['placa']['cilindros']]
-
-
-def passo_placa():
-    abre('placa', 7, olha('virgem', az=-90, el=62, r=58), [*mostra(['virgem']), pose('blocoF', **MESA), pose('virgem', 'blocoF')])
-    cena(("Fixe o molde impresso em 100 % sobre a placa, alinhado pela grade de furos.", "Hold the template, printed at 100 %, on the board, aligned to its hole grid."), 3, olha('virgem', az=-90, el=70, r=52), entra('molde', 'blocoF', (0, 0, 40), .1, .7))
-    cena(("Corte pelo contorno com a serra fina: as quatro abas e o recorte do canto fazem parte da peça.", "Cut along the outline with the fine saw: the four tabs and the corner notch belong to the part."), 8, olha('virgem', az=-90, el=60, r=52), [['n', 'corte', 0, 1, .06, .95]])
-    cena(("Solte as sobras, tire o molde e lime as bordas.", "Remove the offcuts and the template, then file the edges."), 3.2, olha('placa', az=-90, el=55, r=54), [['v', 'virgem', 0, 0], *mostra(['placa', 'sobra']), pose('placa', 'blocoF'), pose('sobra', 'blocoF'), pose('sobra', 'blocoF', (0, 0, 70), t0=.15, t1=.8), pose('molde', 'blocoF', (0, 0, 90), t0=.15, t1=.8), ['v', 'sobra', 0, .85], ['v', 'molde', 0, .85], ['n', 'corte', 0, 0, 0, 0]])
-    diz('placa', 1, olha('placa', az=-90, el=62, r=52), d=5)
-    conta = {}
-    for i, (x, y, d) in enumerate(FUROS):
-        conta[d] = conta.get(d, 0) + 1
-        q = {4: (("pino central da chave", "switch centre pin")), 1.5: ("terminal da chave, entre dois furos da grade", "switch terminal, between two grid holes"), 2.4: ("parafuso da aba", "tab screw")}[d]
-        t = {4: 7, 1.5: 7, 2.4: 4}[d]
-        cena((f"Furo de {str(d).replace('.', ',')} mm, {conta[d]} de {t}: {q[0]}.", f"{d} mm hole, {conta[d]} of {t}: {q[1]}."), 1.3, dict(p=[x, y, 18.2], f='blocoF', az=-80, el=50, r=19), [['b', i, .15, .8]], furo=i)
-    TUDO.extend(f'furo_{i}' for i in range(len(FUROS)))
-
-
-NOME_R = [*[k for k in (F.k(1), None, F.k(3), None, F.k(5), None, F.k(7), None, None)]]
-
-
-def dono_r10k(x, y):
-    """A quem serve o 10 kΩ desenhado neste lugar."""
-    for n, (nx, ny) in enumerate(F.NOS, 1):
-        if abs(ny - y) < .6 and abs(nx - x) < 11 and abs(abs(nx - x) - 5.1) < .7:
-            return (f"tecla {n}", f"key {n}")
-    return ("clique do joystick", "joystick click") if y < 40 else ("contato do jack do fone", "headphone jack contact")
-
-
-RES = []
-for e in [*(f'r10k_{i}' for i in range(1, 10)), 'r100k_1', 'r100k_2', 'r10_1']:
-    b = E[e]['bb']
-    cx, cy = (b[0] + b[3]) / 2, (b[1] + b[4]) / 2
-    v = e.split('_')[0]
-    valor = {'r10k': "10 kΩ", 'r100k': "100 kΩ", 'r10': "10 Ω"}[v]
-    para = dono_r10k(cx, cy) if v == 'r10k' else ("medida da bateria", "battery reading") if v == 'r100k' else ("saída MIDI", "MIDI out")
-    RES.append((e, valor, para, cx, cy))
-PLACA_TODA = ['placa', *[r[0] for r in RES]]
-
-
-def passo_resistores():
-    abre('resistores', 7, olha('placa', az=-90, el=55, r=52), [*mostra(['placa', *[f'furo_{i}' for i in range(18)]]), pose('blocoF', **MESA), pose('placa', 'blocoF')])
-    diz('resistores', 1, olha('placa', az=-80, el=50, r=50), d=3)
-    for i, (e, v, para, x, y) in enumerate(RES, 1):
-        cena((f"Resistor {i} de 12: {v}, {para[0]}. Pernas a quatro furos uma da outra, corpo rente à placa.", f"Resistor {i} of 12: {v}, {para[1]}. Legs four holes apart, body flat on the board."), 2, dict(p=[x, y, 18.2], f='blocoF', az=-78, el=42, r=22),
-             [*entra(e, 'blocoF', (0, 0, 28), .08, .7), ['l', e, (v, v)]], componente=e)
-    cena(("Vire a placa com cuidado: segure os resistores com uma tira de fita.", "Turn the board over carefully: hold the resistors with a strip of tape."), 3, olha('placa', az=-90, el=55, r=52), [pose('blocoF', **VIRADO_R, t0=.1, t1=.8)])
-    for e, v, para, x, y in RES:
-        for lado, s in ((-1, ("primeira perna", "first leg")), (1, ("segunda perna", "second leg"))):
-            ponto('placa', (x + lado * 5.08, y, Z_PLACA), (0, 0, -1), (f"{v} · {para[0]}", f"{v} · {para[1]}"), (f"{v} ({para[0]}): solde a {s[0]}. Não corte a sobra.", f"{v} ({para[1]}): solder the {s[1]}. Do not trim the end."), 1.6, perna=e)
-
-
-MX = [f'mx_{i}' for i in range(1, 8)]
-ESP = [f'espacador_{i}' for i in range(1, 5)]
-BLOCO = [*PLACA_TODA, 'quadro', *ESP, *MX, *[f'furo_{i}' for i in range(18)]]
+MESA = dict(p='mundo', d=[0, 0, round(-2 - min(E['quadro']['bb'][2], *(E[e]['bb'][2] for e in MX)), 2)])
+VIRADO = dict(p='mundo', d=[0, 0, round(max(E[e]['bb'][5] for e in MX) - 36, 2)], r=[180, 0, 0])  # apoiado nas hastes das chaves
 
 
 def passo_chaves():
     abre('chaves', 6, olha('quadro', az=-90, el=45, r=54), [*mostra(['quadro']), pose('blocoF', **MESA), pose('quadro', 'blocoF')])
-    mx = sorted(MX, key=lambda e: (E[e]['bb'][1] > 40, E[e]['bb'][0]))
-    global MX_DE
-    MX_DE = {n: min(MX, key=lambda e: abs((E[e]['bb'][0] + E[e]['bb'][3]) / 2 - F.POSTES[n - 1][0]) + abs((E[e]['bb'][1] + E[e]['bb'][4]) / 2 - F.POSTES[n - 1][1])) for n in range(1, 8)}
-    assert sorted(MX_DE.values()) == sorted(mx)
     for n in range(1, 8):
         g = n == 6
         cena((f"Chave da tecla {n}: aperte até estalar." + (" Esta entra girada 90°." if g else ""), f"Switch for key {n}: press until it clicks." + (" This one goes in rotated 90°." if g else "")), 2.4 if g else 1.7, olha(MX_DE[n], az=-75, el=40, r=28), [*entra(MX_DE[n], 'blocoF', (0, 0, 38), .08, .75), ['l', MX_DE[n], (f"tecla {n}", f"key {n}")]], componente=MX_DE[n])
-    cena(("Deixe o conjunto de lado e pegue a placa perfurada, com os resistores para cima.", "Set the assembly aside and take the perfboard, resistors up."), 3, olha('placa', az=-85, el=42, r=62), [*[pose(e, 'blocoF', (0, 0, 46), t0=0, t1=.5) for e in ('quadro', *MX)], *mostra([*PLACA_TODA, *[f'furo_{i}' for i in range(18)]], .3), *[pose(e, 'blocoF', (0, 0, 0)) for e in PLACA_TODA]])
-    for i, e in enumerate(ESP, 1):
-        cena((f"Espaçador de 3,5 mm, {i} de 4, sobre o furo da aba.", f"3.5 mm spacer, {i} of 4, over the tab hole."), 1.4, olha(e, az=-75, el=40, r=20), entra(e, 'blocoF', (0, 0, 22), .08, .75), componente=e)
-    cena(("Desça a placa das chaves. Os 14 terminais e os sete pinos centrais têm de cair nos furos sem forçar.", "Lower the switch plate. The 14 terminals and seven centre pins must drop into their holes without force."), 4, olha('placa', az=-100, el=24, r=48), [pose(e, 'blocoF', t0=.15, t1=.85) for e in ('quadro', *MX)])
-    cena(PASSOS['chaves']['x'][1], 3.2, olha('placa', az=-90, el=38, r=54), [pose('blocoF', **VIRADO, t0=.2, t1=.9)])
-    for i in range(1, 5):
-        parafuso(f'bloco_{i}', (f"Parafuso M2 × 10 de guia, {i} de 4: só atravessa os furos, sem apertar.", f"Guide M2 × 10 screw, {i} of 4: it just passes through the holes, no tightening."), 'blocoF')
-        cenas[-1]['provisorio'] = True
-    cena(("Prenda as bordas com pedaços de fita crepe: eles seguram tudo até o fim da solda.", "Hold the edges with bits of masking tape: they keep it all together until the soldering is done."), 2.6, olha('placa', az=-80, el=30, r=52), entra('fita_bloco', 'blocoF', (0, -20, 0), .1, .7))
+    cena(("Vire o conjunto: ele fica apoiado nas hastes das chaves, com os 14 terminais para cima.", "Flip the assembly: it rests on the switch stems, with the 14 terminals pointing up."), 3.4, olha('quadro', az=-90, el=45, r=54), [pose('blocoF', **VIRADO, t0=.15, t1=.85)])
+    diz('chaves', 1, olha('quadro', az=-80, el=50, r=50), d=5)
 
 
 def sobre(p, a, b, tol=.4):
@@ -445,62 +389,70 @@ def sobre(p, a, b, tol=.4):
     return ((p[0] - a[0] - t * dx) ** 2 + (p[1] - a[1] - t * dy) ** 2) ** .5 < tol
 
 
-PERNAS = [q for par in F.CHAVES for q in par] + [q for r in F.R10K for q in r] + [(x, 10.9) for x in (40.5, 50.7, 60.8, 71.0, 73.5, 83.7)] + [(37.9, 69.3), (58.3, 69.3)]
-for i, (letra, nome, cor, tracos, desc) in enumerate(F.INTERNAS):
-    toca = [q for q in PERNAS if any(sobre(q, a, b) for tr in tracos for a, b in zip(tr, tr[1:]))]
-    z = Z_PLACA - (.9 if letra == 'A' else 1.9 if letra == 'B' else 2.8)
-    elos.append(dict(letra=letra, nome=nome, cor=F.CORES[cor][0], z=z, tr=[[list(q) for q in tr] for tr in tracos], toca=toca, desc=desc))
-def na_grade(x, y, tol=.15):
-    """O ponto cai num furo da placa perfurada (passo de 2,54, com o pino central da chave 1 num deles)?"""
-    return all(abs(d - round(d)) * 2.54 < tol for d in ((x - F.POSTES[0][0]) / 2.54, (y - F.POSTES[0][1]) / 2.54))
-
-
-PLACA_FIOS = [i for i, (g, f) in enumerate(F.TODOS) if g == 'placa']
+PONTAS = [q for par in F.CHAVES + F.RES for q in par]
+for letra, nome, cor, tracos, desc in F.INTERNAS:
+    toca = [q for q in PONTAS if any(sobre(q, a, b) for tr in tracos for a, b in zip(tr, tr[1:]))]
+    zr = no_bloco(toca[-1])[1]  # os trechos entre resistores correm na altura deles; o resto, na dos terminais
+    alt = lambda q: no_bloco(q)[1] if q in PONTAS else Z_TERM  # noqa: B023,E731
+    elos.append(dict(letra=letra, nome=nome, cor=F.CORES[cor][0], e='quadro' if letra == 'A' else 'r100k_2', tr=[[[*q, round(alt(q), 2)] for q in tr] for tr in tracos], toca=toca, desc=desc))
 
 
 def quem_e(q):
     for n, par in enumerate(F.CHAVES, 1):
         if q in par:
             return (f"terminal da chave {n}", f"terminal of switch {n}")
-    if q[1] == 69.3:
-        return ("perna do 33 Ω", "33 Ω leg")
-    for e, v, para, x, y in RES:
-        if abs(q[1] - y) < .6 and abs(abs(q[0] - x) - 5.08) < .6:
-            return (f"perna do {v} ({para[0]})", f"{v} leg ({para[1]})")
-    raise ValueError(q)
+    v = ("100 kΩ", "100 kΩ", "10 Ω", "33 Ω")[next(i for i, par in enumerate(F.RES) if q in par)]
+    return (f"perna do {v}", f"{v} leg")
+
+
+def une(i, q, tx, d=1.7, **k):
+    """Um ponto de solda da ligação interna `i`."""
+    e, z = no_bloco(q)
+    ponto(e, (*q, z), (0, 0, -1), quem_e(q), tx, d, elo_ponto=(i, q), **k)
+
+
+ALTO = (0, 0, -26)  # os resistores são soldados fora do berço, longe do plástico
 
 
 def passo_solda():
-    par = [f'{p}_{i}' for i in range(1, 5) for p in ('par_bloco',)] + ['fita_bloco']
-    abre('solda', 6, olha('placa', az=-90, el=55, r=52), [*mostra([*BLOCO, *par]), pose('blocoF', **VIRADO), *[pose(e, 'blocoF') for e in [*BLOCO, *par]]])
-    for n, (gnd, sinal) in enumerate(F.CHAVES, 1):
-        for q, s in ((gnd, ("lado do GND", "GND side")), (sinal, ("lado do sinal", "signal side"))):
-            if na_grade(*q):
-                tx, d = (f"Chave {n}, {s[0]}: solde o terminal. O pino central grosso não leva solda.", f"Switch {n}, {s[1]}: solder the terminal. The thick centre pin gets no solder."), 1.7
-            else:
-                tx, d = (f"Chave {n}, {s[0]}: solde o terminal que sai entre dois furos da grade, no furo de 1,5 mm que você abriu. É assim mesmo: os dois terminais da chave não cabem juntos na grade.",
-                         f"Switch {n}, {s[1]}: solder the terminal that comes out between two grid holes, in the 1.5 mm hole you drilled. That is expected: the switch’s two terminals cannot both land on the grid."), 2.6
-            ponto('placa', (*q, Z_PLACA), (0, 0, -1), quem_e(q), tx, d, chave=n)
-    b = E['r33_3w_1']['bb']
-    cena(("Deite o resistor de 33 Ω 3 W deste lado da placa. Ele alimenta o anel da saída MIDI.", "Lay the 33 Ω 3 W resistor on this side of the board. It feeds the MIDI output’s ring."), 2.6, olha('r33_3w_1', az=-80, el=42, r=26), [*entra('r33_3w_1', 'blocoF', (0, 0, -30), .1, .75), ['l', 'r33_3w_1', ("33 Ω 3 W", "33 Ω 3 W")]], componente='r33_3w_1')
-    for q, s in (((37.9, 69.3), ("a perna da ponta da placa", "the leg at the board’s edge")), ((58.3, 69.3), ("a outra perna", "the other leg"))):
-        ponto('placa', (*q, Z_PLACA), (0, 0, -1), ("33 Ω 3 W", "33 Ω 3 W"), (f"33 Ω: solde {s[0]}.", f"33 Ω: solder {s[1]}."), 1.7, perna='r33_3w_1')
-    cena(("Agora as dez ligações desta placa, com as sobras das pernas ou fio encapado. Onde duas se cruzam, use fio encapado.", "Now this board’s ten links, using the leg ends or insulated wire. Where two cross, use insulated wire."), 5, olha('placa', az=-90, el=68, r=48))
-    for i, el in enumerate(elos):
-        n = len(el['toca'])
-        cena((f"Ligação {i + 1} de 10: {F.pt(el['nome'])}. {F.pt(el['desc'])}", f"Link {i + 1} of 10: {F.en(el['nome'])}. {F.en(el['desc'])}"), 4 if n > 2 else 2.4, dict(p=[sum(q[0] for q in el['toca']) / n, sum(q[1] for q in el['toca']) / n, Z_PLACA], f='blocoF', az=-90, el=66, r=46 if n > 2 else 18), [['e', i, .1, .85]], elo=i)
-        for k, q in enumerate(el['toca'], 1):
-            w = quem_e(q)
-            ponto('placa', (*q, Z_PLACA - .3), (0, 0, -1), w, (f"Ligação {i + 1}, ponto {k} de {n}: {w[0]}.", f"Link {i + 1}, point {k} of {n}: {w[1]}."), 1.6, elo_ponto=(i, k))
-    diz('solda', 1, olha('placa', az=-90, el=55, r=54), d=6)
-    for i in PLACA_FIOS:
-        solda(i, 'a', az=-84, el=52)
-    cena(("Junte os 17 fios ao lado do resistor de 33 Ω e etiquete cada ponta solta com o pino de destino.", "Gather the 17 wires beside the 33 Ω resistor and tag each loose end with its destination pin."), 4, olha('r33_3w_1', az=-70, el=45, r=48))
-    cena(("Retire a fita e os quatro parafusos-guia.", "Remove the tape and the four guide screws."), 2.6, olha('placa', az=-90, el=40, r=54), [x for p in par for x in (pose(p, 'blocoF', *(((0, 0, -40), (0, 0, -1080)) if p.startswith('par_') else ((0, -40, 0), (0, 0, 0))), .1, .8), ['v', p, 0, .85])])
-    gnd = junta('placa', (*F.SAIDAS[1][0], Z_PLACA), (0, 0, -1), ("fio preto comum", "shared black wire"))
+    par = [e for e in BLOCO if e not in RES]
+    abre('solda', 7, olha('quadro', az=-90, el=55, r=52), [*mostra(par), pose('blocoF', **VIRADO), *[pose(e, 'blocoF') for e in par]])
+    el = elos[0]
+    cena((f"O fio preto: {F.pt(el['desc'])[0].lower()}{F.pt(el['desc'])[1:]} Descasque 3 mm em cada parada.", f"The black wire: {F.en(el['desc'])[0].lower()}{F.en(el['desc'])[1:]} Strip 3 mm at each stop."), 5, olha('quadro', az=-90, el=66, r=48), [['e', 0, .1, .9]], elo=0)
+    for k, q in enumerate(el['toca'], 1):
+        n = next(n for n, p in enumerate(F.CHAVES, 1) if q in p)
+        une(0, q, (f"Fio preto, parada {k} de 7: uma volta no terminal da chave {n} e solde perto da ponta. O pino central grosso não leva solda.", f"Black wire, stop {k} of 7: once around switch {n}’s terminal, then solder near the tip. The thick centre pin gets no solder."), 2, chave=n)
+    diz('solda', 1, olha('quadro', az=-90, el=60, r=52), d=6)
     for n in range(1, 8):
-        s = junta('placa', (*F.NOS[n - 1], Z_PLACA), (0, 0, -1), (f"fio da tecla {n}", f"key {n} wire"))
+        solda(qual('PLACA', F.k(n), 'MUX', f'C{n - 1}'), 'a', az=-84, el=52, chave=n)
+    solda(qual('PLACA', F.TG, 'DEV', 9), 'a', az=-84, el=52)
+    cena(("Junte os oito fios na saída da canaleta e etiquete cada ponta solta com o número da tecla.", "Gather the eight wires where they leave the channel and tag each loose end with its key number."), 4, olha('quadro', az=-110, el=48, r=54))
+    gnd = junta(*terminal('PLACA', F.TG), F.TG)
+    for n in range(1, 8):
+        s = junta(*terminal('PLACA', F.k(n)), (f"fio da tecla {n}", f"key {n} wire"))
         cena((f"Teste a tecla {n}: apertada, o multímetro apita entre o fio dela e o preto. Solta, silêncio.", f"Test key {n}: pressed, the multimeter beeps between its wire and the black one. Released, silence."), 2.6, dict(j=s, az=-90, el=50, r=42), [['m', gnd, s, ("apita", "beeps")]], teste=n)
+
+
+def passo_resistores():
+    par = [e for e in BLOCO if e not in RES]
+    abre('resistores', 7, dict(p=[74, 14, 14], f='blocoF', az=-90, el=50, r=48), [*mostra(par), pose('blocoF', **VIRADO), *[pose(e, 'blocoF') for e in par]])
+    for i, (e, v, para) in enumerate(zip(RES, ("100 kΩ", "100 kΩ", "10 Ω", "33 Ω 3 W"), (("medida da bateria", "battery reading"), ("medida da bateria", "battery reading"), ("saída MIDI", "MIDI out"), ("saída MIDI", "MIDI out"))), 1):
+        cena((f"Resistor {i} de 4: {v}, {para[0]}. Confira o valor com o multímetro e corte as pernas a 5 mm.", f"Resistor {i} of 4: {v}, {para[1]}. Check its value with the multimeter and trim the legs to 5 mm."), 2.4, olha(e, az=-80, el=42, r=24), [*entra(e, 'blocoF', (0, 0, -30), .08, .7, ALTO), ['l', e, (v, v)]], componente=e)
+    a, b = elos[2]['toca']
+    cena(("Junte uma perna de cada 100 kΩ.", "Bring together one leg of each 100 kΩ."), 2.2, olha('r100k_1', 'r100k_2', az=-80, el=48, r=20), [['e', 2, .15, .8]], elo=2)
+    for q in (a, b):
+        une(2, q, ("Solde a emenda dos dois 100 kΩ.", "Solder the joint of the two 100 kΩ."))
+    solda(qual('PLACA', F.DIVISOR, 'MUX', "C9"), 'a', az=-84, el=50)
+    solda(qual('PLACA', F.BATERIA, 'CARGA', "BAT"), 'a', az=-84, el=50)
+    cena(("Um fio preto curto sai da perna livre do segundo 100 kΩ.", "A short black wire leaves the free leg of the second 100 kΩ."), 2.2, olha('r100k_2', az=-80, el=48, r=24), [['e', 1, .15, .8]], elo=1)
+    livre, term = sorted(elos[1]['toca'], key=lambda q: q in [p for par in F.CHAVES for p in par])
+    une(1, livre, ("Solde o fio preto curto nesta perna.", "Solder the short black wire to this leg."))
+    for t, x, p in ((F.MIDI_E, 'DEV', 28), (F.MIDI_S, 'JACK2', F.PONTA), (F.MIDI_V, 'JOY', "+5V"), (F.MIDI_A, 'JACK2', F.ANEL)):
+        solda(qual('PLACA', t, x, p), 'a', az=-84, el=50)
+    cena(("Cubra cada solda com termorretrátil antes de encaixar.", "Cover each joint with heat-shrink before fitting them."), 3, dict(p=[74, 14, 40], f='mundo', az=-90, el=46, r=48))
+    diz('resistores', 1, dict(p=[74, 14, 14], f='blocoF', az=-85, el=46, r=48), [pose(e, 'blocoF', t0=.1 + i * .15, t1=.3 + i * .15) for i, e in enumerate(RES)], d=6)
+    une(1, term, ("Solde a outra ponta do fio preto curto no terminal preto da chave 1.", "Solder the other end of the short black wire to switch 1’s black terminal."), 2)
+    diz('resistores', 2, olha('quadro', az=-90, el=52, r=56), d=4)
 
 
 def passo_paredes():
@@ -657,6 +609,8 @@ def passo_ligacoes():
     vira_jack('jack_audio', ("jack do fone", "headphone jack"))
     for t, p in (("OUT L", F.PONTA), ("OUT R", F.ANEL), ("OUT GND", F.CORPO)):
         solda(qual('AMP', t, 'JACK1', p), 'b', az=-90, el=52)
+    solda(qual('JACK1', F.CONTATO, 'DEV', 36), 'a', az=-90, el=52)
+    volta_jack('jack_audio', ("jack do fone", "headphone jack"))
     solda(qual('CARGA', "OUT-5V", 'CHAVE', "1"), 'a', az=-60, el=52)
     cena(("O fundo está pronto. Confira pino a pino, com o multímetro, que nenhum fio encosta no vizinho.", "The base is done. Check pin by pin with the multimeter that no wire touches its neighbour."), 4.5, olha('casco', az=-90, el=62, r=76))
 
@@ -667,8 +621,10 @@ def abre_tampa(pid, d, ents, cam, lift=0):
 
 def passo_encoder():
     abre_tampa('encoder', 5, ['ky040'], olha('ky040', az=-90, el=45, r=32), -17)
-    for t, b, p in (("GND", 'PLACA', F.TG), ("+", 'PLACA', F.T3), ("SW", 'DEV', 7), ("DT", 'DEV', 33), ("CLK", 'DEV', 37)):
+    for t, b, p in (("GND", 'DEV', 30), ("+", 'DEV', 1), ("SW", 'DEV', 7), ("DT", 'DEV', 33), ("CLK", 'DEV', 37)):
         solda(qual('ENC', t, b, p), 'a', az=-100, el=48)
+    for t, e in (("VCC", "+"), ("GND", "GND")):  # os dois que seguem para os botões
+        solda(qual('HOLD', t, 'ENC', e), 'b', az=-100, el=48)
     assenta(['ky040'], 0, 'tampaF', ("O corpo entra no quadro da tampa, que impede o encoder de girar. Pinos para a parede da esquerda.", "The body fits into the frame in the lid, which stops it from turning. Pins towards the left wall."), 4, olha('ky040', az=-90, el=45, r=44), 0)
     cena(("Vire a tampa: a bucha roscada aparece por fora.", "Turn the lid over: the threaded bushing shows on the outside."), 3, olha('ky040', az=-90, el=42, r=60), [pose('tampaF', 'mundo', (0, 0, 20), t0=.1, t1=.85)])
     cena(("Arruela do encoder.", "The encoder’s washer."), 1.8, olha('arruela_encoder', az=-80, el=35, r=26), entra('arruela_encoder', 'tampaF', (0, 0, 34), .1, .8))
@@ -690,9 +646,13 @@ def passo_botoes():
     abre_tampa('botoes', 7, g, olha(*g, az=-90, el=48, r=36), -3)
     for a, b, c, d_ in (('SOM', "VCC", 'HOLD', "VCC"), ('SOM', "GND", 'HOLD', "GND"), ('MODO', "VCC", 'SOM', "VCC"), ('MODO', "GND", 'SOM', "GND")):
         ambos(qual(a, b, c, d_), az=-90, el=50, r=17)
-    for a, b, c, d_ in (('HOLD', "VCC", 'PLACA', F.T3), ('HOLD', "GND", 'PLACA', F.TG), ('HOLD', "OUT", 'DEV', 19), ('SOM', "OUT", 'DEV', 18), ('MODO', "OUT", 'DEV', 16)):
+    for a, b, c, d_ in (('HOLD', "OUT", 'DEV', 19), ('SOM', "OUT", 'DEV', 18), ('MODO', "OUT", 'DEV', 16)):
         solda(qual(a, b, c, d_), 'a', az=-90, el=50)
+    for t, m in (("VDD", "VCC"), ("GND", "GND")):  # os dois que seguem para a tela
+        solda(qual('TELA', t, 'MODO', m), 'b', az=-90, el=50)
     cena(("Afaste os módulos e traga a tampa, de cabeça para baixo.", "Move the modules aside and bring in the lid, upside down."), 2.6, dict(p=[64, 96, 24], f='bancaV', az=-90, el=46, r=58), [*[pose(e, 'bancaV', (0, 0, -52), t0=0, t1=.4) for e in g], [*CHEGA_TAMPA[0][:3], .3, .95]])
+    for t, e in (("VCC", "+"), ("GND", "GND")):
+        solda(qual('HOLD', t, 'ENC', e), 'a', az=-90, el=50)
     for i, n in enumerate(("HOLD", ("SOM", "SOUND"), ("MODO", "MODE")), 1):
         cena((f"Botão impresso {F.pt(n)} na janela, com a aba para dentro.", f"Printed {F.en(n)} button into its window, flange inwards."), 1.8, olha(f'funcao_{i}_capa', az=-80, el=44, r=26), entra(f'funcao_{i}_capa', 'tampaF', (0, 0, -34), .1, .75), componente=f'funcao_{i}_capa')
     cena(("Um módulo sobre cada botão.", "One module on each button."), 2.8, olha(*g, az=-90, el=44, r=42), [x for e in g for x in (pose(e, 'tampaF', (0, 0, -52)), pose(e, 'tampaF', t0=.1, t1=.8))])
@@ -704,9 +664,10 @@ def passo_botoes():
 
 def passo_tela():
     abre_tampa('tela', 7, ['oled'], olha('oled', az=-90, el=48, r=32))
-    for t, b, p in (("VDD", 'PLACA', F.T3), ("GND", 'PLACA', F.TG), ("SCK", 'DEV', 5), ("SDA", 'DEV', 3)):
+    for t, b, p in (("SCK", 'DEV', 5), ("SDA", 'DEV', 3)):
         solda(qual('TELA', t, b, p), 'a', az=-90, el=48)
-    assenta(['oled'], 0, 'tampaF', ("Tire a película e centre a área visível na janela.", "Peel the film and centre the visible area in the window."), 3.4, olha('oled', az=-90, el=45, r=44), 0)
+    assenta(['oled'], 0, 'tampaF', ("Tire a película e centre a área visível na janela.", "Peel the film and centre the visible area in the window."), 3.4, olha('oled', az=-90, el=45, r=44), 0,
+            meio=lambda: [solda(qual('TELA', t, 'MODO', m), 'a', az=-90, el=48) for t, m in (("VDD", "VCC"), ("GND", "GND"))])
     cena(("A moldura cobre as bordas da placa.", "The frame covers the board’s edges."), 2.4, olha('moldura_oled', az=-90, el=45, r=42), entra('moldura_oled', 'tampaF', (0, 0, -40), .1, .75), componente='moldura_oled')
     for i in (1, 2):
         parafuso(f'moldura_{i}', (f"Parafuso M2 × 6, {i} de 2. Alterne o aperto: o vidro trinca se um lado entrar antes.", f"M2 × 6 screw, {i} of 2. Alternate: the glass cracks if one side goes down first."), 'tampaF')
@@ -714,34 +675,30 @@ def passo_tela():
 
 
 def passo_bloco():
-    b = [*BLOCO, 'r33_3w_1']
+    b = BLOCO
     abre('bloco', 5, dict(p=[81, 41, 20], f='bancaV', az=-90, el=48, r=66), volta_tampa(VIRADA))
     cena(("O bloco desce nas quatro torres, com as chaves para dentro da abertura.", "The block goes onto its four towers, switches into the opening."), 3.6, dict(p=[81, 41, 18], f='bancaV', az=-90, el=42, r=62), [pose('blocoF', 'tampaF', (0, 0, -70)), *mostra(b, .02), *[pose(e, 'blocoF') for e in b], pose('blocoF', 'tampaF', t0=.1, t1=.8)])
     for i in range(1, 5):
-        parafuso(f'bloco_{i}', (f"Parafuso M2 × 10, {i} de 4, pela placa perfurada e pelo espaçador.", f"M2 × 10 screw, {i} of 4, through the perfboard and the spacer."), 'tampaF')
+        parafuso(f'bloco_{i}', (f"Parafuso M2 × 10, {i} de 4, pelo espaçador da placa preta.", f"M2 × 10 screw, {i} of 4, through the black plate’s spacer."), 'tampaF')
     diz('bloco', 1, dict(p=[70, 60, 16], f='bancaV', az=-90, el=55, r=58), d=5)
-    for t3 in (F.T3, F.TG):
-        for a, p in (('ENC', "+" if t3 is F.T3 else "GND"), ('HOLD', "VCC" if t3 is F.T3 else "GND"), ('TELA', "VDD" if t3 is F.T3 else "GND")):
-            solda(qual(a, p, 'PLACA', t3), 'b', az=-80, el=52)
     NA_TAMPA.extend(f'par_bloco_{i}' for i in range(1, 5))
 
 
 def bloco_na_tampa():
-    b = [*BLOCO, 'r33_3w_1']
+    b = BLOCO
     return [pose('blocoF', 'tampaF'), *mostra(b), *[pose(e, 'blocoF') for e in b]]
 
 
 def passo_fios_tampa():
-    abre('fios-tampa', 6, dict(p=[71, 90, 40], f='mundo', az=-100, el=32, r=100), [*volta_caixa(), *volta_tampa(ABERTA), *bloco_na_tampa(), pose('jack_audio', 'caixaF', **JACK_VIRADO), ['v', 'jack_audio_porca', 0, 0]])
+    abre('fios-tampa', 6, dict(p=[71, 90, 40], f='mundo', az=-100, el=32, r=100), [*volta_caixa(), *volta_tampa(ABERTA), *bloco_na_tampa()])
     for n in range(1, 8):
         solda(qual('PLACA', F.k(n), 'MUX', f'C{n - 1}'), 'b', az=-90, el=60)
-    for t, b, p in ((F.T3, 'DEV', 1), (F.TG, 'DEV', 9), (F.CLIQUE, 'MUX', "C15"), (F.DIVISOR, 'MUX', "C9"), (F.BATERIA, 'CARGA', "BAT"), (F.FONE, 'DEV', 36), (F.FONE, 'JACK1', F.CONTATO), (F.MIDI_E, 'DEV', 28), (F.MIDI_S, 'JACK2', F.PONTA), (F.MIDI_A, 'JACK2', F.ANEL)):
+    for t, b, p in ((F.TG, 'DEV', 9), (F.DIVISOR, 'MUX', "C9"), (F.BATERIA, 'CARGA', "BAT"), (F.MIDI_E, 'DEV', 28), (F.MIDI_V, 'JOY', "+5V"), (F.MIDI_S, 'JACK2', F.PONTA), (F.MIDI_A, 'JACK2', F.ANEL)):
         if t is F.MIDI_S:
             vira_jack('jack_midi', ("jack MIDI", "MIDI jack"))
         solda(qual('PLACA', t, b, p), 'b', az=-90, el=50)
-    volta_jack('jack_audio', ("jack do fone", "headphone jack"))
     volta_jack('jack_midi', ("jack MIDI", "MIDI jack"))
-    for a, t, p in (('ENC', "CLK", 37), ('ENC', "DT", 33), ('ENC', "SW", 7), ('HOLD', "OUT", 19), ('SOM', "OUT", 18), ('MODO', "OUT", 16), ('TELA', "SDA", 3), ('TELA', "SCK", 5)):
+    for a, t, p in (('ENC', "+", 1), ('ENC', "GND", 30), ('ENC', "CLK", 37), ('ENC', "DT", 33), ('ENC', "SW", 7), ('HOLD', "OUT", 19), ('SOM', "OUT", 18), ('MODO', "OUT", 16), ('TELA', "SDA", 3), ('TELA', "SCK", 5)):
         solda(qual(a, t, 'DEV', p), 'b', az=-95, el=46)
     i = qual('FAL', "plugue", 'DEV', 'SPK')
     usadas[i, 'a'] = usadas[i, 'b'] = 1
@@ -755,7 +712,7 @@ def passo_medir():
     p1, p2, p6, p13, p36 = dj(1), dj(2), dj(6), dj(13), dj(36)
     mede = lambda i, a, b, extra=None: cena(tuple(f"{C.MEDICOES[i][0][k]}: {C.MEDICOES[i][1][k]}." for k in (0, 1)) if not extra else extra, 3.2, dict(j=a, az=-90, el=46, r=22), [['m', a, b, C.MEDICOES[i][1]]], medicao=i)  # noqa: E731
     mede(0, p2, p6); mede(1, p1, p6); mede(2, p2, p1)
-    ctl = [('MUX', "VCC"), ('JOY', "+5V"), ('ENC', "+"), ('HOLD', "VCC"), ('SOM', "VCC"), ('MODO', "VCC"), ('TELA', "VDD"), ('PLACA', F.T3)]
+    ctl = [('MUX', "VCC"), ('JOY', "+5V"), ('ENC', "+"), ('HOLD', "VCC"), ('SOM', "VCC"), ('MODO', "VCC"), ('TELA', "VDD"), ('PLACA', F.MIDI_V)]
     for peca, t in ctl:
         j = junta(*terminal(peca, t), F.onde(peca, t))
         n = CURTO[peca]
@@ -816,7 +773,7 @@ def passo_tocar():
     cena(("Pronto. Este é o seu OpenChord.", "Done. This is your OpenChord."), 6, dict(**k, az=-110, el=36, r=80), [['v', 'cabo_carga', 0, .02]])
 
 
-ORDEM = {'pecas': passo_pecas, 'imprimir': passo_imprimir, 'firmware': passo_firmware, 'fios': passo_fios, 'placa': passo_placa, 'resistores': passo_resistores, 'chaves': passo_chaves, 'solda': passo_solda,
+ORDEM = {'pecas': passo_pecas, 'imprimir': passo_imprimir, 'firmware': passo_firmware, 'fios': passo_fios, 'chaves': passo_chaves, 'solda': passo_solda, 'resistores': passo_resistores,
          'paredes': passo_paredes, 'usb-carga': passo_usb, 'som': passo_som, 'multiplexador': passo_mux, 'joystick': passo_joystick, 'lipo': passo_lipo, 'devkit': passo_devkit, 'ligacoes': passo_ligacoes,
          'encoder': passo_encoder, 'alto-falante': passo_falante, 'botoes': passo_botoes, 'tela': passo_tela, 'bloco': passo_bloco, 'fios-tampa': passo_fios_tampa,
          'medir': passo_medir, 'bateria': passo_bateria, 'fechar': passo_fechar, 'capas': passo_capas, 'tocar': passo_tocar}
@@ -877,9 +834,7 @@ GERAL = [  # (grupo, [(id, nome, quantidade, peças do CAD)])
         ('usb-c', ("Entrada USB-C HW-189", "HW-189 USB-C input"), 1, ['usbc_painel']),
         ('liga-desliga', ("Chave liga/desliga", "Power switch"), 1, ['chave']),
     ]),
-    (("Placa das teclas", "Key board"), [
-        ('placa', ("Placa perfurada", "Perfboard"), 1, ['placa']),
-        ('r10k', ("Resistor 10 kΩ", "10 kΩ resistor"), 9, _so('r10k_')),
+    (("Resistores", "Resistors"), [
         ('r100k', ("Resistor 100 kΩ", "100 kΩ resistor"), 2, _so('r100k_')),
         ('r10', ("Resistor 10 Ω", "10 Ω resistor"), 1, _so('r10_')),
         ('r33', ("Resistor 33 Ω 3 W", "33 Ω 3 W resistor"), 1, _so('r33_')),
@@ -888,7 +843,6 @@ GERAL = [  # (grupo, [(id, nome, quantidade, peças do CAD)])
         ('caixa', ("Caixa", "Case"), 1, ['casco']),
         ('tampa', ("Tampa", "Lid"), 1, ['tampa']),
         ('placa-chaves', ("Placa das chaves", "Switch plate"), 1, ['quadro']),
-        ('espacadores', ("Espaçador de 3,5 mm", "3.5 mm spacer"), 4, _so('espacador_')),
         ('capas-teclas', ("Capas das teclas", "Keycaps"), 7, _so('tecla_')),
         ('capas-botoes', ("Capas dos botões", "Button caps"), 3, ['funcao_1_capa', 'funcao_2_capa', 'funcao_3_capa']),
         ('knob', ("Knob do encoder", "Encoder knob"), 1, ['knob_encoder']),
@@ -901,7 +855,7 @@ GERAL = [  # (grupo, [(id, nome, quantidade, peças do CAD)])
     (("Parafusos", "Screws"), [(f'm2x{n}', (f"Parafuso M2 × {n}", f"M2 × {n} screw"), len(l), l) for n, l in _L.items()]),
 ]
 # Quanto cada peça sobe (mm) com o conjunto todo separado; o parafuso segue a peça que prende.
-_SOBE = {'casco': -24, 'devkit': 34, 'trava_lipo': 26, 'trava': 18, 'r33': 48, 'placa': 58, 'r1': 66, 'espacador': 74, 'quadro': 82, 'mx_': 96, 'alto_falante': 78, 'travessa_som': 62, 'bandeja': 66,
+_SOBE = {'casco': -24, 'devkit': 34, 'trava_lipo': 26, 'trava': 18, 'r33': 66, 'r1': 66, 'quadro': 82, 'mx_': 96, 'alto_falante': 78, 'travessa_som': 62, 'bandeja': 66,
          'funcao_1_capa': 100, 'funcao_2_capa': 100, 'funcao_3_capa': 100, 'funcao': 84, 'moldura': 64, 'oled': 82, 'ky040': 92, 'ky023_capa': 150, 'ky023': 16, 'tampa': 124, 'porca_encoder': 138, 'knob': 156, 'tecla': 154}
 _PRENDE = {'canto': 124, 'bloco': 58, 'devkit': 34, 'joystick': 16, 'trava_lipo': 26, 'trava': 18, 'mux': 0, 'bandeja': 66, 'moldura': 64, 'travessa': 62}
 
@@ -921,10 +875,8 @@ def _toca(c):
     q |= novas if len(novas) < 10 else set()  # um conjunto inteiro que volta à cena não conta
     if len(c['cam'].get('e', ())) == 1:
         q |= set(c['cam']['e'])
-    if 'furo' in c:
-        q.add('placa')
     if 'chave' in c:
-        q.add(f"mx_{c['chave']}")
+        q.add(MX_DE[c['chave']])
     return q & set(E)
 
 
@@ -944,14 +896,14 @@ def geral():
             for p in TAMBEM.get(i, ()):
                 etapas.setdefault(p, (next(k for k, c in enumerate(cenas) if c['passo'] == p), set(es)))
             etapas = dict(sorted(etapas.items(), key=lambda x: list(PASSOS).index(x[0])))
-            l.append(dict(id=i, nome=n, qtd=qtd, e=es, etapas=[[p, k, sorted(q)] for p, (k, q) in etapas.items()], fios=[k for k, f in enumerate(fios) if {ENT[f['pa']], ENT[f['pb']]} & set(es)]))
+            l.append(dict(id=i, nome=n, qtd=qtd, e=es, etapas=[[p, k, sorted(q)] for p, (k, q) in etapas.items()], fios=[k for k, f in enumerate(fios) if {juntas[f['a']]['e'], juntas[f['b']]['e']} & set(es)]))
         grupos.append(dict(nome=nome, pecas=l))
     return dict(grupos=grupos, sobe={e: sobe(e) for e in E})
 
 
 def montar():
     partes = [dict(nome=n, passos=[p['id'] for p in ps]) for n, ps in C.PARTES]
-    return dict(cenas=cenas, juntas=juntas, fios=fios, elos=elos, quadros=QUADROS, prims=PRIMS, contorno=CONT, furos=FUROS, tex=texturas(), partes=partes, passos={k: v['t'] for k, v in PASSOS.items()},
+    return dict(cenas=cenas, juntas=juntas, fios=fios, elos=elos, quadros=QUADROS, prims=PRIMS, tex=texturas(), partes=partes, passos={k: v['t'] for k, v in PASSOS.items()},
                 postes=[list(q) for q in F.POSTES], fix=CAD['fix'], geral=geral())
 
 

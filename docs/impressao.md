@@ -10,7 +10,7 @@ texturizada a 65 °C). Gerado por `hardware/cad/impressao/gerar_3mf.py` a partir
 | 2 | Caixa | branco (4) | 2 h 30 | 80 g |
 | 3 | Tampa, face para baixo | preto (3) | 1 h 10 | 28 g |
 | 4 | 4 capas da frente, 3 botões (HOLD, SOM, MODO) e os 8 suportes: travas da USB-C e carga, do PCM5102, do TDA1308 e da bateria (2), bandeja dos botões, moldura da tela, travessa do alto-falante | branco (4) | 57 min | 23 g |
-| 5 | Placa das chaves, 3 capas de trás, knob, 4 espaçadores | preto (3) | 53 min | 17 g |
+| 5 | Placa das chaves, 3 capas de trás, knob | preto (3) | 1 h 16 | 24 g |
 
 **Versões anteriores a 2026-12-28 não servem:** a caixa e a tampa trocaram os encaixes de porca por furos-piloto, em que o
 parafuso M2 entra direto. As capas, o knob, a placa das chaves e os suportes de 2026-12-19 continuam iguais.

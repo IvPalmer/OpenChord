@@ -9,9 +9,11 @@
 
 static const char* TAG = "hal";
 
-// Tempo para o SIG do multiplexador assentar depois de trocar S0..S3 (RON ~70 Ω mais a
-// capacitância do ADC). Medir na placa e baixar se der.
-static constexpr uint32_t kMuxSettleUs = 5;
+// Tempo para o SIG do multiplexador assentar depois de trocar S0..S3. Quem carrega o SIG é o
+// pull-up interno (~45 kΩ) nas teclas e o divisor de 100 kΩ + 100 kΩ (50 kΩ) na bateria, contra
+// ~100 pF do multiplexador, do fio e do ADC: constante de ~5 µs. Estimativa: medir na placa.
+static constexpr uint32_t kMuxSettleKeyUs = 20;      // passa de 2/3 da escala com folga
+static constexpr uint32_t kMuxSettleAnalogUs = 50;   // ~10 constantes; só na leitura da bateria
 
 static const gpio_num_t kMuxSel[4] = {(gpio_num_t)PIN_MUX_S0, (gpio_num_t)PIN_MUX_S1,
                                       (gpio_num_t)PIN_MUX_S2, (gpio_num_t)PIN_MUX_S3};
@@ -36,8 +38,8 @@ void EspHal::init() {
   out.mode = GPIO_MODE_OUTPUT;
   ESP_ERROR_CHECK(gpio_config(&out));
 
-  // Os botões têm pull-up de 10 kΩ externo na placa de teclas; o interno fica ligado também,
-  // para a entrada não flutuar com a placa desconectada.
+  // Os módulos dos botões e do encoder têm pull-up de 10 kΩ; o contato do jack de fone usa só o
+  // interno, que fica ligado em todos para a entrada não flutuar com um fio solto.
   gpio_config_t in = {};
   for (gpio_num_t p : kInputs) in.pin_bit_mask |= 1ULL << p;
   in.mode = GPIO_MODE_INPUT;
@@ -67,9 +69,12 @@ void EspHal::init() {
   }
 }
 
-void EspHal::mux_select(uint8_t channel) {
+void EspHal::mux_select(uint8_t channel, bool pull_up) {
+  // adc_oneshot_config_channel() desliga o pull-up do pino; aqui ele é ligado só para os contatos.
+  if (pull_up) gpio_pullup_en((gpio_num_t)PIN_MUX_SIG);
+  else gpio_pullup_dis((gpio_num_t)PIN_MUX_SIG);
   for (int b = 0; b < 4; b++) gpio_set_level(kMuxSel[b], (channel >> b) & 1);
-  esp_rom_delay_us(kMuxSettleUs);
+  esp_rom_delay_us(pull_up ? kMuxSettleKeyUs : kMuxSettleAnalogUs);
 }
 
 uint16_t EspHal::mux_read_raw() {

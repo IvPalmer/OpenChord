@@ -150,7 +150,6 @@ def placas():
     pretas = [("placa das chaves", stl("placa_chaves_mx"), PLACA, PRETO, c, c + 35, 0, None)]
     pretas += [(f"capa {g}", stl(f"capa_mx_tras_{g}"), FINA, PRETO, c + x, c - 30, 0, None) for g, x in ((2, -38), (4, 0), (6, 38))]
     pretas += [("knob do encoder", stl("knob_encoder"), FINA, PRETO, c - 30, c - 60, 0, None)]
-    pretas += [(f"espacador {i + 1}", stl("espacador"), dict(FINA, brim_type="outer_only", brim_width="3"), PRETO, c + 14 * i, c - 60, 0, None) for i in range(4)]
     return [
         ("1 TESTE (imprima primeiro)", teste),
         ("2 Caixa", [("caixa", casco, dict(CAIXA, **SUPORTE), BRANCO, c, c, 0, sup)]),
@@ -186,7 +185,7 @@ def base_config(tmp):
     f = ";".join([str(tmp / "f.json")] * len(CORES))
     rc, log = cli("--arrange", 1, "--orient", 0, "--curr-bed-type", "Textured PEI Plate", "--load-settings", f"{tmp / 'm.json'};{tmp / 'p.json'}",
                   "--load-filaments", f, "--load-filament-ids", "1,2,3,4", "--allow-multicolor-oneplate", "--outputdir", tmp, "--export-3mf", "base.3mf",
-                  *[BASE / f"{n}.stl" for n in ("tecla", "knob_encoder", "espacador", "capa_mx_tras_2")])
+                  *[BASE / f"{n}.stl" for n in ("tecla", "knob_encoder", "capa_mx_tras_2", "capa_mx_tras_4")])
     if not (tmp / "base.3mf").exists():
         sys.exit(f"o CLI não gerou o projeto base ({rc}):\n{log[-2000:]}")
     cfg = json.loads(zipfile.ZipFile(tmp / "base.3mf").read("Metadata/project_settings.config"))

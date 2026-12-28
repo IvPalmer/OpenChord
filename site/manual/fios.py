@@ -1,7 +1,7 @@
 """A fiação, fio a fio: a única fonte do diagrama.
 
 Cada fio tem as duas pontas (peça, nome impresso no terminal), a cor e a bitola. `conferir()` compara cada pino usado com
-`hardware/cad/pinagem.py` e recusa terminal repetido sem motivo. As posições na placa perfurada (mm na cavidade da
+`hardware/cad/pinagem.py` e recusa terminal repetido sem motivo. As posições no bloco das teclas (mm na cavidade da
 caixa, vista por cima) são as do CAD.
 """
 import pathlib
@@ -19,7 +19,7 @@ CORES = {
 }
 
 NOMES = {
-    'DEV': "DEV-KIT", 'PLACA': ("Placa das teclas (vista por baixo)", "Key board (seen from below)"), 'MUX': ("Multiplexador", "Multiplexer"),
+    'DEV': "DEV-KIT", 'PLACA': ("Bloco das teclas (visto por baixo)", "Key block (seen from below)"), 'MUX': ("Multiplexador", "Multiplexer"),
     'USB': "USB-C (HW-189)", 'CARGA': ("Carregador (MH-CD42)", "Charger (MH-CD42)"), 'PCM': ("Conversor de som (PCM5102)", "Audio converter (PCM5102)"),
     'AMP': ("Amplificador de fone (TDA1308)", "Headphone amp (TDA1308)"), 'JOY': "Joystick", 'ENC': "Encoder", 'TELA': ("Tela", "Screen"),
     'JACK1': ("Jack do fone, por baixo", "Phones jack, from below"), 'JACK2': ("Jack MIDI, por baixo", "MIDI jack, from below"),
@@ -29,10 +29,11 @@ NOMES = {
 DEV, PLACA, MUX, USB, CARGA, PCM, AMP, JOY, ENC, TELA = 'DEV', 'PLACA', 'MUX', 'USB', 'CARGA', 'PCM', 'AMP', 'JOY', 'ENC', 'TELA'
 JACK1, JACK2, CHAVE, BAT, HOLD, SOM, MODO, FALANTE = 'JACK1', 'JACK2', 'CHAVE', 'BAT', 'HOLD', 'SOM', 'MODO', 'FAL'
 PONTA, ANEL, CORPO, CONTATO = ("ponta", "tip"), ("anel", "ring"), ("corpo", "sleeve"), ("contato", "contact")
-T3, TG = ("fio comum laranja (3,3 V)", "shared orange wire (3.3 V)"), ("fio comum preto (GND)", "shared black wire (GND)")
-CLIQUE, FONE = ("resistor de 10 kΩ do clique", "10 kΩ resistor for the click"), ("resistor de 10 kΩ do fone", "10 kΩ resistor for the headphones")
+TG = ("terminal preto da chave 2 (GND)", "black terminal of switch 2 (GND)")
+PRETO = ("fio preto das sete chaves (GND)", "black wire of the seven switches (GND)")
 DIVISOR, BATERIA = ("emenda dos dois resistores de 100 kΩ", "joint of the two 100 kΩ resistors"), ("ponta livre do resistor de 100 kΩ", "free leg of the 100 kΩ resistor")
-MIDI_E, MIDI_S, MIDI_A = ("resistor de 10 Ω, perna de cá", "10 Ω resistor, near leg"), ("resistor de 10 Ω, outra perna", "10 Ω resistor, other leg"), ("resistor de 33 Ω", "33 Ω resistor")
+MIDI_E, MIDI_S = ("resistor de 10 Ω, perna de cá", "10 Ω resistor, near leg"), ("resistor de 10 Ω, outra perna", "10 Ω resistor, other leg")
+MIDI_V, MIDI_A = ("resistor de 33 Ω, perna de cá", "33 Ω resistor, near leg"), ("resistor de 33 Ω, outra perna", "33 Ω resistor, other leg")
 
 
 def k(n):
@@ -89,29 +90,27 @@ GRUPOS = {
         (PCM, "G", AMP, "IN GND", 'pt', 26, 10, None),
         (AMP, "OUT L", JACK1, PONTA, 'br', 26, 20, None),
         (AMP, "OUT R", JACK1, ANEL, 'rx', 26, 20, None),
-        (AMP, "OUT GND", JACK1, CORPO, 'pt', 26, 20, None)],
+        (AMP, "OUT GND", JACK1, CORPO, 'pt', 26, 20, None),
+        (JACK1, CONTATO, DEV, 36, 'am', 26, 25, None)],
     'placa': [
-        (PLACA, T3, DEV, 1, 'lj', 26, 25, None),
         (PLACA, TG, DEV, 9, 'pt', 26, 25, None),
         *[(PLACA, k(n), MUX, f"C{n - 1}", c, 26, 25, None) for n, c in zip(range(1, 8), ('mr', 'vm', 'lj', 'am', 'vd', 'az', 'rx'))],
-        (PLACA, CLIQUE, MUX, "C15", 'br', 26, 25, None),
         (PLACA, DIVISOR, MUX, "C9", 'cz', 26, 25, None),
         (PLACA, BATERIA, CARGA, "BAT", 'vm', 26, 30, None),
-        (PLACA, FONE, DEV, 36, 'am', 26, 25, None),
-        (PLACA, FONE, JACK1, CONTATO, 'am', 26, 30, None),
         (PLACA, MIDI_E, DEV, 28, 'az', 26, 25, None),
         (PLACA, MIDI_S, JACK2, PONTA, 'az', 26, 30, None),
+        (PLACA, MIDI_V, JOY, "+5V", 'lj', 26, 20, None),
         (PLACA, MIDI_A, JACK2, ANEL, 'lj', 26, 30, None)],
     'midi': [(JACK2, CORPO, DEV, 34, 'pt', 26, 20, None)],
     'encoder': [
-        (ENC, "+", PLACA, T3, 'lj', 26, 12, None),
-        (ENC, "GND", PLACA, TG, 'pt', 26, 12, None),
+        (ENC, "+", DEV, 1, 'lj', 26, 30, None),
+        (ENC, "GND", DEV, 30, 'pt', 26, 30, None),
         (ENC, "CLK", DEV, 37, 'am', 26, 30, None),
         (ENC, "DT", DEV, 33, 'vd', 26, 30, None),
         (ENC, "SW", DEV, 7, 'br', 26, 30, None)],
     'botoes': [
-        (HOLD, "VCC", PLACA, T3, 'lj', 26, 15, None),
-        (HOLD, "GND", PLACA, TG, 'pt', 26, 15, None),
+        (HOLD, "VCC", ENC, "+", 'lj', 26, 15, None),
+        (HOLD, "GND", ENC, "GND", 'pt', 26, 15, None),
         (HOLD, "OUT", DEV, 19, 'am', 26, 25, None),
         (SOM, "VCC", HOLD, "VCC", 'lj', 26, 4, None),
         (SOM, "GND", HOLD, "GND", 'pt', 26, 4, None),
@@ -120,37 +119,28 @@ GRUPOS = {
         (MODO, "GND", SOM, "GND", 'pt', 26, 4, None),
         (MODO, "OUT", DEV, 16, 'az', 26, 25, None)],
     'tela': [
-        (TELA, "VDD", PLACA, T3, 'lj', 26, 15, None),
-        (TELA, "GND", PLACA, TG, 'pt', 26, 15, None),
+        (TELA, "VDD", MODO, "VCC", 'lj', 26, 15, None),
+        (TELA, "GND", MODO, "GND", 'pt', 26, 15, None),
         (TELA, "SDA", DEV, 3, 'az', 26, 25, None),
         (TELA, "SCK", DEV, 5, 'am', 26, 25, None),
         (FALANTE, "plugue", DEV, 'SPK', 'cz', 0, None, None)],
 }
 
-# As ligações internas da placa perfurada: letra, nome, cor, traçados (x, y) na cavidade, vista por cima.
-R10K = [((43.1, 18.5), (53.2, 18.5)), ((65.9, 18.5), (76.1, 18.5)), ((88.8, 18.5), (98.9, 18.5)), ((111.6, 18.5), (121.8, 18.5)),
-        ((43.1, 43.9), (53.2, 43.9)), ((65.9, 43.9), (76.1, 43.9)), ((88.8, 43.9), (98.9, 43.9)), ((111.6, 43.9), (121.8, 43.9)),
-        ((43.1, 38.8), (53.2, 38.8))]
+# O bloco das teclas: letra, nome, cor, traçados (x, y) na cavidade, visto por cima.
+RES = [((43.1, 11.5), (55.1, 11.5)), ((43.1, 16.6), (55.1, 16.6)), ((65.0, 13.4), (77.0, 13.4)), ((83.8, 13.4), (104.3, 13.4))]  # 100 kΩ, 100 kΩ, 10 Ω, 33 Ω: pontas nos berços
 CHAVES = [((44.32, 31.2), (50.67, 33.74)), ((55.75, 64.23), (49.4, 61.69)), ((67.18, 31.2), (73.53, 33.74)), ((84.96, 64.23), (78.61, 61.69)),
           ((90.04, 31.2), (96.39, 33.74)), ((106.55, 61.69), (109.09, 55.34)), ((112.9, 31.2), (119.25, 33.74))]  # (GND, sinal)
 POSTES = [(48.13, 28.66), (53.21, 59.15), (70.99, 28.66), (82.42, 59.15), (93.85, 28.66), (111.63, 59.15), (116.71, 28.66)]  # pino central
-NOS = [(53.2, 18.5), (53.2, 43.9), (76.1, 18.5), (76.1, 43.9), (98.9, 18.5), (111.6, 43.9), (121.8, 18.5)]  # sinal de cada tecla no resistor
 INTERNAS = [
-    ('A', T3, 'lj', [[(38, 69.3), (38, 15), (125, 15), (125, 43.9), (121.8, 43.9)], *[[(x, 15), (x, 18.5)] for x in (43.1, 65.9, 88.8, 111.6)],
-                     [(38, 41.3), (88.8, 41.3), (88.8, 43.9)], [(43.1, 38.8), (43.1, 43.9)], [(65.9, 41.3), (65.9, 43.9)]],
-     ("Um fio contínuo que toca a perna de todos os nove resistores de 10 kΩ e a do de 33 Ω.", "One continuous wire touching a leg of all nine 10 kΩ resistors and one of the 33 Ω.")),
-    ('B', TG, 'pt', [[(44.32, 36.4), (112.9, 36.4)], *[[(x, 36.4), (x, 31.2)] for x in (44.32, 67.18, 90.04, 112.9)],
-                     [(101.5, 36.4), (101.5, 66), (55.75, 66), (55.75, 64.23)], [(84.96, 66), (84.96, 64.23)], [(101.5, 61.69), (106.55, 61.69)],
-                     [(71.0, 10.9), (71.0, 31.2), (67.18, 31.2)]],
-     ("Um fio contínuo que toca um terminal de cada uma das sete chaves e a perna do segundo 100 kΩ.", "One continuous wire touching one terminal of each of the seven switches and a leg of the second 100 kΩ.")),
-    *[(chr(66 + n), k(n), 'az', [[CHAVES[n - 1][1], NOS[n - 1]]],
-       (f"Do outro terminal da chave {n} ao seu resistor de 10 kΩ.", f"From switch {n}’s other terminal to its 10 kΩ resistor.")) for n in range(1, 8)],
-    ('J', DIVISOR, 'rx', [[(50.7, 10.9), (60.8, 10.9)]], ("Junta os dois resistores de 100 kΩ.", "Joins the two 100 kΩ resistors.")),
+    ('A', PRETO, 'pt', [[(112.9, 31.2), (39.6, 31.2), (39.6, 64.23), (84.96, 64.23), (104, 64.23), (106.55, 61.69)]],
+     ("Um fio contínuo que toca um terminal de cada uma das sete chaves.", "One continuous wire touching one terminal of each of the seven switches.")),
+    ('B', ("GND da medida da bateria", "GND of the battery reading"), 'pt', [[(43.1, 16.6), (41.5, 19), (41.5, 29), (44.32, 31.2)]],
+     ("Da perna livre do segundo resistor de 100 kΩ ao terminal preto da chave 1.", "From the free leg of the second 100 kΩ resistor to switch 1’s black terminal.")),
+    ('C', DIVISOR, 'rx', [[(55.1, 11.5), (55.1, 16.6)]], ("Junta os dois resistores de 100 kΩ.", "Joins the two 100 kΩ resistors.")),
 ]
-SAIDAS = [  # onde cada fio da placa sai: (x, y), sentido do rótulo, nome igual ao terminal em GRUPOS
-    ((38, 61.7), T3), ((101.5, 64.2), TG), *[(NOS[n - 1], k(n)) for n in range(1, 8)], ((53.2, 38.8), CLIQUE),
-    ((55.75, 10.9), DIVISOR), ((40.5, 10.9), BATERIA), ((98.9, 43.9), FONE),
-    ((73.5, 10.9), MIDI_E), ((83.7, 10.9), MIDI_S), ((58.3, 69.3), MIDI_A),
+SAIDAS = [  # onde cada fio do bloco sai: (x, y), nome igual ao terminal em GRUPOS
+    (CHAVES[1][0], TG), *[(CHAVES[n - 1][1], k(n)) for n in range(1, 8)], (RES[1][1], DIVISOR), (RES[0][0], BATERIA),
+    (RES[2][0], MIDI_E), (RES[2][1], MIDI_S), (RES[3][0], MIDI_V), (RES[3][1], MIDI_A),
 ]
 
 
@@ -225,7 +215,7 @@ def conferir():
             f = usos.get(p, (None, None))
             if f[0] != quem[mod] or f[1] != sinal:
                 erros.append(f'pino {p}: esperado {mod} {sinal}, achado {f[:2]}')
-    for p, peca, gpio in ((19, HOLD, 'GPIO3'), (18, SOM, 'GPIO4'), (16, MODO, 'GPIO5'), (28, PLACA, 'GPIO25'), (36, PLACA, 'GPIO46')):
+    for p, peca, gpio in ((19, HOLD, 'GPIO3'), (18, SOM, 'GPIO4'), (16, MODO, 'GPIO5'), (28, PLACA, 'GPIO25'), (36, JACK1, 'GPIO46')):
         if HEADER[p] != gpio or usos.get(p, (None,))[0] != peca:
             erros.append(f'pino {p}: esperado {gpio} em {peca}')
     for p, f in usos.items():  # cor da alimentação: vermelho 5 V, laranja 3V3, preto GND

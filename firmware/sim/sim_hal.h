@@ -32,7 +32,7 @@ class SimHal final : public Hal {
   uint8_t selected_channel() const { return ch_; }
 
   // HAL.
-  void mux_select(uint8_t channel) override { ch_ = channel & 15; }
+  void mux_select(uint8_t channel, bool pull_up) override { ch_ = channel & 15; pull_up_ = pull_up; }
   uint16_t mux_read_raw() override;
   uint16_t raw_to_mv(uint16_t raw) override { return (uint16_t)((uint32_t)raw * 3300u / 4095u); }
   uint16_t joy_read_raw(uint8_t axis) override;
@@ -64,6 +64,7 @@ class SimHal final : public Hal {
   float joy_[2] = {0, 0};
   int battery_mv_ = 3900;
   uint8_t ch_ = 0;
+  bool pull_up_ = false;  // pull-up do SIG ligado nesta leitura
   uint8_t quad_ = 3;     // estado (A<<1)|B; repouso 11
   int pending_ = 0;      // cliques a gerar
   int phase_ = 0;        // posição dentro do clique (0..3)

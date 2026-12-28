@@ -62,31 +62,7 @@ def figura(cena, alt, rotulos=(), cotas=(), preguica=True):
 from contorno import CONTORNO  # noqa: E402
 
 
-def molde():
-    """Molde 1:1 da placa perfurada, visto do lado dos componentes."""
-    cen = next(c for c in json.loads((AQUI / 'cenas.json').read_text(encoding='utf-8')) if c['id'] == 'placa')['cilindros']
-    X, Y = 57, 60  # margem na folha A4
-    P = lambda x, y: (X + x, Y + 77.76 - y)  # noqa: E731
-    s = ['<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297" font-family="monospace" font-size="3.6">',
-         '<rect width="210" height="297" fill="#fff"/><g fill="none" stroke="#000" stroke-width=".2">',
-         '<path d="M' + ' L'.join(f'{a:.2f} {b:.2f}' for a, b in (P(*q) for q in CONTORNO)) + ' Z"/>']
-    for c in cen:
-        x, y = P(c['x'] - 33.5, c['y'] - 2.7)
-        d = 1.5 if c['d'] == 1.9 else c['d']
-        s.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{d / 2}"/><path d="M{x - 3:.2f} {y:.2f}h6M{x:.2f} {y - 3:.2f}v6" stroke-width=".1"/>')
-    s.append('<path d="M55 165h100M55 162v6M155 162v6"/>' + ''.join(f'<path d="M{55 + i * 10} 163.5v3"/>' for i in range(1, 10)) + '</g>')
-    if len(cen) != 18:
-        sys.exit(f'molde: esperados 18 furos, achados {len(cen)}')
-    for i, l in enumerate(['OpenChord: placa das teclas, escala 1:1, lado dos componentes', 'OpenChord: key board, 1:1 scale, component side']):
-        s.append(f'<text x="20" y="{30 + i * 6}">{l}</text>')
-    s.append('<text x="55" y="174">100 mm: se medir diferente, imprima de novo em 100 %</text><text x="55" y="179">100 mm: if it measures otherwise, reprint at 100 %</text>'
-             '<text x="55" y="189">Furos / holes: 7 × 4,0 · 7 × 1,5 · 4 × 2,4 mm</text></svg>')
-    return ''.join(s)
-
-
 def extra(k):
-    if k == 'molde':
-        return f'<p><a class="acao" href="manual/molde-placa.svg" target="_blank" rel="noopener">{t(("Abrir o molde 1:1 (A4)", "Open the 1:1 template (A4)"))}</a></p>'
     if k == 'comandos':
         return '<pre><code>make toolchains\nmake esp\nmake flash PORT=/dev/cu.usbmodemXXXX</code></pre>'
     if k == 'impressao':
@@ -100,7 +76,7 @@ def extra(k):
 
 ROTAS = R.ler()
 CORTE = f'<clipPath id="corte"><rect x="-60" y="-20" width="1400" height="{R.CORTE + 20}"/></clipPath>'
-TITULOS = {'verso': ("As ligações desta placa", "This board’s own links"), 'tudo': ("O diagrama completo", "The complete diagram")}
+TITULOS = {'verso': ("As ligações do bloco", "The block’s own links"), 'tudo': ("O diagrama completo", "The complete diagram")}
 
 
 def diagrama(d):
@@ -134,7 +110,6 @@ def solto(l):
 
 
 def passo(i, p):
-    cotas = ('95.7 mm', '77.8 mm', '10.6 mm', '20.1 mm') if p['cena'] == 'placa' else ()
     leg = ''.join(f'<li><b>{j + 1}</b>{t(v)}</li>' for j, v in enumerate(p['l']))
     leg = f'<ol class="leg">{leg}</ol>' if leg else ''
     det = ''.join(f'<div>{figura(c, v)}<p class="miudo">{t(v)}</p></div>' for c, v in p.get('det', ()))
@@ -143,7 +118,7 @@ def passo(i, p):
     ex = p.get('extra')
     fora = ''.join(diagrama(d) for d in p.get('dia', ()))
     fora = f'<div class="largo">{fora}</div>' if fora else ''
-    img = f'<div class="img">{figura(p["cena"], p["t"], p["l"], cotas)}{leg}{det}</div>' if p['cena'] else ''
+    img = f'<div class="img">{figura(p["cena"], p["t"], p["l"])}{leg}{det}</div>' if p['cena'] else ''
     return (f'<article id="{p["id"]}" class="passo{"" if img else " sem-img"}"><header><span class="num">{i}</span><h3>{t(p["t"])}</h3></header>{img}'
             f'<div class="txt">{"".join(t(x, "p") for x in p["x"])}{extra(ex)}{av}'
             f'<p><a class="acao" href="passo-a-passo.html#{p["id"]}">{t(("Ver este passo animado", "Watch this step animated"))}</a></p>'
@@ -180,7 +155,6 @@ for k, v in {
     pagina = pagina.replace(k, v)
 (saida / 'manual').mkdir(parents=True, exist_ok=True)
 (saida / 'manual.html').write_text(pagina, encoding='utf-8')
-(saida / 'manual/molde-placa.svg').write_text(molde(), encoding='utf-8')
 for l in ('pt', 'en'):
     (saida / f'manual/fiacao-{l}.svg').write_text(solto(l), encoding='utf-8')
 usadas = {'capa', 'explodido'} | {p['cena'] for p in PASSOS if p['cena']} | {c for p in PASSOS for c, _ in p.get('det', ())}

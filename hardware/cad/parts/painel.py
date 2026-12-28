@@ -1,4 +1,4 @@
-"""Peças de painel e placa de protótipo: chave gangorra, placa perfurada, jack PJ-324, USB-C HW-189.
+"""Peças de painel: chave gangorra, jack PJ-324, USB-C HW-189.
 
 Convenção das peças de painel: Z = eixo de inserção apontando para fora do gabinete;
 a face da frente do flange fica em Z=0 e o corpo vai para Z negativo (para dentro).
@@ -26,27 +26,11 @@ R_CUT_D = SROCK.d("RECORTE_D", 15.0, "sk4829", "recorte não publicado para a SK
 R_FLANGE_T = SROCK.d("FLANGE_T", 2.0, "sk4829", "espessura do flange", ok=False)
 R_KCD1_CUT = SROCK.d("KCD1_RECORTE_D", 20.0, "sk5093", "KCD1: Ø20 com chaveta 2,2; flange Ø23; total 25,7")
 
-SPERF = Spec(
-    "perfboard",
-    "Placa perfurada de fibra de vidro 8×12 cm (SmartKits), cortada para a placa das teclas",
-    {
-        "smartkits": "listagem SmartKits da placa perfurada de fibra de vidro 8×12 cm (lista de peças de 2026-12-15): 80 × 120, passo 2,54",
-        "projeto": "parâmetro de projeto (a listagem não publica espessura nem furo)",
-        "abra": "https://abra-electronics.com/boards/printed-circuit-boards/brd-260-dd.html (outra placa 8 × 12: '1260 Solder Holes' = 30 × 42)",
-    },
-)
-P_L = SPERF.d("L", 120.0, "smartkits", "80 × 120")
-P_W = SPERF.d("W", 80.0, "smartkits", "idem")
-P_PITCH = SPERF.d("PASSO", 2.54, "smartkits", "passo 2,54")
-P_T = SPERF.d("T", 1.6, "projeto", "espessura não publicada; 1,6 é o FR-4 comum", ok=False)
-P_COLS = SPERF.d("FUROS_X", 42, "abra", "42 furos ao longo dos 120 (campo de 41 × 2,54 = 104,1, centrado); a listagem SmartKits não diz", ok=False, unit="—")
-P_FURO = SPERF.d("FURO_D", 1.0, "projeto", "furo não publicado; ≈1,0 é o comum", ok=False)
-
-# ---------------------------------------------------------------- resistores axiais (deitados na placa das teclas)
+# ---------------------------------------------------------------- resistores axiais (nos berços da placa das chaves, no meio dos fios)
 
 SRES = Spec(
     "resistor",
-    "Resistor de filme de carbono 1/4 W axial (10 Ω do MIDI, 5,1 kΩ do CC da USB-C, 9× 10 kΩ: 7 pull-ups das teclas + chave do jack + clique do joystick, 2× 100 kΩ do divisor da bateria)",
+    "Resistor de filme de carbono 1/4 W axial (10 Ω do MIDI, 5,1 kΩ do CC da USB-C, 2× 100 kΩ do divisor da bateria)",
     {
         "yageo": "https://cdn.sparkfun.com/assets/a/9/3/0/e/yageo-cfr_datasheet.pdf (Yageo CFR, especificação de 27/09/2023 V.2, p. 3, linha CFR-25)",
     },

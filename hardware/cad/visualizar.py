@@ -64,7 +64,6 @@ PINAGEM_PECA = {
     "ky023": ("ky-023",), "ky040": ("ky-040",), "funcao_1": ("funções",), "funcao_2": ("funções",),
     "funcao_3": ("funções",), "oled": ("oled",), "mux": ("cd74hc4067", "multiplexador"), "pcm5102": ("gy-pcm5102",),
     "jack_midi": ("pj-324 nº 2",), "jack_audio": ("pj-324 nº 1",), "usbc_painel": ("hw-189",), "mhcd42": ("mh-cd42",),
-    "placa_teclas": ("placa perfurada",),
 }
 
 
@@ -81,7 +80,7 @@ def _pinos_da_peca(nome: str) -> list[int]:
 
 
 def _parafusos(cfg) -> list[dict]:
-    """Os parafusos M2 de `cfg.fixacoes` (o modelo só tem as cabeças do bloco, na placa perfurada).
+    """Os parafusos M2 de `cfg.fixacoes` (o modelo só tem as cabeças do bloco).
     Só para ver: ficam fora da checagem de folgas, porque a rosca entra no plástico."""
     nomes = {"canto": ("parafusos_tampa", True, "fixacao"), "bloco": ("parafusos_bloco", True, "fixacao"),
              "devkit": ("parafusos_devkit", False, "placa"), "bandeja": ("parafusos_suportes_tampa", True, "fixacao"),
@@ -96,7 +95,7 @@ def _parafusos(cfg) -> list[dict]:
         lo, hi = sorted((f.zh, f.ponta))
         ss = por_obj.setdefault((nome, tampa, grupo), [])
         ss.append(cyl(2.0, hi - lo, f.x, f.y, lo))
-        if f.sentido < 0:  # de cima: a cabeça fica acima de zh (as do bloco, de baixo, já estão na placa perfurada)
+        if f.sentido < 0:  # de cima: a cabeça fica acima de zh (as do bloco, de baixo, já estão na placa das chaves)
             ss.append(m2.cabeca(f.x, f.y, f.zh))
         elif not f.nome.startswith("bloco"):
             ss.append(m2.cabeca(f.x, f.y, f.zh - m2.CABECA_K))
