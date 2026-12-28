@@ -12,7 +12,7 @@ frente/trás do fundo deixa a capa da frente e as de trás largas com o mesmo ca
 Montagem do bloco: a placa das chaves (1,5 de PETG preto, recortes de 14,0) segura as 7 chaves;
 os terminais soldam na placa perfurada 5,0 abaixo, que leva os pull-ups de 10 kΩ, os resistores
 da borda da frente e o 33 Ω 3 W por baixo. 4 parafusos M2 × 10 sobem por baixo da placa
-perfurada, passam pela placa das chaves e prendem em porcas nas torres da tampa. O
+perfurada, passam pela placa das chaves e prendem direto nas torres da tampa. O
 multiplexador fica no fundo da caixa, fora de baixo da placa: nenhuma solda fica coberta.
 
 Peças separadas para a checagem (itens da mesma peça não se conferem entre si): `tecla(grau)`
@@ -193,8 +193,8 @@ def layout(torres_x=(18.5, 72.3, 24.0, 44.0), folga=2.0):
         teclas=t, xmax=X_MAX, ymax=Y_MAX,
         placa_x=(-PLACA_ESQ, X_MAX + PLACA_DIR), placa_y=(-BORDA_FRENTE, Y_MAX + PLACA_TRAS),
         chapeus=[(0.0, 0.0, X_MAX, Y_MAX, RAIO)],
-        # postes: os 4 parafusos do bloco (M2 × 10 de baixo até a porca na torre da tampa) e o rasgo de cada porca
-        postes=((xa, yf_), (xb, yf_), (xc, yp), (xd, yp)), postes_dir=((-1, 0), (1, 0), (0, 1), (0, 1)),
+        # postes: os 4 parafusos do bloco (M2 × 10 de baixo até a torre da tampa)
+        postes=((xa, yf_), (xb, yf_), (xc, yp), (xd, yp)),
         quadro=[(-m, -BORDA_FRENTE, X_MAX + m, Y_MAX + m, 2.0),
                 (xa - 4.0, yf_ - r, xa + 4.0, 0.0, 1.5), (xb - 4.0, yf_ - r, xb + 4.0, 0.0, 1.5),
                 (xc - 4.0, Y_MAX, xc + 4.0, yp + r, 1.5), (xd - 4.0, Y_MAX, xd + 4.0, yp + r, 1.5)],

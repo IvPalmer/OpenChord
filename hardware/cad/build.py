@@ -108,7 +108,7 @@ def montar(nome):
     rs += cfg.recortes  # poço das teclas e aberturas das portas
     casco = gb.casco(cfg, rs, pil, cfg.bercos)
     tampa = gb.tampa(cfg, rs, gb.parafusos_tampa(cfg, pecas))
-    casco, tampa = fixacao.aplicar(cfg, casco, tampa)  # furos e porcas M2
+    casco, tampa = fixacao.aplicar(cfg, casco, tampa)  # furos-piloto dos M2
     return cfg, pecas, casco, tampa
 
 
@@ -299,7 +299,7 @@ def main(argv):
         cfg, pecas, casco, tampa = montar(n)
         ign = getattr(cfg, "ignorar", ())
         probs = verificar.checar(pecas, casco, tampa, ign)
-        probs += verificar.porcas_entram(cfg, casco, tampa)
+        probs += verificar.parafusos_pegam(cfg, casco, tampa)
         medidas = None if rapido else verificar.medir_folgas(cfg, pecas, casco, tampa, mt.FOLGA_ALVO)
         if medidas is not None:
             probs += verificar.checar_folgas(medidas, mt.FOLGA_MIN)

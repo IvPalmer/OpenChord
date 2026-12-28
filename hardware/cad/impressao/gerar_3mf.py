@@ -25,7 +25,7 @@ import trimesh
 AQUI = Path(__file__).resolve().parent
 CAD = AQUI.parent
 sys.path.insert(0, str(CAD))
-from parts import ky040, tecla_impressa as ti, teclas as tc  # noqa: E402
+from parts import ky040, m2, tecla_impressa as ti, teclas as tc  # noqa: E402
 
 BASE = CAD / "exports" / "base"
 OUT = CAD / "exports" / "impressao"
@@ -42,6 +42,7 @@ CAIXA = dict(layer_height="0.2", wall_loops="3", sparse_infill_density="20%", sp
              seam_position="back", brim_type="outer_only", brim_width="5")
 SUPORTE = dict(enable_support="1", support_type="normal(manual)", support_on_build_plate_only="0",
                support_top_z_distance="0.2", support_interface_top_layers="2")
+CAIXA_TESTE = dict(CAIXA, brim_type="no_brim")
 TAMPA = dict(CAIXA, wall_loops="4", sparse_infill_density="30%", brim_type="auto_brim", seam_position="aligned")
 FINA = dict(layer_height="0.16", wall_loops="4", sparse_infill_density="100%", sparse_infill_pattern="zig-zag",
             brim_type="no_brim", seam_position="aligned")
@@ -98,6 +99,18 @@ def teste_recorte():
     return b
 
 
+def teste_parafuso():
+    """Torres iguais às da caixa, com furo-piloto 0,1 menor, o do modelo e 0,1 maior (1, 2 e 3 pontos)."""
+    b = cq.Workplane("XY").rect(36, 13).extrude(1.6).edges("|Z").fillet(2)
+    for i, d in enumerate((-0.1, 0.0, 0.1)):
+        x = -11 + 11 * i
+        torre = cq.Workplane("XY").center(x, 1.5).circle(3.5).extrude(9.6)
+        b = b.union(torre).union(pontos(i + 1, x - 2.2, -4.8, 1.6))
+        b = b.cut(cq.Workplane("XY").workplane(offset=1.6).center(x, 1.5).circle((m2.PILOTO + d) / 2).extrude(9))
+        b = b.cut(cq.Workplane("XY").workplane(offset=9.6 - m2.ENTRADA).center(x, 1.5).circle(m2.FURO / 2).extrude(1))
+    return b
+
+
 def canto(m, x0, y0, x1, y1):
     c = trimesh.creation.box(bounds=[[x0, y0, -60], [x1, y1, 60]])
     return trimesh.boolean.intersection([m, c], engine="manifold")
@@ -119,6 +132,7 @@ def placas():
         ("teste torre comum", canto(casco, -5, -5, 14, 14), dict(CAIXA, brim_type="outer_only"), BRANCO, 120, 165, 0, None),
         ("teste tampa", canto(tampa, -5, -14, 14, 5), TAMPA, BRANCO, 152, 165, 0, None),
         ("teste recorte da chave", malha(teste_recorte()), PLACA, BRANCO, 100, 128, 0, None),
+        ("teste parafuso M2", malha(teste_parafuso()), CAIXA_TESTE, BRANCO, 190, 165, 0, None),
         ("capa frente (teste)", stl("capa_mx_frente_1-3-5-7"), FINA, BRANCO, 160, 125, 0, None),
         ("capa tras larga (teste)", stl("capa_mx_tras_2"), FINA, BRANCO, 160, 90, 0, None),
     ]

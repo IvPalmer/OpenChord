@@ -51,7 +51,7 @@ def sobre_conectores(pecas):
         for cb in its:
             prisma = box(cb.xlen, cb.ylen, 100.0, cb.xmin, cb.ymin, cb.zmax)  # tudo o que fica acima, em planta
             for _, p in pecas:
-                if p.name in ("devkit", "porcas_fundo"):
+                if p.name == "devkit":
                     continue
                 for lb, s, _ in p.items:
                     b = s.BoundingBox()
@@ -78,7 +78,7 @@ def acesso_parafusos(cfg, pecas):
         for sp, p in pecas:
             if fx.nome == "trava_usb_carga" and p.name == "ky023":  # o joystick entra depois, por cima
                 continue
-            if p.name.startswith("porcas_") or (fx.sentido < 0 and not fx.nome.startswith("canto") and sp.tampa) or (fx.na_tampa and not sp.tampa):
+            if (fx.sentido < 0 and not fx.nome.startswith("canto") and sp.tampa) or (fx.na_tampa and not sp.tampa):
                 continue
             for lb, s, _ in p.items:
                 bz = s.BoundingBox()
@@ -245,9 +245,8 @@ def _fixacao(cfg, pecas):
     for i, zs in cfg.suspensas.items():
         x, y = cfg.torres[i]
         fx = next(f_ for f_ in cfg.fixacoes if f_.nome == f"canto_{i + 1}")
-        eng, passa = fx.rosca()
         bloco = gb.torre_suspensa(cfg, x, y, zs).intersect(box(ix, iy, iz, 0, 0, 0))
-        perto = min(((verificar.dist(s, bloco), f"{p.name}.{lb}") for _, p in pecas if not p.name.startswith("porcas_")
+        perto = min(((verificar.dist(s, bloco), f"{p.name}.{lb}") for _, p in pecas
                      for lb, s, _ in p.items if verificar.bb_dist(s.BoundingBox(), bloco.BoundingBox()) < 4.0), default=(99.0, "nada"))
         # o fundo que uma torre inteira pediria: 2,0 das USB-A e do canto da PCB
         cx = dk.LEN_OVER_PORTS + mt.GAP - dk.PCB_L + dk.PCB_R - mt.TORRE_C
@@ -255,17 +254,15 @@ def _fixacao(cfg, pecas):
                  d.y + dk.PCB_W - dk.PCB_R + math.sqrt((dk.PCB_R + rt + mt.FOLGA_ALVO) ** 2 - cx ** 2) + mt.TORRE_C)
         mais8 = fx.zh - 8 - zu
         lin += [
-            f"- **Tampa:** 4 M2 de cima, nos cantos, com o centro a {f(mt.TORRE_C)} das paredes de dentro, até porcas presas "
-            "nas torres do casco.",
+            f"- **Tampa:** 4 M2 de cima, nos cantos, com o centro a {f(mt.TORRE_C)} das paredes de dentro, direto "
+            "no plástico das torres do casco.",
             f"- **Torre suspensa (canto {i + 1}, x {f(x)}, y {f(y)}):** o canto fica sobre a USB-A de trás e o canto da DEV-KIT. "
             f"Uma torre do fundo ali, a 2,0 das USB-A e do canto da PCB, pediria {f(round(dt, 2))} de fundo na cavidade "
             f"(+{f(round(dt - iy, 2))}). A torre é só a parte de cima: a torre Ø{f(gb.BOSS_D)} e o quadrante até as duas "
             f"paredes, de z {f(zs)} a {f(zt_t)} ({f(round(zt_t - zs, 2))}), fundida nelas. A face de baixo fica "
             f"{f(round(perto[0], 2))} acima de `{perto[1]}` (topo das USB-A em z {f(round(zu, 2))}).",
-            f"  - Porca num sextavado com piso de {f(gb.PISO_SUSPENSA)} e rasgo para dentro da caixa; entre a porca e o topo "
-            f"da torre, {f(round(zt_t - fx.zn - m2.PORCA_M - 0.1, 2))} de plástico (nas outras torres, 1,5). Parafuso "
-            f"**M2 × {fx.L}**: rosca dentro da porca {f(round(eng, 2))} (a porca inteira, {f(round(eng / m2.PASSO))} fios), "
-            f"a ponta {f(round(passa, 2))} abaixo da porca e {f(round(fx.ponta - zs, 2))} acima da face de baixo da torre: "
+            f"  - Furo-piloto passante. Parafuso **M2 × {fx.L}**: {f(round(fx.pega, 2))} de rosca no plástico, "
+            f"a ponta {f(round(fx.ponta - zs, 2))} acima da face de baixo da torre: "
             f"não sai dela. Um M2 × 8 desceria a {f(round(mais8, 2))} das USB-A.",
             "  - Imprimir com suporte só embaixo dela (balanço de 8 × 8 preso em duas paredes; o fundo da caixa fica livre "
             "ali). Não cabe rampa de 45°: logo abaixo estão a USB-A e a abertura dela na parede.",
@@ -275,31 +272,27 @@ def _fixacao(cfg, pecas):
         f"- **Bloco:** 4 torres Ø{f(m2.TORRE_D)} na tampa: 2 na frente (x {f(lay.postes[0][0])} e {f(lay.postes[1][0])} do "
         f"bloco, entre os resistores da borda) e 2 atrás (x {f(lay.postes[2][0])} e {f(lay.postes[3][0])}, à direita da "
         "descida dos fios e à esquerda da OLED); M2 × 10 de baixo, pela placa perfurada e pela placa das chaves.",
-        f"- **DEV-KIT:** 4 pilares Ø{f(m2.TORRE_D)} de {f(mt.STANDOFF)}, com a porca por baixo; M2 × 6 de cima.", "",
+        f"- **DEV-KIT:** 4 pilares Ø{f(m2.TORRE_D)} de {f(mt.STANDOFF)}, M2 × 6 de cima.", "",
     ]
     grupos = {}
     for fx in cfg.fixacoes:
         grupos.setdefault((fx.L, fx.onde), []).append(fx)
     lin += [
-        "### Parafusos e porcas (só M2 do kit)", "",
-        f"Parafuso M2 cabeça panela Phillips (ISO 7045: cabeça Ø{f(m2.CABECA_D)} × {f(m2.CABECA_K)}) e porca sextavada M2 "
-        f"(ISO 4032: s = {f(m2.PORCA_S)}, m = {f(m2.PORCA_M)}; passo {f(m2.PASSO)}, ISO 261). Cada porca fica num sextavado "
-        f"impresso de {f(m2.BOLSO_S)} com rasgo de lado: entra de lado com pinça, não gira e não cai.", "",
-        "| Parafuso | Qtd. | Onde | Sentido | Pilha presa (da cabeça à porca) | Rosca dentro da porca | Passa da porca |",
+        "### Parafusos (só M2, direto no plástico)", "",
+        f"Parafuso M2 cabeça panela Phillips (cabeça Ø{f(m2.CABECA_D)} × {f(m2.CABECA_K)}), autoatarraxante para plástico ou "
+        f"M2 comum. Ele abre a rosca num furo-piloto de {f(m2.PILOTO)}; a boca do furo tem {f(m2.FURO)} nos primeiros "
+        f"{f(m2.ENTRADA)}. Nenhuma porca M2.", "",
+        "| Parafuso | Qtd. | Onde | Sentido | Pilha presa (da cabeça ao plástico) | Rosca no plástico | Maior que cabe |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     usados = {}
     for (L, onde), v in grupos.items():
-        eng, passa = v[0].rosca()
-        ok = "a porca inteira" if eng >= m2.PORCA_M - 1e-6 else "**menos que a porca**"
         lin.append(f"| M2 × {L} | {len(v)} | {onde} | {'de cima' if v[0].sentido < 0 else 'de baixo'} | {v[0].pilha} | "
-                   f"{f(eng)} ({ok}) | {f(round(passa, 2))} ({f(round(passa / m2.PASSO, 1))} fios) |")
+                   f"{f(round(v[0].pega, 2))} | M2 × {max(L, v[0].L_max)} |")
         usados[L] = usados.get(L, 0) + len(v)
-    fora = [L for L in usados if L not in m2.KIT or usados[L] > m2.KIT_N]
-    lin += ["", "**Kit:** " + "; ".join(f"M2 × {L}: {usados.get(L, 0)} de {m2.KIT_N}" for L in m2.KIT)
-            + f"; porcas: {len(cfg.fixacoes)} de {m2.PORCAS_N}." + (f" **Fora do kit: {fora}.**" if fora else ""), "",
+    lin += ["", "**Total:** " + "; ".join(f"{usados[L]} de M2 × {L}" for L in sorted(usados)) + ".", "",
             "Sem M2: DEV-KIT com furos Ø3,0 (para M2,5): o M2 passa com 0,5 de folga por lado e a cabeça apoia num anel de "
-            "0,5 (uma arruela M2, fora do kit, daria mais apoio). Encoder e jacks pelas porcas das próprias buchas; gangorra "
+            "0,5 (uma arruela M2 daria mais apoio). Encoder e jacks pelas porcas das próprias buchas; gangorra "
             "de pressão. HW-189, MH-CD42, PCM5102 e TDA1308 entram sob um ressalto do fundo e levam uma trava impressa; "
             "joystick e multiplexador, parafuso nos furos da própria placa; LiPo numa baia com duas travas; funções, OLED e "
             "alto-falante, molduras aparafusadas na tampa (`suportes.py`). Nenhuma peça usa fita nem cola.", ""]
@@ -388,25 +381,23 @@ def _montagem(cfg):
         "placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø"
         f"{f(kn_.D)} × {f(kn['altura'])}, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás "
         "larga para o teste do canto, e o knob para testar o encaixe no eixo.",
-        f"2. Porcas M2 nos sextavados, de lado, com pinça ({len(cfg.fixacoes)} ao todo): as do casco (torres dos cantos, a suspensa "
-        "pela esquerda, pilares da DEV-KIT, postes do joystick, do multiplexador e das travas) e as das torres da tampa.",
-        "3. Placa perfurada: 9 × 10 kΩ, os 3 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "
+        "2. Placa perfurada: 9 × 10 kΩ, os 3 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "
         f"perfurada, virar e soldar; soldar os {int(mt.FIOS_BLOCO)} fios que descem (compridos, até o multiplexador) e os "
         f"{int(mt.FIOS_JOYSTICK)} do joystick.",
-        "4. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os "
-        "dois (M2 × 8); TDA1308 e `trava_tda` (M2 × 8, a trava corre ±1,5 até encostar na placa); PCM5102 e `trava_pcm` "
-        "(M2 × 8); multiplexador nos dois postes (2 × M2 × 6); joystick nos quatro postes, por cima do USB-C e do MH-CD42 "
-        "(4 × M2 × 12); LiPo na baia, sem ligar, e as duas `trava_lipo` (2 × M2 × 12); gangorra e jacks com as porcas.",
-        f"5. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os {int(mt.FIOS_MUX)} fios "
+        "3. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os "
+        "dois (M2 × 6); TDA1308 e `trava_tda` (M2 × 6, a trava corre ±1,5 até encostar na placa); PCM5102 e `trava_pcm` "
+        "(M2 × 6); multiplexador nos dois postes (2 × M2 × 6); joystick nos quatro postes, por cima do USB-C e do MH-CD42 "
+        "(4 × M2 × 8); LiPo na baia, sem ligar, e as duas `trava_lipo` (2 × M2 × 8); gangorra e jacks com as porcas.",
+        f"4. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os {int(mt.FIOS_MUX)} fios "
         "do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED, multiplexador e placa perfurada no "
         "3V3 (pino 1 ou 17), nunca no 5 V.",
-        "6. Tampa de cabeça para baixo: encoder no encaixe, com a porca da bucha por cima da tampa (o eixo fica inteiro); "
+        "5. Tampa de cabeça para baixo: encoder no encaixe, com a porca da bucha por cima da tampa (o eixo fica inteiro); "
         "alto-falante entre as cantoneiras e a `travessa_som` (2 × M2 × 8); as três funções com as teclas e a "
-        "`bandeja_funcoes` (4 × M2 × 10); OLED e a `moldura_oled` (2 × M2 × 6); o bloco nas torres, 4 × M2 × 10 pela placa "
+        "`bandeja_funcoes` (4 × M2 × 8); OLED e a `moldura_oled` (2 × M2 × 6); o bloco nas torres, 4 × M2 × 10 pela placa "
         "perfurada.",
-        "7. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás da placa até o "
+        "6. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás da placa até o "
         "multiplexador; LiPo no MH-CD42.",
-        f"8. Fechar a tampa: {n8} × M2 × 8 nos cantos" + "".join(f" e 1 × M2 × {fx.L} no {fx.nome.replace('_', ' ')} (torre suspensa)"
+        f"7. Fechar a tampa: {n8} × M2 × 8 nos cantos" + "".join(f" e 1 × M2 × {fx.L} no {fx.nome.replace('_', ' ')} (torre suspensa)"
                                                               for fx in sus) + f"; encaixar as capas e o knob, com a saia a {f(kn_.FOLGA_PORCA)} da porca do encoder "
         f"(o clique desce até {f(kn_.CURSO)}).", "",
     ]
@@ -416,8 +407,8 @@ def _nao_verificado(cfg):
     return [
         "## Não verificado", "",
         "- O canto das capas (99 % do de uma 2u): teste com a capa impressa.",
-        f"- Torre suspensa: o balanço e o piso de {f(gb.PISO_SUSPENSA)} impressos com suporte; o aperto do parafuso sobre "
-        "pouco mais de 1 de plástico (conferir na primeira caixa).",
+        f"- Torre suspensa: o balanço impresso com suporte (conferir na primeira caixa).",
+        f"- Furo-piloto de {f(m2.PILOTO)}: testar o parafuso comprado na placa de teste antes de imprimir a caixa.",
         "- Medidas da Redragon: as do padrão MX, não medidas; medir na peça quando chegar.",
         "- Medidas dos módulos sem desenho (multiplexador, TDA1308, MH-CD42, HW-189, PCM5102), o diâmetro do fio e a "
         "ocupação do feixe.",

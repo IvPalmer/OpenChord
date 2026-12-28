@@ -1,6 +1,6 @@
 """Suportes impressos de todas as peças: nada fica solto nem colado.
 
-Três jeitos de prender, todos com M2 e porca presa (`parts/m2.py`):
+Três jeitos de prender, todos com M2 direto no plástico (`parts/m2.py`):
 - placa com furo (KY-023 e multiplexador): parafuso direto no poste do fundo;
 - placa sem furo (HW-189, MH-CD42, PCM5102, TDA1308): apoio sob a borda, cercas nas laterais, um ressalto
   fixo de um lado e uma trava impressa aparafusada do outro;
@@ -94,14 +94,6 @@ def poste(x, y, h=TOPO_POSTE, l=POSTE):
     return box(l, l, h, x - l / 2, y - l / 2, 0)
 
 
-def fix(nome, x, y, sentido, zh, L, zn, rasgo, onde, pilha):
-    return m2.Fixacao(nome, x, y, sentido, zh, L, zn, rasgo, onde, pilha)
-
-
-def zn_poste(h):
-    return h - m2.APOIO - m2.PORCA_M
-
-
 def peca(nome, sol, cor="case_top"):
     p = Part(nome, S)
     return p.add("corpo", sol.clean(), cor)
@@ -128,8 +120,8 @@ def joystick(p):
     for i, (sx, sy) in enumerate(((-1, -1), (1, -1), (-1, 1), (1, 1))):
         x, y = xc + sx * dx, yc + sy * dy
         pts.append(cyl(m2.TORRE_D, b.zmin, x, y, 0))
-        fx.append(fix(f"joystick_{i + 1}", x, y, -1, b.zmax, 12, zn_poste(b.zmin), (0, -sy), "KY-023 no poste do fundo",
-                      f"PCB {ky023.T:g} + topo do poste {m2.APOIO:g}".replace(".", ",")))
+        fx.append(m2.Fixacao(f"joystick_{i + 1}", x, y, -1, b.zmax, 8, b.zmin, "KY-023 no poste do fundo",
+                      f"PCB {ky023.T:g}".replace(".", ","), 12))
     return Suporte("sup_joystick", "casco", pts, ("ky023", "usbc_painel")), fx
 
 
@@ -144,11 +136,11 @@ def usb_e_carga(hw, mh):
           cerca(b, "-y", b.xmin + 10.0, b.xmax - 4.0), ressalto(b, "+y", b.xmin + 4.0, b.xmax - 6.0),
           box(b.xmin - 0.2, b.ylen, b.zmax, 0, b.ymin, 0), cerca(b, "+x", b.ymin, b.ymin + 0.9, h=b.zmin + 0.8),
           cerca(b, "+x", b.ymax - 0.9, b.ymax, h=b.zmin + 0.8)]
-    x, y = 18.0, b.ymin - 4.4  # perto do MH-CD42: a porca entra pela direita, por trás do poste do joystick
+    x, y = 18.0, b.ymin - 4.4  # perto do MH-CD42
     s1.append(poste(x, y))
     y0, y1 = a.ymax - TRAVA_SOBRE, b.ymin + TRAVA_SOBRE
     t = rbox(8.0, y1 - y0, TRAVA_T, 1.0, x - 4.0, y0, Z_TRAVA).cut(furo(x, y, 0, 10))
-    f = fix("trava_usb_carga", x, y, -1, Z_TRAVA + TRAVA_T, 8, zn_poste(TOPO_POSTE), (1, 0), "trava do USB-C e do MH-CD42", "trava 2,4 + topo do poste 1,2")
+    f = m2.Fixacao("trava_usb_carga", x, y, -1, Z_TRAVA + TRAVA_T, 6, TOPO_POSTE, "trava do USB-C e do MH-CD42", "trava 2,4 + folga 0,2", 8)
     return [Suporte("sup_usb", "casco", s1, ("usbc_painel", "ky023")), Suporte("sup_carga", "casco", s2, ("mhcd42",))], peca("trava_usb_carga", t), [f]
 
 
@@ -164,7 +156,7 @@ def pcm(p):
     s.append(poste(x, y, l=l))
     y0 = b.ymax - TRAVA_SOBRE
     t = rbox(8.0, y + l / 2 - y0, TRAVA_T, 1.0, x - 4.0, y0, Z_TRAVA).cut(furo(x, y, 0, 10))
-    f = fix("trava_pcm", x, y, -1, Z_TRAVA + TRAVA_T, 8, zn_poste(TOPO_POSTE), (1, 0), "trava do PCM5102", "trava 2,4 + topo do poste 1,2")
+    f = m2.Fixacao("trava_pcm", x, y, -1, Z_TRAVA + TRAVA_T, 6, TOPO_POSTE, "trava do PCM5102", "trava 2,4 + folga 0,2", 8)
     return Suporte("sup_pcm", "casco", s, ("pcm5102",)), peca("trava_pcm", t), [f]
 
 
@@ -181,21 +173,20 @@ def tda(p, curso=1.5):
     y0 = b.ymax - 1.2
     t = rbox(8.0, y + POSTE / 2 - y0, TRAVA_T, 1.0, x - 4.0, y0, Z_TRAVA).fuse(box(8.0, 1.2, 1.2, x - 4.0, b.ymax + 0.1, Z_TRAVA - 1.2))
     t = t.cut(oblongo(x, y, curso, 0, 10))
-    f = fix("trava_tda", x, y, -1, Z_TRAVA + TRAVA_T, 8, zn_poste(TOPO_POSTE), (1, 0), "trava do TDA1308 (furo alongado)", "trava 2,4 + topo do poste 1,2")
+    f = m2.Fixacao("trava_tda", x, y, -1, Z_TRAVA + TRAVA_T, 6, TOPO_POSTE, "trava do TDA1308 (furo alongado)", "trava 2,4 + folga 0,2", 8)
     return Suporte("sup_tda", "casco", s, ("tda1308",)), peca("trava_tda", t), [f]
 
 
 def mux(p):
     """Multiplexador: dois M2 nos furos da placa (do lado das 8 vias) e uma nervura no meio. Os furos foram medidos na
-    foto: o do poste é alongado ±1 no comprimento."""
+    foto: o do poste é alongado ±1 no comprimento, com a largura do piloto; a rosca pega dos dois lados."""
     b = cx_item(p, "mux_pcb")
     s, cortes, fx = [box(3.0, 24.0, b.zmin, (b.xmin + b.xmax) / 2 - 1.5, (b.ymin + b.ymax) / 2 - 12.0, 0)], [], []
     x = b.xmax - tc.MUX_FURO_X
     for i, y in enumerate((b.ymin + tc.MUX_FURO_Y, b.ymax - tc.MUX_FURO_Y)):
         s.append(box(POSTE, POSTE + 1.0, b.zmin, x - POSTE / 2 - 0.4, y - POSTE / 2 - 0.5, 0))
-        zn = b.zmin - 1.0 - m2.PORCA_M
-        cortes += [oblongo(x, y, 1.0, -2.5, b.zmin + 0.5), box(m2.BOLSO_S, POSTE + 4.0, m2.PORCA_M + 0.2, x - m2.BOLSO_S / 2, y - POSTE / 2 - 2.0, zn - 0.1)]
-        fx.append(fix(f"mux_{i + 1}", x, y, -1, b.zmax, 6, zn, (0, 0), "multiplexador no poste (furo alongado)", "PCB 1,6 + topo do poste 1,0"))
+        cortes += [oblongo(x, y, 1.0, -2.5, b.zmin + 0.5, m2.PILOTO), oblongo(x, y, 1.0, b.zmin - m2.ENTRADA, b.zmin + 0.5)]
+        fx.append(m2.Fixacao(f"mux_{i + 1}", x, y, -1, b.zmax, 6, b.zmin, "multiplexador no poste (furo alongado)", "PCB 1,6"))
     return Suporte("sup_mux", "casco", s, ("mux",), cortes), fx
 
 
@@ -221,7 +212,7 @@ def bateria(p, W):
         pts = [(x_in, ztop), (rs, ztop), (rs, za), (fim, za), (fim, za + 1.6), (ri, za + 1.6), (ri, ztop + TRAVA_T), (x_in, ztop + TRAVA_T)]
         t = prisma(pts, "y", y - 4.0, y + 4.0)
         travas.append(peca(nome, t.cut(furo(x, y, ztop - 1, ztop + 10))))
-        fx.append(fix(nome, x, y, -1, ztop + TRAVA_T, 12, zn_poste(ztop), (0, 1), "trava da LiPo", "trava 2,4 + topo do poste 1,2"))
+        fx.append(m2.Fixacao(nome, x, y, -1, ztop + TRAVA_T, 8, ztop, "trava da LiPo", "trava 2,4", 12))
     return Suporte("sup_lipo", "casco", s, ("lipo", "lipo_reserva")), travas, fx
 
 
@@ -256,12 +247,12 @@ def funcoes(ps, IZ):
     fx, tp = [], []
     yt = y1 + TOL + 3.6
     # dois parafusos atrás, entre os módulos, e dois na frente, por fora da fileira
-    pts = [((i.xmax + j.xmin) / 2, yt, (0, 1)) for i, j in zip(bs, bs[1:])] + [(xa - 4.0, y0 + 2.0, (0, -1)), (xb + 4.0, y0 + 2.0, (0, -1))]
+    pts = [((i.xmax + j.xmin) / 2, yt) for i, j in zip(bs, bs[1:])] + [(xa - 4.0, y0 + 2.0), (xb + 4.0, y0 + 2.0)]
     for x in (xa - 7.7, xb - 1.0):
         b = b.fuse(rbox(8.7, 7.6, MOLDURA_T, 1.0, x, y0 - 1.8, z0))
-    for k, (x, y, d) in enumerate(pts):
+    for k, (x, y) in enumerate(pts):
         b = b.cut(furo(x, y, z0 - 1, z1 + 1))
-        fx.append(fix(f"bandeja_{k + 1}", x, y, 1, z0, 10, z1 + m2.APOIO, d, "bandeja das funções na torre da tampa", "bandeja 3 + base da torre 1,2"))
+        fx.append(m2.Fixacao(f"bandeja_{k + 1}", x, y, 1, z0, 8, z1, "bandeja das funções na torre da tampa", "bandeja 3", 10))
     for i, j in zip(bs, bs[1:]):  # batentes da tampa sobre os cantos de trás das placas, ao lado do header
         w, x = j.xmin - i.xmax + 2 * 1.2, (i.xmax + j.xmin) / 2
         tp.append(box(w, 2.6, IZ - bs[0].zmax - 0.15 + 0.1, x - w / 2, y1 - 2.4, bs[0].zmax + 0.15))
@@ -287,7 +278,7 @@ def tela(p, IZ):
             rbox(10.7, 9.0, MOLDURA_T, 1.0, b.xmax - 3.0, yd - 3.7, z0).fuse(box(3.0 + 3.5, 8.0, MOLDURA_T, b.xmax - 3.0, yd + 2.0, z0))]
     for i, (x, y, a) in enumerate(((xe, ye, abas[0]), (xd, yd, abas[1]))):
         o = o.fuse(a).cut(furo(x, y, z0 - 1, z1 + 1))
-        fx.append(fix(f"moldura_{i + 1}", x, y, 1, z0, 6, z1 + m2.APOIO, (0, 1 if i == 0 else -1), "moldura do OLED na torre da tampa", "moldura 3 + base da torre 1,2"))
+        fx.append(m2.Fixacao(f"moldura_{i + 1}", x, y, 1, z0, 6, z1, "moldura do OLED na torre da tampa", "moldura 3"))
     tp, e = [], 1.2
     zf = b.zmax + 0.15
     for sx in (0, 1):  # batentes da tampa nos quatro cantos, fora do vidro, e cantoneiras por fora da placa
@@ -321,5 +312,5 @@ def som(p, IZ):
     fx = []
     for i, x in enumerate(xs):
         t = t.cut(furo(x, y, z0 - 1, z1 + 1))
-        fx.append(fix(f"travessa_{i + 1}", x, y, 1, z0, 8, z1 + m2.APOIO, (0, 1), "travessa do alto-falante na torre da tampa", "travessa 3 + base da torre 1,2"))
+        fx.append(m2.Fixacao(f"travessa_{i + 1}", x, y, 1, z0, 8, z1, "travessa do alto-falante na torre da tampa", "travessa 3"))
     return Suporte("sup_som", "tampa", tp, ("alto_falante",)), peca("travessa_som", t), fx

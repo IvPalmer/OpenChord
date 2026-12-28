@@ -109,7 +109,7 @@ EXCECOES = {
 JUNTAS = [("placa_teclas", "chaves_teclas"), ("quadro_teclas", "chaves_teclas"), ("quadro_teclas", "placa_teclas"),
           ("tecla_", "chaves_teclas"), ("paredes", "jack_"), ("paredes", "chave"), ("paredes", "usbc_painel"),
           ("paredes", "devkit"), ("paredes", "rj45"), ("lipo_reserva", "lipo"), ("rj45", "devkit"), ("paredes", "tampa"),
-          ("paredes", "usb_a"), ("usb_a", "devkit"), ("usb_a", "rj45"), ("porcas_", ""), ("torres_tampa", "tampa"),
+          ("paredes", "usb_a"), ("usb_a", "devkit"), ("usb_a", "rj45"), ("torres_tampa", "tampa"),
           ("torres_tampa", "quadro_teclas"), ("torres_canto", "paredes"), ("torres_canto", "tampa"),
           ("knob_encoder", "ky040"), ("knob_encoder", "tampa")]
 
@@ -230,20 +230,29 @@ def de_suporte(a, b):
     return any(n.startswith(PREFIXOS_SUPORTE) for n in (a, b)) or {a, b} == {"paredes", "mhcd42"}
 
 
-def porcas_entram(cfg, casco, tampa) -> list[str]:
-    """Cada porca precisa de caminho: 8 mm livres na saída do rasgo e, ali, uma coluna livre até a boca da peça."""
+def parafusos_pegam(cfg, casco, tampa) -> list[str]:
+    """Cada parafuso precisa de rosca suficiente, de plástico em volta dela e de não sair do outro lado."""
+    import montagem as mt
+    from parts import m2
+    from parts.common import cyl
+
     probs = []
     for f in cfg.fixacoes:
         corpo = tampa if f.na_tampa else casco
         corpo = corpo.val() if isinstance(corpo, cq.Workplane) else corpo
-        presas = []
-        for dx, dy in [f.rasgo] if any(f.rasgo) else [(0, 1), (0, -1)]:  # (0, 0): o bolso atravessa o poste em Y
-            desliza = cq.Workplane().box(5.2 if dx else 3.9, 5.2 if dy else 3.9, 1.3).translate((f.x + 5.6 * dx, f.y + 5.6 * dy, f.zn + 0.8))
-            z = f.zn - 11.0 if f.na_tampa else f.zn + 0.1
-            desce = cq.Workplane().circle(2.0).extrude(12.0).translate((f.x + 6.2 * dx, f.y + 6.2 * dy, z))
-            presas.append(max(vol_comum(desliza.val(), corpo), vol_comum(desce.val(), corpo)))
-        if min(presas) > 0.5:
-            probs.append(f"porca {f.nome}: sem caminho até o rasgo ({min(presas):.1f} mm³ no caminho)")
+        if f.pega < m2.PEGA_MIN - 1e-6:
+            probs.append(f"parafuso {f.nome}: só {f.pega:.2f} de rosca no plástico (mínimo {m2.PEGA_MIN})")
+        L = max(f.L, f.L_max)
+        fim = f.zh + f.sentido * L
+        if not -mt.FLOOR <= fim <= cfg.inner[2] + mt.LID - 0.6:
+            probs.append(f"parafuso {f.nome}: M2 × {L} atravessa a caixa (ponta em z {fim:.2f})")
+        lo, hi = sorted((f.zi + f.sentido * m2.ENTRADA, f.ponta))
+        if vol_comum(cyl(m2.PILOTO - 0.1, hi - lo, f.x, f.y, lo), corpo) > 0.01:
+            probs.append(f"parafuso {f.nome}: furo-piloto obstruído")
+        anel = cyl(4.4, hi - lo, f.x, f.y, lo).cut(cyl(m2.PILOTO, hi - lo, f.x, f.y, lo))
+        cheio = vol_comum(anel, corpo) / anel.Volume()
+        if cheio < (0.6 if f.nome.startswith("mux") else 0.99):  # o do multiplexador é alongado
+            probs.append(f"parafuso {f.nome}: só {cheio:.0%} de plástico em volta da rosca")
     return probs
 
 

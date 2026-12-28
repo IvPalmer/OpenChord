@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""O roteiro do passo a passo animado: cada porca, parafuso, corte, furo, fio e ponto de solda vira uma cena curta.
+"""O roteiro do passo a passo animado: cada parafuso, corte, furo, fio e ponto de solda vira uma cena curta.
 
 O texto dos passos vem de `conteudo.py`, a fiação de `fios.py` e as malhas de `cad.json`; aqui fica só a ordem e o
 movimento. `montar()` devolve o que `cena.js` toca; `python3 roteiro.py` mostra a contagem; `test_roteiro.py` confere que
-nenhuma ligação, solda, porca ou parafuso ficou de fora.
+nenhuma ligação, solda ou parafuso ficou de fora.
 
 Coordenadas: mm na cavidade da caixa, com o aparelho fechado (as do CAD). Uma pose é {p: quadro, d: deslocamento,
 r: giro em graus}. Cada cena traz `ops`, com os tempos de 0 a 1 dentro dela:
@@ -22,7 +22,6 @@ from contorno import CONTORNO  # noqa: E402
 
 CAD = json.loads((AQUI / 'cad.json').read_text(encoding='utf-8'))
 E, FIX = CAD['ents'], {f['n']: f for f in CAD['fix']}
-FIX['mux_1']['r'], FIX['mux_2']['r'] = [0, -1], [0, 1]  # o bolso destes dois é vazado em Y (suportes.mux)
 LAYOUT = {c['id']: c for c in json.loads((AQUI.parent / 'cenas.json').read_text(encoding='utf-8'))}
 U = Q.U
 Z_PLACA = E['placa']['pcb'][2]  # face de baixo da placa perfurada
@@ -93,8 +92,9 @@ PRIMS = {
     'regua': [('caixa', (0, -9, -2), (120, 6, 1), '#e0b83c')] + [('caixa', (i * 5, -5.2 if i % 2 else -6.2, -.98), (.35, 2 if i % 2 else 3, .05), '#0c0b0b') for i in range(25)],
     'lamina': [('caixa', (49.7, -4, 7), (.6, 8, 14), '#c9c9cc')], 'lamina_2': [('caixa', (49.7, -4, -9), (.6, 8, 14), '#c9c9cc')],
 }
-for _i in range(1, 5):  # as porcas soltas que prendem o bloco enquanto ele é soldado
-    PRIMS[f'porca_prov_{_i}'] = [('cil', (FIX[f'bloco_{_i}']['x'], FIX[f'bloco_{_i}']['y'], 23.3), (0, 0, 1), 1.6, 2.3, '#b9b6af')]
+_q, _p = E['quadro']['bb'], E['placa']['pcb']  # fita crepe em três bordas do bloco, só durante a solda
+PRIMS['fita_bloco'] = [('caixa', (_q[0] + d, _p[1] - .4, _p[2] - .3), (9, .3, _q[5] - _p[2] + .6), '#d9c48f') for d in (14, 62)] + [
+    ('caixa', (x, _p[1] + 18, _p[2] - .3), (.3, 9, _q[5] - _p[2] + .6), '#d9c48f') for x in (min(_p[0], _q[0]) - .4, max(_p[3], _q[3]) + .1)]
 CAPS = [i for i in E if i.startswith('tecla_')]
 TUDO = [*E, *PRIMS, 'virgem', 'sobra', 'corte', 'molde']
 
@@ -203,17 +203,6 @@ def ponto(ent, p, n, nome, tx, d=1.7, extra=(), **k):
     return cena(tx, d, dict(j=j, az=k.pop('az', -72), el=k.pop('el', 48), r=k.pop('r', 14)), [['s', j, .3, .7, 0], *extra], **k)
 
 
-def porca(nome, tx, quadro):
-    f, up = FIX[nome], -1 if FIX[nome]['tampa'] else 1
-    e = 'porca_' + nome
-    lado = [f['r'][0] * 11, f['r'][1] * 11, 0]
-    c = [f['x'], f['y'], (E[e]['bb'][2] + E[e]['bb'][5]) / 2]
-    az = {(1, 0): -52, (-1, 0): -128, (0, -1): -78, (0, 1): 100}[tuple(f['r'])]
-    if f['tampa']:
-        az = -az
-    return cena(tx, 1.5, dict(p=c, f=quadro, az=az, el=38, r=17), [['v', e, 1, .05], pose(e, quadro, [lado[0], lado[1], 26 * up], t0=.05, t1=.05), pose(e, quadro, lado, t0=.05, t1=.4), pose(e, quadro, t0=.45, t1=.85)], porca=nome)
-
-
 def parafuso(nome, tx, quadro, d=1.7, extra=(), **k):
     f, e = FIX[nome], 'par_' + nome
     z = -f['s'] * (f['L'] + 12)
@@ -243,7 +232,7 @@ def avisa(pid, cam, d=6.0):
 
 PASSOS = {p['id']: p for _, ps in C.PARTES for p in ps}
 N = lambda v, i: (v[0].format(i=i), v[1].format(i=i))  # noqa: E731
-DENTRO = []  # o que já está na caixa, para reaparecer depois de um corte
+DENTRO = ['casco']  # o que já está na caixa, para reaparecer depois de um corte
 
 
 def na_caixa(*nomes):
@@ -257,7 +246,7 @@ def volta_caixa(d=(0, 0, 0)):
     return out
 
 
-NA_TAMPA = []
+NA_TAMPA = ['tampa']
 
 
 def volta_tampa(p, d=(0, 0, 0)):
@@ -303,7 +292,7 @@ def passo_pecas():
         cena(n, 1.7, olha(*grupo, az=-90, el=52, r=48), [*ops, ['l', grupo[0], n]])
     soltas = [([f'mx_{i}' for i in range(1, 8)], ("7 chaves MX lineares de 3 pinos", "7 linear 3-pin MX switches"), 17), ([f'r10k_{i}' for i in range(1, 10)], ("9 resistores de 10 kΩ", "9 resistors, 10 kΩ"), 12),
               (['r100k_1', 'r100k_2', 'r10_1', 'r33_3w_1'], ("2 resistores de 100 kΩ, 1 de 10 Ω e 1 de 33 Ω 3 W", "2 resistors of 100 kΩ, 1 of 10 Ω and 1 of 33 Ω 3 W"), 26),
-              ([f'par_{n}' for n in FIX], ("31 parafusos M2: 9 de 6 mm, 8 de 8 mm, 8 de 10 mm e 6 de 12 mm", "31 M2 screws: 9 × 6 mm, 8 × 8 mm, 8 × 10 mm and 6 × 12 mm"), 5.4), ([f'porca_{n}' for n in FIX], ("31 porcas M2", "31 M2 nuts"), 5.4)]
+              ([f'par_{n}' for n in FIX], ("31 parafusos M2: 12 de 6 mm, 15 de 8 mm e 4 de 10 mm", "31 M2 screws: 12 × 6 mm, 15 × 8 mm and 4 × 10 mm"), 5.4)]
     soltas[3][0].sort(key=lambda n: FIX[n[4:]]['L'])
     for k, (es, n, dx) in enumerate(soltas):
         y, ops, x0 = -78 - k * 17, [], 78 - dx * (len(es) - 1) / 2
@@ -445,8 +434,9 @@ def passo_chaves():
     cena(("Desça a placa das chaves. Os 14 terminais e os sete pinos centrais têm de cair nos furos sem forçar.", "Lower the switch plate. The 14 terminals and seven centre pins must drop into their holes without force."), 4, olha('placa', az=-100, el=24, r=48), [pose(e, 'blocoF', t0=.15, t1=.85) for e in ('quadro', *MX)])
     cena(PASSOS['chaves']['x'][1], 3.2, olha('placa', az=-90, el=38, r=54), [pose('blocoF', **VIRADO, t0=.2, t1=.9)])
     for i in range(1, 5):
-        parafuso(f'bloco_{i}', (f"Parafuso M2 × 10 provisório, {i} de 4, com porca solta do outro lado.", f"Temporary M2 × 10 screw, {i} of 4, with a loose nut on the other side."), 'blocoF', extra=[['v', f'porca_prov_{i}', 1, .03], pose(f'porca_prov_{i}', 'blocoF', (0, 0, 22), t0=.03, t1=.03), pose(f'porca_prov_{i}', 'blocoF', t0=.05, t1=.4)])
+        parafuso(f'bloco_{i}', (f"Parafuso M2 × 10 de guia, {i} de 4: só atravessa os furos, sem apertar.", f"Guide M2 × 10 screw, {i} of 4: it just passes through the holes, no tightening."), 'blocoF')
         cenas[-1]['provisorio'] = True
+    cena(("Prenda as bordas com pedaços de fita crepe: eles seguram tudo até o fim da solda.", "Hold the edges with bits of masking tape: they keep it all together until the soldering is done."), 2.6, olha('placa', az=-80, el=30, r=52), entra('fita_bloco', 'blocoF', (0, -20, 0), .1, .7))
 
 
 def sobre(p, a, b, tol=.4):
@@ -476,7 +466,7 @@ def quem_e(q):
 
 
 def passo_solda():
-    par = [f'{p}_{i}' for i in range(1, 5) for p in ('par_bloco', 'porca_prov')]
+    par = [f'{p}_{i}' for i in range(1, 5) for p in ('par_bloco',)] + ['fita_bloco']
     abre('solda', 6, olha('placa', az=-90, el=55, r=52), [*mostra([*BLOCO, *par]), pose('blocoF', **VIRADO), *[pose(e, 'blocoF') for e in [*BLOCO, *par]]])
     for n, (gnd, sinal) in enumerate(F.CHAVES, 1):
         for q, s in ((gnd, ("lado do GND", "GND side")), (sinal, ("lado do sinal", "signal side"))):
@@ -496,24 +486,11 @@ def passo_solda():
     for i in PLACA_FIOS:
         solda(i, 'a', az=-84, el=52)
     cena(("Junte os 17 fios ao lado do resistor de 33 Ω e etiquete cada ponta solta com o pino de destino.", "Gather the 17 wires beside the 33 Ω resistor and tag each loose end with its destination pin."), 4, olha('r33_3w_1', az=-70, el=45, r=48))
-    cena(("Retire os quatro parafusos provisórios.", "Remove the four temporary screws."), 2.6, olha('placa', az=-90, el=40, r=54), [x for p in par for x in (pose(p, 'blocoF', (0, 0, -40 if p[2] == 'r' and p[3] == '_' else 30), (0, 0, -1080), .1, .8), ['v', p, 0, .85])])
+    cena(("Retire a fita e os quatro parafusos-guia.", "Remove the tape and the four guide screws."), 2.6, olha('placa', az=-90, el=40, r=54), [x for p in par for x in (pose(p, 'blocoF', *(((0, 0, -40), (0, 0, -1080)) if p.startswith('par_') else ((0, -40, 0), (0, 0, 0))), .1, .8), ['v', p, 0, .85])])
     gnd = junta('placa', (*F.SAIDAS[1][0], Z_PLACA), (0, 0, -1), ("fio preto comum", "shared black wire"))
     for n in range(1, 8):
         s = junta('placa', (*F.NOS[n - 1], Z_PLACA), (0, 0, -1), (f"fio da tecla {n}", f"key {n} wire"))
         cena((f"Teste a tecla {n}: apertada, o multímetro apita entre o fio dela e o preto. Solta, silêncio.", f"Test key {n}: pressed, the multimeter beeps between its wire and the black one. Released, silence."), 2.6, dict(j=s, az=-90, el=50, r=42), [['m', gnd, s, ("apita", "beeps")]], teste=n)
-
-
-def passo_porcas_caixa():
-    abre('porcas-caixa', 6, olha('casco', az=-90, el=55, r=72), [['v', 'casco', 1, 0], pose('casco', 'caixaF')])
-    grupos = [('canto', 4, ("torre do canto", "corner tower")), ('devkit', 4, ("pilar da DEV-KIT", "DEV-KIT post")), ('joystick', 4, ("poste do joystick", "joystick post")), ('mux', 2, ("poste do multiplexador", "multiplexer post"))]
-    lista = [(f'{g}_{i}', n) for g, q, n in grupos for i in range(1, q + 1)] + [('trava_usb_carga', ("poste da trava da USB-C e carga", "USB-C and charger clip post")), ('trava_pcm', ("poste da trava do PCM5102", "PCM5102 clip post")), ('trava_tda', ("poste da trava do TDA1308", "TDA1308 clip post")),
-                                                                            ('trava_lipo_1', ("poste da bateria", "battery post")), ('trava_lipo_2', ("poste da bateria", "battery post"))]
-    for i, (n, w) in enumerate(lista, 1):
-        if n == 'canto_4':
-            w = ("torre suspensa, sobre as USB", "hanging tower, above the USB ports")
-        porca(n, (f"Porca {i} de {len(lista)}: {w[0]}. Entra deitada, pelo rasgo.", f"Nut {i} of {len(lista)}: {w[1]}. It slides in flat, through the slot."), 'caixaF')
-    na_caixa('casco', *['porca_' + n for n, _ in lista])
-    diz('porcas-caixa', 1, olha('casco', az=-70, el=50, r=72))
 
 
 def passo_paredes():
@@ -562,7 +539,7 @@ def passo_usb():
     cena(PASSOS['usb-carga']['a'][0], 6, olha(*g, az=-90, el=55, r=34), aviso=True)
     assenta(g + ['conector_f'], 0, 'caixaF', PASSOS['usb-carga']['x'][1], 7, olha(*g, az=-60, el=42, r=48), 0)
     cena(("A trava vai entre as duas placas e segura as duas bordas.", "The clip sits between the two boards and holds both edges."), 2.6, olha('trava_usb_carga', az=-60, el=42, r=30), entra('trava_usb_carga', 'caixaF', (0, 0, 40), .1, .75), componente='trava_usb_carga')
-    parafuso('trava_usb_carga', ("Um parafuso M2 × 8. Aperte até a trava encostar e pare.", "One M2 × 8 screw. Tighten until the clip touches, then stop."), 'caixaF')
+    parafuso('trava_usb_carga', ("Um parafuso M2 × 6. Aperte até a trava encostar e pare.", "One M2 × 6 screw. Tighten until the clip touches, then stop."), 'caixaF')
     diz('usb-carga', 2, olha(*g, az=-140, el=30, r=44), d=4)
     na_caixa(*g, 'conector_f', 'trava_usb_carga', 'par_trava_usb_carga')
 
@@ -581,7 +558,7 @@ def passo_som():
     assenta(g, 0, 'caixaF', ("O amplificador desce entre as guias da frente e o conversor entra com o jack para a direita.", "The amplifier drops between the front guides and the converter goes in with its jack to the right."), 4, olha(*g, az=-75, el=42, r=50), 0)
     for t, n, tx in (('trava_tda', 'tda1308', ("A trava do amplificador tem furo alongado: corra até encostar na placa.", "The amplifier’s clip has a slotted hole: slide it until it meets the board.")), ('trava_pcm', 'pcm5102', ("A trava do conversor segura a borda de trás, sobre os terminais sem uso.", "The converter’s clip holds the rear edge, over the unused pads."))):
         cena(tx, 2.8, olha(t, az=-60, el=42, r=28), entra(t, 'caixaF', (0, 0, 38), .1, .75), componente=t)
-        parafuso(t, ("Um parafuso M2 × 8.", "One M2 × 8 screw."), 'caixaF')
+        parafuso(t, ("Um parafuso M2 × 6.", "One M2 × 6 screw."), 'caixaF')
     diz('som', 1, olha(*g, az=-80, el=50, r=42), d=5)
     na_caixa(*g, 'trava_tda', 'trava_pcm', 'par_trava_tda', 'par_trava_pcm')
 
@@ -614,7 +591,7 @@ def passo_joystick():
             avisa('joystick', dict(j=fios[qual('JOY', a, b, p)]['a'], az=-90, el=40, r=17), 5)
     assenta(['ky023'], 0, 'caixaF', PASSOS['joystick']['x'][1], 6, olha('ky023', az=-60, el=38, r=50), 0)
     for i in range(1, 5):
-        parafuso(f'joystick_{i}', (f"Parafuso M2 × 12, {i} de 4.", f"M2 × 12 screw, {i} of 4."), 'caixaF')
+        parafuso(f'joystick_{i}', (f"Parafuso M2 × 8, {i} de 4.", f"M2 × 8 screw, {i} of 4."), 'caixaF')
     cena(("Recoloque a capa.", "Put the cap back."), 2, olha('ky023', az=-70, el=38, r=40), entra('ky023_capa', 'caixaF', (0, 0, 40), .1, .75))
     na_caixa(*g, *[f'par_joystick_{i}' for i in range(1, 5)])
 
@@ -624,7 +601,7 @@ def passo_lipo():
     cena(("A bateria desce entre as cercas, com o fio para a esquerda.", "The battery drops between the fences, lead to the left."), 3, olha('lipo', az=-80, el=42, r=52), [*entra('lipo', 'caixaF', (0, 0, 60), .1, .75), *entra('conector_m', 'caixaF', (6, 0, 60), .1, .75, (6, 0, 0))])
     for i, n in ((1, ("esquerda", "left")), (2, ("direita", "right"))):
         cena((f"Trava em degrau da {n[0]}.", f"Stepped clip on the {n[1]}."), 2.2, olha(f'trava_lipo_{i}', az=-70, el=42, r=32), entra(f'trava_lipo_{i}', 'caixaF', (0, 0, 40), .1, .75), componente=f'trava_lipo_{i}')
-        parafuso(f'trava_lipo_{i}', ("Um parafuso M2 × 12, sem apertar a célula.", "One M2 × 12 screw, without squeezing the cell."), 'caixaF')
+        parafuso(f'trava_lipo_{i}', ("Um parafuso M2 × 8, sem apertar a célula.", "One M2 × 8 screw, without squeezing the cell."), 'caixaF')
     diz('lipo', 1, olha('conector_m', 'lipo', az=-90, el=48, r=40), entra('saquinho', 'caixaF', (0, 0, 25), .3, .6), d=7, aviso=True)
     na_caixa('lipo', 'conector_m', 'trava_lipo_1', 'trava_lipo_2', 'par_trava_lipo_1', 'par_trava_lipo_2', 'saquinho')
 
@@ -674,14 +651,6 @@ def passo_ligacoes():
     cena(("O fundo está pronto. Confira pino a pino, com o multímetro, que nenhum fio encosta no vizinho.", "The base is done. Check pin by pin with the multimeter that no wire touches its neighbour."), 4.5, olha('casco', az=-90, el=62, r=76))
 
 
-def passo_porcas_tampa():
-    abre('porcas-tampa', 5, dict(p=[71, 56, 26], f='bancaV', az=-90, el=55, r=72), [*mostra(['tampa']), pose('tampaF', 'mundo', **VIRADA), pose('bancaV', 'mundo', **VIRADA), pose('tampa', 'tampaF')])
-    lista = [(f'{g}_{i}', n) for g, q, n in (('bloco', 4, ("torre do bloco das teclas", "key block tower")), ('bandeja', 4, ("torre da bandeja dos botões", "button tray tower")), ('moldura', 2, ("torre da tela", "screen tower")), ('travessa', 2, ("torre do alto-falante", "speaker tower"))) for i in range(1, q + 1)]
-    for i, (n, w) in enumerate(lista, 1):
-        porca(n, (f"Porca {i} de 12: {w[0]}. Teste com um parafuso.", f"Nut {i} of 12: {w[1]}. Try it with a screw."), 'tampaF')
-    NA_TAMPA.extend(['tampa', *['porca_' + n for n, _ in lista]])
-
-
 def abre_tampa(pid, d, ents, cam, lift=0):
     abre(pid, d, cam, [*volta_tampa(VIRADA, (FORA, 0, 0)), pose('bancaV', 'mundo', **VIRADA), *mostra(ents), *[pose(e, 'bancaV', (0, 0, lift)) for e in ents]])
 
@@ -719,7 +688,7 @@ def passo_botoes():
     cena(("Um módulo sobre cada botão.", "One module on each button."), 2.8, olha(*g, az=-90, el=44, r=42), [x for e in g for x in (pose(e, 'tampaF', (0, 0, -52)), pose(e, 'tampaF', t0=.1, t1=.8))])
     cena(("A bandeja segura os três de uma vez.", "The tray holds all three at once."), 2.6, olha('bandeja_funcoes', az=-90, el=44, r=44), entra('bandeja_funcoes', 'tampaF', (0, 0, -40), .1, .75), componente='bandeja_funcoes')
     for i in range(1, 5):
-        parafuso(f'bandeja_{i}', (f"Parafuso M2 × 10, {i} de 4. Antes do aperto final, teste o clique de cada botão.", f"M2 × 10 screw, {i} of 4. Before the final tightening, test each button’s click."), 'tampaF')
+        parafuso(f'bandeja_{i}', (f"Parafuso M2 × 8, {i} de 4. Antes do aperto final, teste o clique de cada botão.", f"M2 × 8 screw, {i} of 4. Before the final tightening, test each button’s click."), 'tampaF')
     NA_TAMPA.extend([*g, *[f'funcao_{i}_capa' for i in (1, 2, 3)], 'bandeja_funcoes', *[f'par_bandeja_{i}' for i in range(1, 5)]])
 
 
@@ -838,8 +807,8 @@ def passo_tocar():
 
 
 ORDEM = {'pecas': passo_pecas, 'imprimir': passo_imprimir, 'firmware': passo_firmware, 'fios': passo_fios, 'placa': passo_placa, 'resistores': passo_resistores, 'chaves': passo_chaves, 'solda': passo_solda,
-         'porcas-caixa': passo_porcas_caixa, 'paredes': passo_paredes, 'usb-carga': passo_usb, 'som': passo_som, 'multiplexador': passo_mux, 'joystick': passo_joystick, 'lipo': passo_lipo, 'devkit': passo_devkit, 'ligacoes': passo_ligacoes,
-         'porcas-tampa': passo_porcas_tampa, 'encoder': passo_encoder, 'alto-falante': passo_falante, 'botoes': passo_botoes, 'tela': passo_tela, 'bloco': passo_bloco, 'fios-tampa': passo_fios_tampa,
+         'paredes': passo_paredes, 'usb-carga': passo_usb, 'som': passo_som, 'multiplexador': passo_mux, 'joystick': passo_joystick, 'lipo': passo_lipo, 'devkit': passo_devkit, 'ligacoes': passo_ligacoes,
+         'encoder': passo_encoder, 'alto-falante': passo_falante, 'botoes': passo_botoes, 'tela': passo_tela, 'bloco': passo_bloco, 'fios-tampa': passo_fios_tampa,
          'medir': passo_medir, 'bateria': passo_bateria, 'fechar': passo_fechar, 'capas': passo_capas, 'tocar': passo_tocar}
 if list(ORDEM) != list(PASSOS):
     sys.exit(f'roteiro: os passos não são os do manual: {set(ORDEM) ^ set(PASSOS)}')

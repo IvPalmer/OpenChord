@@ -81,8 +81,8 @@ def _pinos_da_peca(nome: str) -> list[int]:
 
 
 def _parafusos(cfg) -> list[dict]:
-    """Os parafusos M2 de `cfg.fixacoes` (o modelo só tem as porcas e as cabeças do bloco, na placa perfurada).
-    Só para ver: ficam fora da checagem de folgas, porque a rosca passa por dentro da porca."""
+    """Os parafusos M2 de `cfg.fixacoes` (o modelo só tem as cabeças do bloco, na placa perfurada).
+    Só para ver: ficam fora da checagem de folgas, porque a rosca entra no plástico."""
     nomes = {"canto": ("parafusos_tampa", True, "fixacao"), "bloco": ("parafusos_bloco", True, "fixacao"),
              "devkit": ("parafusos_devkit", False, "placa"), "bandeja": ("parafusos_suportes_tampa", True, "fixacao"),
              "moldura": ("parafusos_suportes_tampa", True, "fixacao"), "travessa": ("parafusos_suportes_tampa", True, "fixacao")}
