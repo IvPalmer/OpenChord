@@ -306,7 +306,7 @@ def placa(giro=0, ligacoes=True):
     for n, q in enumerate(POSTES, 1):
         x, y = X(q[0]), Y(q[1])
         s += rc(x - 99, y - 99, 198, 198, '#ece5cf', 10, 'stroke="#0c0b0b55" stroke-width="2"') + ci(x, y, 28, '#cfc6ac', 'stroke="#0c0b0b55" stroke-width="2"')
-        s += T(str(n), x, y, 34, peso=700)
+        s += T(str(n), x, y, 34, f='#0c0b0b', peso=700)
     cem = ('#80502b', '#111', '#e0b400', '#c9a43a')
     for (a, b), f in zip(RES, (cem, cem, ('#80502b', '#111', '#111', '#c9a43a'), ('#d9731a', '#d9731a', '#111', '#c9a43a'))):
         s += resistor(G(a), G(b), f, f[0] == f[1])
