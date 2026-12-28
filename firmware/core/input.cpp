@@ -42,7 +42,7 @@ void Input::init(const Config& cfg, Hal& hal) {
 }
 
 bool Input::read_channel(Hal& hal, uint8_t ch) {
-  hal.mux_select(ch);
+  hal.mux_select(ch, true);
   uint16_t raw = hal.mux_read_raw();
   s_.mux_raw[ch] = raw;
   s_.last_channel = ch;
@@ -203,7 +203,7 @@ uint8_t Input::battery_percent(uint16_t mv) {
 void Input::scan_battery(Hal& hal) {
   const Config& c = *cfg_;
   if (c.battery_channel >= kMuxChannels) return;
-  hal.mux_select(c.battery_channel);
+  hal.mux_select(c.battery_channel, false);
   uint16_t raw = hal.mux_read_raw();
   s_.mux_raw[c.battery_channel] = raw;
   s_.last_channel = c.battery_channel;

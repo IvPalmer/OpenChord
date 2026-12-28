@@ -23,7 +23,6 @@ from parts import energia, gy_pcm5102, knob_encoder, ky023, ky040, m2, oled13, p
 from parts import teclas as tc
 from parts import waveshare_p4_devkit as dk
 from parts.common import Part, Spec, box, loc
-from parts.painel import P_T
 
 G = Spec(
     "gabinete",
@@ -42,7 +41,7 @@ GAP = G.d("FOLGA", 0.5, "projeto", "da DEV-KIT (portas) à parede da direita; as
 TOL = G.d("TOLERANCIA", 0.25, "projeto", "folga de encaixe em recortes impressos (por lado)")
 R_OUT = G.d("RAIO_EXT", 5.0, "projeto", "raio dos cantos verticais externos")
 STANDOFF = G.d("STANDOFF_DEVKIT", 3.0, "projeto", "altura dos pilares sob a DEV-KIT (rabichos da RJ45 descem 2,35: sobra 0,65)")
-ZT_BASE = G.d("TOPO_TAMPA", 30.4, "projeto", "face de cima da tampa a 30,4 do chão interno (caixa de 32,4): placa perfurada a 18,2 + chave MX + capa")
+ZT_BASE = G.d("TOPO_TAMPA", 30.4, "projeto", "face de cima da tampa a 30,4 do chão interno (caixa de 32,4): base das chaves a 18,2 + chave MX + capa")
 FOLGA_MIN = G.d("FOLGA_MIN", 1.5, "projeto", "folga mínima entre corpos (alvo 2,0); a checagem falha abaixo disso")
 FOLGA_ALVO = G.d("FOLGA_ALVO", 2.0, "projeto", "folga usada para posicionar as peças")
 TORRE_C = G.d("TORRE_CENTRO", 4.5, "projeto", "centro das torres dos cantos a 4,5 das paredes de dentro")
@@ -54,8 +53,8 @@ ENCODER_Y = G.d("ENCODER_EIXO_Y", 58.05, "projeto", "eixo do encoder em y, no x 
 FIO_D = G.d("FIO_D", 1.4, "fio", "diâmetro externo do fio 26 AWG de silicone", ok=False)
 OCUPACAO = G.d("OCUPACAO", 0.5, "empacotamento", "fração da seção do canal ocupada pelos fios", ok=False, unit="—")
 FIOS_TAMPA = G.d("FIOS_TAMPA", 16, "projeto", "OLED 4 + funções 5 + encoder 5 + alto-falante 2, da tampa ao header", unit="fios")
-FIOS_BLOCO = G.d("FIOS_BLOCO", 17, "projeto", "entre a placa perfurada e a caixa: 7 teclas, clique do joystick, bateria (2), 3V3, GND, contato do "
-                 "jack 1 (2) e MIDI (3); a lista fio a fio está em site/manual/fios.py", unit="fios")
+FIOS_BLOCO = G.d("FIOS_BLOCO", 14, "projeto", "entre o bloco das teclas e a caixa: 7 teclas, GND, bateria (2) e MIDI (4); a lista "
+                 "fio a fio está em site/manual/fios.py", unit="fios")
 FIOS_JOYSTICK = G.d("FIOS_JOYSTICK", 5, "projeto", "VRx, VRy e GND do KY-023 ao header, SW e 3V3 ao multiplexador", unit="fios")
 FIOS_MUX = G.d("FIOS_MUX", 9, "projeto", "S0–S3, SIG, 3V3, GND e os 2 eixos do joystick, do multiplexador ao header", unit="fios")
 
@@ -169,11 +168,11 @@ def base() -> Config:
 
     # joystick na frente à esquerda (rz=90: global = (X − yl, Y + xl); stick em (X − 13, Y + 18,5) = (18, 31))
     add("ky023", ky023.build, JOY_X + 13.0, 12.5, JOY_Z, rz=90, grupo="controles")
-    # bloco: a placa perfurada a 2,0 do joystick; as torres da frente do bloco a 2,0 da parede
+    # bloco: a área do bloco a 2,0 do joystick; as torres da frente do bloco a 2,0 da parede
     x0 = caixa(pc["ky023"]).xmax + F - lay.placa_x[0]
     y0 = 2 * (F + r)
     # DEV-KIT (rz=0, portas na parede da direita): a RJ45 à direita da carcaça de baixo da tecla 6, 2,0 na diagonal
-    # (ela fica 0,35 abaixo da placa perfurada); as USB-A atrás da placa das chaves, 2,0 na diagonal
+    # (ela fica 0,35 abaixo da base das chaves); as USB-A atrás da placa das chaves, 2,0 na diagonal
     zpcb = STANDOFF + dk.PCB_T
     dz = g.zp - (zpcb + dk.RJ45_TOP)
     gx = math.sqrt(max(F ** 2 - dz ** 2, 0.0))
@@ -206,14 +205,12 @@ def base() -> Config:
                     ("devkit", "pwr5v", "pwr5v_plugue"),  # 5 V entra pelo pino de 5 V do header, não pelo SH1.0
                     ("devkit", "microsd", "microsd_acesso"),  # cartão por dentro: troca com a tampa aberta
                     ("pcm5102", "jack", "jack_plugue")]
-    # bloco das teclas (presas na tampa); recorte da placa perfurada sobre a RJ45 e as USB-A a 2,0
-    rj = (X + dk.RJ45_X0 - F - x0, Y + dk.RJ45_Y - dk.RJ45_W / 2 - F - y0)
+    # bloco das teclas (presas na tampa)
     for gr in tc.GRAUS:
         add(f"tecla_{gr}", (lambda gr=gr: tc.tecla(gr, ZT, lay)), x0, y0, tampa=True, grupo="controles")
     add("quadro_teclas", lambda: tc.quadro(ZT, lay), x0, y0, tampa=True, grupo="controles")
     add("chaves_teclas", lambda: tc.chaves(ZT, lay), x0, y0, tampa=True, grupo="controles")
-    add("placa_teclas", lambda: tc.placa(ZT, rj, lay), x0, y0, tampa=True, grupo="controles")
-    c.ignorar += [("placa_teclas", "chaves_teclas")]  # terminais atravessam a placa
+    add("resistores_teclas", lambda: tc.resistores(ZT, lay), x0, y0, tampa=True, grupo="controles")
     c.recortes.append(gb.Recorte("tampa", tc.poco(lay, IZ - gb.LIP_H - 1, LID + gb.LIP_H + 2).moved(loc(x0, y0, 0)), "poco_teclas"))
     c.bloco_zt, c.bloco_xy, c.bloco_lay, c.rj_gx = ZT, (x0, y0), lay, gx
     c.corte_y = y0 + lay.teclas[1].sy  # corte.png pelas hastes da fileira da frente
@@ -253,20 +250,20 @@ def base() -> Config:
     for nome, yl, w, h in (("rj45", dk.RJ45_Y, dk.RJ45_W, dk.RJ45_TOP), ("usb_a_0", dk.USBA_Y1, dk.USBA_W, dk.USBA_TOP),
                            ("usb_a_1", dk.USBA_Y1 + dk.USBA_PITCH, dk.USBA_W, dk.USBA_TOP)):
         c.recortes.append(gb.porta_parede(c, "+x", (W, Y + yl, zpcb + h / 2), w + 2 * TOL, h + 2 * TOL, f"porta_{nome}"))
-    # canais de fios (exclusões na DEV-KIT): a descida da placa perfurada ao multiplexador, atrás dela, e a
+    # canais de fios (exclusões na DEV-KIT): a descida do bloco ao multiplexador, atrás dele, e a
     # faixa dos fios da tampa até o header, sob a fileira das funções
     mb, ky = caixa(pc["mux"]), caixa(pc["ky040"])
-    yb = y0 + lay.placa_y[1]  # aresta de trás da placa perfurada
+    yb = y0 + lay.placa_y[1]  # aresta de trás do bloco
     jz = max(caixa(pc[n]).zmax for n in ("jack_audio", "jack_midi"))
     fz = min(caixa(pc[f"funcao_{i}"]).zmin for i in (1, 2, 3))
-    # e os 5 fios do joystick (pinos para a frente) até a placa perfurada, junto da parede da frente: acima do TDA1308
+    # e os 5 fios do joystick (pinos para a frente) até o bloco, junto da parede da frente: acima do TDA1308
     # e abaixo das pontas dos terminais da placa
     j = pc["ky023"]
     hb = j.build().moved(loc(j.x, j.y, j.z, rz=j.rz), "j").keepouts["hdr_dupont"].BoundingBox()
-    c.fios = {"descida": (mb.xmin, mb.xmax, yb - 1.0, yb + 3.0, mb.zmax + 4.0, g.zp - P_T - tc.PONTA - 0.1),
+    c.fios = {"descida": (mb.xmin, mb.xmax, yb - 1.0, yb + 3.0, mb.zmax + 4.0, g.zp - tc.MX_PINO - 0.1),
               "faixa": (ky.xmax, X + dk.HDR_X0, max(yb + 5.0, y0 + lay.ymax + F + m2.TORRE_D), D - 0.5, jz + F, fz - sp.MOLDURA_T - m2.CABECA_K - 0.2),
               "joystick": (hb.xmax, x0 + lay.placa_x[0] + 6.0, max(hb.ymin, 0.5), y0 + lay.placa_y[0],
-                           caixa(pc["tda1308"]).zmax + F, g.zp - P_T - tc.PONTA - 0.1)}
+                           caixa(pc["tda1308"]).zmax + F, g.zp - tc.MX_PINO - 0.1)}
 
     def devkit():
         p = dk.build()
@@ -306,10 +303,10 @@ def base() -> Config:
     c.notas += [
         "Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.",
         "Teclas MX em bloco: capas com 0,6 entre vizinhas num poço só da tampa, cada uma só na haste da chave; a placa das "
-        "chaves (PLA) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo, direto "
+        "chaves (PLA) segura as chaves, sem placa de circuito: os fios soldam nos terminais; 4 M2 × 10 de baixo, direto "
         "nas torres da tampa.",
-        "Resistores de 1/4 W deitados sobre a placa perfurada (9 × 10 kΩ entre as fileiras; 2× 100 kΩ e 10 Ω na "
-        "borda da frente); o 33 Ω 3 W por baixo, sobre o multiplexador.",
+        "Os 4 resistores do meio dos fios (2× 100 kΩ, 10 Ω e 33 Ω 3 W) ficam nos berços da borda da frente da placa das "
+        "chaves; as teclas usam o pull-up interno do SIG do multiplexador.",
         "Encoder atrás do joystick e alto-falante atrás do encoder, na coluna da esquerda; 3 funções e OLED numa fileira "
         "atrás do bloco.",
         "DEV-KIT deitada, portas nas aberturas da parede da direita; a RJ45 fica à direita da tecla 6, não embaixo dela.",

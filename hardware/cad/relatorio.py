@@ -15,7 +15,6 @@ from parts import m2
 from parts import teclas as tc
 from parts import waveshare_p4_devkit as dk
 from parts.common import box, cyl
-from parts.painel import P_PITCH, P_T
 
 
 def f(v):
@@ -93,21 +92,14 @@ def acesso_parafusos(cfg, pecas):
 
 
 def acesso_solda(pecas):
-    """Menor distância de um terminal sob a placa perfurada (chaves e resistores) até uma cabeça de parafuso ou o 33 Ω."""
-    pl, ch = _peca(pecas, "placa_teclas"), _peca(pecas, "chaves_teclas")
-    obs = [(lb, s) for lb, s, _ in pl.items if lb in ("r33_3w", "cabeca_parafuso")]
-    yr = [(s.BoundingBox().ymin + s.BoundingBox().ymax) / 2 for lb, s in obs if lb == "r33_3w"]
-    best = (99.0, "")
-    for dono, p in (("chave", ch), ("resistor", pl)):
-        for lb, s, _ in p.items:
+    """Menor distância da solda na ponta de um terminal das chaves (bola de 1,8) até o plástico da placa das chaves."""
+    q = _peca(pecas, "quadro_teclas").items[0][1]
+    best = 99.0
+    for lb, s, _ in _peca(pecas, "chaves_teclas").items:
+        if lb == "terminal":
             bb = s.BoundingBox()
-            if lb != "terminal" or any(abs((bb.ymin + bb.ymax) / 2 - y) < 0.3 for y in yr):
-                continue  # os terminais do próprio 33 Ω
-            for lo, o in obs:
-                if verificar.bb_dist(bb, o.BoundingBox()) < best[0]:
-                    dd = verificar.dist(s, o)
-                    if 0 <= dd < best[0]:
-                        best = (dd, f"terminal de {dono} × {lo}")
+            z = bb.zmax - tc.FIO_Z
+            best = min(best, cyl(1.8, 1.8, (bb.xmin + bb.xmax) / 2, (bb.ymin + bb.ymax) / 2, z - 0.9).distance(q))
     return best
 
 
@@ -119,12 +111,12 @@ def _caixa(cfg):
         "## Caixa", "",
         f"- Externo **{f(ix + 2 * mt.WALL)} × {f(iy + 2 * mt.WALL)} × {f(iz + mt.LID + mt.FLOOR)}** (L × P × A); cavidade "
         f"{f(ix)} × {f(iy)} × {f(iz)}.",
-        f"- Largura: joystick + 2,0 + placa perfurada ({f(lay.placa_x[1] - lay.placa_x[0])}); a parede da direita vem da "
+        f"- Largura: joystick + 2,0 + bloco das teclas com a saída dos fios ({f(lay.placa_x[1] - lay.placa_x[0])}); a parede da direita vem da "
         f"RJ45, à direita da tecla 6 ({f(round(cfg.rj_gx, 2))} de lado da carcaça de baixo dela, 2,0 na diagonal), com a "
         f"DEV-KIT e as portas a {f(mt.GAP)} da parede.",
         f"- Fundo: torres da frente do bloco a 2,0 da parede; bloco de capas {f(lay.ymax)}; atrás dele, as torres de trás "
         f"do bloco (Ø{f(m2.TORRE_D)}, 2,0 de cada lado) e a fileira das funções com {f(mt.FIOS_FUNCOES)} de fiação até a parede.",
-        f"- Altura: placa perfurada a {f(tc.PLACA_Z)} (0,35 acima do topo da RJ45, que fica ao lado da tecla 6, não "
+        f"- Altura: base das chaves a {f(tc.PLACA_Z)} (0,35 acima do topo da RJ45, que fica ao lado da tecla 6, não "
         f"embaixo), a chave MX e a capa: topo da tampa a {f(iz + mt.LID)} do chão interno.", "",
     ]
 
@@ -176,41 +168,23 @@ def _teclas(cfg, pecas):
         "## Teclas: bloco MX (arranjo v2l)", "",
         "| Grau | Capa (L × P) | Haste (x, y) | Giro da chave | Topo acima da tampa |", "| --- | --- | --- | --- | --- |",
         *lin, "",
-        f"- **Grade:** passo de {f(tc.PASSO)} (9 furos, 1,2u) entre as hastes da frente; {f(tc.FILEIRAS)} (12 furos) "
-        "entre as fileiras: as duas fileiras caem na grade de 2,54 da placa perfurada (a base anterior tinha as fileiras "
-        "a 22,0, fora dela). A 2 e a 6 têm a haste no centro, a 2 e a 25 furos da 1; a 4, a 13,5 furos (meio furo em X). "
-        "Os dois terminais de uma MX ficam a 6,35 (2,5 furos) um do outro, então em cada chave um deles cai entre dois "
-        "furos (na 4, o outro), e o pino central (Ø3,85) pede furo de 4,0: a placa é furada para as chaves. Os resistores "
-        "ficam na grade.",
+        f"- **Grade:** passo de {f(tc.PASSO)} (1,2u) entre as hastes da frente; {f(tc.FILEIRAS)} entre as fileiras. A 2 e a 6 "
+        "têm a haste no centro da capa.",
         f"- **Canto até a haste:** {f(round(cf, 2))} na capa da frente e nas de trás largas, abaixo do de uma 2u comum "
         f"({f(round(c2u, 2))}), onde a Cherry põe nivelador: {f(round(100 * cf / c2u, 1))} %. **Risco:** imprimir uma capa da "
         "frente e uma de trás larga e apertar no canto antes das 7.",
         f"- Capas com {f(tc.VAO)} entre vizinhas num poço só da tampa; placa das chaves de {f(tc.MX_PLACA_T)} em PLA"
-        f"; placa perfurada de {f(lay.placa_x[1] - lay.placa_x[0])} × {f(lay.placa_y[1] - lay.placa_y[0])}, cortada de "
-        "uma 8 × 12 (deitada), com recorte sobre a RJ45 e as USB-A a 2,0.",
-        "- 9 pull-ups de 10 kΩ deitados entre as carcaças das fileiras (4 furos à frente e 6 atrás de cada haste da frente: "
-        "7 teclas e o contato do jack nº 1; o 9º, do clique do joystick, 4 furos atrás da haste da 1); 2× 100 kΩ e "
-        "10 Ω na borda da frente; o 33 Ω 3 W por baixo, sobre o multiplexador.", "",
-    ]
-
-
-def _chave(cfg, pecas):
-    zt = cfg.bloco_zt
-    g = tc.geo(zt)
-    fund = []
-    for c_ in (3.2, tc.CURSO, 3.8, tc.MX_CURSO):
-        pc = dict((p.name, p) for _, p in tc.afundar(pecas, c_))
-        caps = [[s for lb, s, _ in pc[f"tecla_{gr}"].items if lb == "capa"][0].BoundingBox() for gr in (1, 2)]
-        saia = min(b.zmin for b in caps) - g.P
-        nota = " (nominal)" if c_ == tc.CURSO else (" (padrão MX, para comparar)" if c_ == tc.MX_CURSO else "")
-        fund.append(f"| {f(c_)}{nota} | {f(round(saia, 2))} | {f(round(caps[0].zmax - zt, 2))} | {f(round(caps[1].zmax - zt, 2))} |")
-    return [
+        f", numa peça só com as nervuras de {f(tc.NERV_H)}, os espaçadores Ø{f(tc.ESP_D)} dos 4 parafusos, a canaleta de "
+        f"{f(tc.CANAL_W)} para os 7 fios e os berços dos resistores. Imprime com a face de cima na mesa.",
+        "- **Sem placa de circuito:** cada tecla tem um fio direto até o multiplexador e um fio de GND passa pelas 7 chaves. "
+        "Não há resistor nas teclas nem no clique do joystick (pull-up interno do SIG, ligado pelo firmware). Os 4 que ficam "
+        "no meio de fios, 2× 100 kΩ (bateria), 10 Ω e 33 Ω (MIDI), encaixam nos berços da borda da frente.", "",
         "## Chave: Redragon Tiger A118L-PC", "",
         "- Compra ainda não confirmada pelo operador.",
         "- **Do vendedor (Amazon B0FQYZDMXK, não verificado):** haste em cruz MX, linear, 3 pinos (sem pinos plásticos de "
         "fixação), POM, lente difusora para LED SMD, 50 ± 5 gf (60 gf no fim), curso total 3,5 ± 0,3, pré-curso 2,0 ± 0,5.",
         f"- **Fixação:** placa de {f(tc.MX_PLACA_T)} com recorte de {f(tc.MX_RECORTE)}, o padrão MX (Cherry e Gateron). Os "
-        "3 pinos (pino central e 2 terminais) entram na placa perfurada nas posições do padrão MX.",
+        "2 terminais recebem os fios direto; o pino central fica solto.",
         f"- **Fim do curso (medido nas capas do modelo):** a capa é desenhada para {f(tc.MX_CURSO)}; com {f(tc.CURSO)} ela "
         "para mais alto:", "",
         "| Curso | Capa até a placa das chaves | Topo da frente acima da tampa | Topo de trás acima da tampa |",
@@ -270,8 +244,8 @@ def _fixacao(cfg, pecas):
     lay = cfg.bloco_lay
     lin += [
         f"- **Bloco:** 4 torres Ø{f(m2.TORRE_D)} na tampa: 2 na frente (x {f(lay.postes[0][0])} e {f(lay.postes[1][0])} do "
-        f"bloco, entre os resistores da borda) e 2 atrás (x {f(lay.postes[2][0])} e {f(lay.postes[3][0])}, à direita da "
-        "descida dos fios e à esquerda da OLED); M2 × 10 de baixo, pela placa perfurada e pela placa das chaves.",
+        f"bloco) e 2 atrás (x {f(lay.postes[2][0])} e {f(lay.postes[3][0])}, à direita da "
+        "descida dos fios e à esquerda da OLED); M2 × 10 de baixo, pelos espaçadores da placa das chaves.",
         f"- **DEV-KIT:** 4 pilares Ø{f(m2.TORRE_D)} de {f(mt.STANDOFF)}, M2 × 6 de cima.", "",
     ]
     grupos = {}
@@ -299,7 +273,7 @@ def _fixacao(cfg, pecas):
     par = acesso_parafusos(cfg, pecas)
     sol = acesso_solda(pecas)
     lin += ["### Montagem à mão", "",
-            f"- **Soldas sob a placa perfurada:** o mais perto de um terminal é {sol[1]}, a {f(round(sol[0], 2))}.",
+            f"- **Soldas nos terminais das chaves:** a {f(round(sol, 2))} do plástico impresso mais próximo.",
             "- **Chave de fenda** (do eixo do parafuso até o que está mais perto no caminho; cantos com a tampa fechada, "
             "DEV-KIT com a tampa aberta, bloco com a tampa de cabeça para baixo):",
             *[f"  - {fx.nome} (x {f(round(fx.x, 2))}, y {f(round(fx.y, 2))}): " + (f"{f(round(dd + 3.0, 2))} até `{o}`" if o else "livre")
@@ -342,11 +316,11 @@ def _fios(cfg):
         f"Fio 26 AWG de silicone, Ø{f(mt.FIO_D)} (não verificado), {f(round(a1, 2))} mm²; ocupação do feixe "
         f"{f(mt.OCUPACAO)} (não verificado). Os três canais são exclusões na checagem.", "",
         "| Feixe | Fios | Área pedida | Onde passa | Área livre |", "| --- | --- | --- | --- | --- |",
-        f"| Joystick → placa perfurada (VRx, VRy, SW, 3V3, GND) | {nj} | {pede(nj)} | pinos para a frente, junto da parede "
+        f"| Joystick → header e multiplexador (VRx, VRy, SW, 3V3, GND) | {nj} | {pede(nj)} | pinos para a frente, junto da parede "
         f"(`fios_joystick`), x {f(round(jx0, 2))}–{f(round(jx1, 2))}, y {f(round(jy0, 2))}–{f(round(jy1, 2))}, z "
         f"{f(round(jz0, 2))}–{f(round(jz1, 2))}, acima do TDA1308 | {f(round((jy1 - jy0) * (jz1 - jz0), 1))} mm² de seção |",
-        f"| Placa perfurada → multiplexador (7 teclas e o clique em C0–C6 e C15, 3V3, GND, VRx e VRy) | {nb} | {pede(nb)} | "
-        f"descida atrás da placa perfurada (`fios_bloco_descida`), x {f(round(dx0, 2))}–{f(round(dx1, 2))}, sobre o "
+        f"| Bloco das teclas → caixa (7 teclas em C0–C6, GND, bateria 2, MIDI 4) | {nb} | {pede(nb)} | "
+        f"descida atrás do bloco das teclas (`fios_bloco_descida`), x {f(round(dx0, 2))}–{f(round(dx1, 2))}, sobre o "
         f"multiplexador | {f(round((dx1 - dx0) * (dy1 - dy0)))} mm² em planta |",
         f"| Tampa → header (OLED 4, funções 5, encoder 5, alto-falante 2) | {nt} | {pede(nt)} | "
         f"faixa sob as funções (`fios_tampa_faixa`), x {f(round(fx0, 2))}–{f(round(fx1, 2))}, y {f(round(fy0, 2))}–"
@@ -354,9 +328,8 @@ def _fios(cfg):
         f"| Multiplexador → header (S0–S3, SIG, 3V3, GND, VRx, VRy) | {nm} | {pede(nm)} | pelo fundo, por cima da borda "
         "esquerda da DEV-KIT (sem canal modelado) | — |",
         "",
-        "Os 5 fios do joystick vão à placa perfurada, 2,0 ao lado dele, e não entram na faixa da tampa. O clique vai ao C15 do "
-        "multiplexador com o pull-up de 10 kΩ na placa perfurada (sem o pull-up interno do GPIO atrás do multiplexador); "
-        "os eixos descem com o feixe da placa e seguem com os fios do multiplexador até os pinos 11 e 12.", "",
+        "Os 5 fios do joystick passam ao lado do bloco e não entram na faixa da tampa. O clique vai ao C15 do multiplexador "
+        "sem resistor: o firmware liga o pull-up interno do SIG ao ler as teclas e o clique, e desliga ao ler a bateria (C9).", "",
     ]
 
 
@@ -376,26 +349,25 @@ def _montagem(cfg):
     kn = mt.knob_medidas(cfg.bloco_zt)
     return [
         "## Ordem de montagem", "",
-        "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PLA), as 7 capas e 4 "
-        f"espaçadores (`espacador.stl`: Ø{f(tc.ESP_D)} × {f(g.P - tc.MX_PLACA_T - g.zp)}, furo {f(tc.ESP_FURO)}, entre a "
-        "placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø"
+        "1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PLA, face de cima na mesa), as 7 "
+        "capas e o knob do encoder (`knob_encoder.stl`: Ø"
         f"{f(kn_.D)} × {f(kn['altura'])}, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás "
         "larga para o teste do canto, e o knob para testar o encaixe no eixo.",
-        "2. Placa perfurada: 9 × 10 kΩ, os 3 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a "
-        f"perfurada, virar e soldar; soldar os {int(mt.FIOS_BLOCO)} fios que descem (compridos, até o multiplexador) e os "
-        f"{int(mt.FIOS_JOYSTICK)} do joystick.",
+        "2. Bloco: chaves na placa das chaves, virar; o fio de GND pelos 7 terminais de fora e um fio por tecla no outro "
+        "terminal, pela canaleta; os 4 resistores já emendados nos fios, com termo-retrátil, apertados nos berços. "
+        f"{int(mt.FIOS_BLOCO)} fios saem do bloco.",
         "3. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os "
         "dois (M2 × 6); TDA1308 e `trava_tda` (M2 × 6, a trava corre ±1,5 até encostar na placa); PCM5102 e `trava_pcm` "
         "(M2 × 6); multiplexador nos dois postes (2 × M2 × 6); joystick nos quatro postes, por cima do USB-C e do MH-CD42 "
         "(4 × M2 × 8); LiPo na baia, sem ligar, e as duas `trava_lipo` (2 × M2 × 8); gangorra e jacks com as porcas.",
         f"4. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os {int(mt.FIOS_MUX)} fios "
-        "do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED, multiplexador e placa perfurada no "
+        "do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED e multiplexador no "
         "3V3 (pino 1 ou 17), nunca no 5 V.",
         "5. Tampa de cabeça para baixo: encoder no encaixe, com a porca da bucha por cima da tampa (o eixo fica inteiro); "
         "alto-falante entre as cantoneiras e a `travessa_som` (2 × M2 × 8); as três funções com as teclas e a "
-        "`bandeja_funcoes` (4 × M2 × 8); OLED e a `moldura_oled` (2 × M2 × 6); o bloco nas torres, 4 × M2 × 10 pela placa "
-        "perfurada.",
-        "6. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás da placa até o "
+        "`bandeja_funcoes` (4 × M2 × 8); OLED e a `moldura_oled` (2 × M2 × 6); o bloco nas torres, 4 × M2 × 10 pelos "
+        "espaçadores.",
+        "6. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás dele até o "
         "multiplexador; LiPo no MH-CD42.",
         f"7. Fechar a tampa: {n8} × M2 × 8 nos cantos" + "".join(f" e 1 × M2 × {fx.L} no {fx.nome.replace('_', ' ')} (torre suspensa)"
                                                               for fx in sus) + f"; encaixar as capas e o knob, com a saia a {f(kn_.FOLGA_PORCA)} da porca do encoder "

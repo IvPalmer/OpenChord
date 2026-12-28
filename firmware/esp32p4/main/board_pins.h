@@ -25,15 +25,17 @@
 //  36   -> 24     46 -> 36     47 -> 37     48 -> 33
 //  5 V -> 2 e 4   3V3 -> 1 e 17   GND -> 6, 9, 14, 20, 25, 30, 34, 39
 //  Conferir na serigrafia e com multímetro antes de soldar.
-// CD74HC4067: canal selecionado por S0..S3, sinal no SIG (ADC1).
+// CD74HC4067: canal selecionado por S0..S3, sinal no SIG (ADC1). As teclas e o
+// clique do joystick fecham para o GND sem resistor: o firmware liga o pull-up interno do SIG ao
+// ler esses canais e desliga ao ler a bateria (EspHal::mux_select).
 #define PIN_MUX_SIG 20  // ADC1 canal 4; fixado no modelo 3D (PR #4, hardware/cad/pinagem.py)
 #define PIN_MUX_S0 0    // PROPOSTA
 #define PIN_MUX_S1 1    // PROPOSTA
 #define PIN_MUX_S2 36   // PROPOSTA: pino de strapping, por isso só como saída
 #define PIN_MUX_S3 2    // PROPOSTA
 
-// KY-023 (alimentado em 3V3): eixos no ADC1; o clique vai pelo C15 do multiplexador, com o
-// seu próprio pull-up de 10 kΩ: atrás do multiplexador não há o pull-up interno do GPIO.
+// KY-023 (alimentado em 3V3): eixos no ADC1; o clique vai pelo C15 do multiplexador, como
+// as teclas, com o pull-up interno do SIG.
 #define PIN_JOY_X 21  // ADC1 canal 5; fixado no modelo 3D (PR #4)
 #define PIN_JOY_Y 22  // ADC1 canal 6; fixado no modelo 3D (PR #4)
 
@@ -47,7 +49,7 @@
 #define PIN_FN_YELLOW 4  // PROPOSTA
 #define PIN_FN_RED 5     // PROPOSTA
 
-// Contato de chave do jack de fone nº 1 (pull-up de 10 kΩ): muta o alto-falante.
+// Contato de chave do jack de fone nº 1 (pull-up interno): muta o alto-falante.
 #define PIN_JACK_DET 46  // plano do PR #4; polaridade em Config::jack_inserted_high
 
 // PCM5102A (fone): segundo I2S. SCK do módulo no GND (PLL interno), FMT no GND (I2S).

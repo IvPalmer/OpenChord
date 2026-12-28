@@ -226,12 +226,8 @@ def exportar_teclas(cfg, d):
         nome = f"capa_mx_{'frente' if chave[2] else 'tras'}_{'-'.join(map(str, grs))}"
         s = tc.capa(grs[0], zt, lay).rotate((0, 0, 0), (1, 0, 0), 180)
         cq.exporters.export(s.translate((0, 0, -s.BoundingBox().zmin)), str(d / f"{nome}.stl"), tolerance=0.02, angularTolerance=0.1)
-    itens = tc.quadro(zt, lay).items
-    q = itens[0][1]
+    q = tc.quadro(zt, lay).items[0][1].rotate((0, 0, 0), (1, 0, 0), 180)  # face de cima na mesa, nervuras para cima
     cq.exporters.export(q.translate((0, 0, -q.BoundingBox().zmin)), str(d / "placa_chaves_mx.stl"), tolerance=0.02, angularTolerance=0.1)
-    e = next(s for nome, s, _ in itens if nome == "espacador")
-    bb = e.BoundingBox()
-    cq.exporters.export(e.translate((-bb.center.x, -bb.center.y, -bb.zmin)), str(d / "espacador.stl"), tolerance=0.02, angularTolerance=0.1)
 
 
 SUPORTES = ("trava_", "bandeja_", "moldura_", "travessa_")

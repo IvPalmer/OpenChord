@@ -58,6 +58,9 @@ static uint16_t clamp12(int v) { return (uint16_t)(v < 0 ? 0 : (v > 4095 ? 4095 
 
 uint16_t SimHal::mux_read_raw() {
   int k = key_of_channel_[ch_];
+  // Contato aberto sem o pull-up do SIG: o pino flutua, como na placa.
+  bool open = k >= 0 ? !keys_[k] : ch_ == cfg_.joy_sw_channel && !joy_sw_;
+  if (open && !pull_up_) return clamp12(1900 + noise(500));
   if (k >= 0) {
     int n = noise(6);  // solta: pull-up satura o ADC perto de 4095
     return keys_[k] ? clamp12(18 + noise(12)) : clamp12(4095 - (n < 0 ? -n : n));
@@ -65,6 +68,7 @@ uint16_t SimHal::mux_read_raw() {
   if (ch_ == cfg_.joy_sw_channel) return joy_sw_ ? clamp12(18 + noise(12)) : 4095;
   if (ch_ == cfg_.battery_channel) {
     int mv = battery_mv_ / 2;  // divisor 100k/100k
+    if (pull_up_) mv = (mv * 45 + 3300 * 50) / 95;  // 45 kΩ interno contra os 50 kΩ do divisor
     return clamp12(mv * 4095 / 3300 + noise(4));
   }
   return clamp12(1900 + noise(500));  // canal sem nada: flutua

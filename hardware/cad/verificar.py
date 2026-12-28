@@ -106,7 +106,7 @@ EXCECOES = {
     ("lipo_reserva", "paredes"): "é a reserva de inchaço (espaço vazio, não corpo); a célula fica a 2,5 da parede",
 }
 # pares montados um no outro (prefixos), fora da conta
-JUNTAS = [("placa_teclas", "chaves_teclas"), ("quadro_teclas", "chaves_teclas"), ("quadro_teclas", "placa_teclas"),
+JUNTAS = [("quadro_teclas", "chaves_teclas"), ("quadro_teclas", "resistores_teclas"),
           ("tecla_", "chaves_teclas"), ("paredes", "jack_"), ("paredes", "chave"), ("paredes", "usbc_painel"),
           ("paredes", "devkit"), ("paredes", "rj45"), ("lipo_reserva", "lipo"), ("rj45", "devkit"), ("paredes", "tampa"),
           ("paredes", "usb_a"), ("usb_a", "devkit"), ("usb_a", "rj45"), ("torres_tampa", "tampa"),

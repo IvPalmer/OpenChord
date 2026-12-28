@@ -21,8 +21,10 @@ enum Pin : uint8_t {
 enum StoreArea : uint8_t { kStoreSounds, kStorePresets, kStoreSeq, kNumStoreAreas };
 
 struct Hal {
-  // Seleciona o canal do CD74HC4067 (S0..S3) e espera o sinal assentar.
-  virtual void mux_select(uint8_t channel) = 0;
+  // Seleciona o canal do CD74HC4067 (S0..S3) e espera o sinal assentar. `pull_up` liga o pull-up
+  // do SIG: as teclas e o clique do joystick são contatos secos para o GND, sem resistor próprio.
+  // Nos canais analógicos (bateria) ele fica desligado, para não puxar a medida.
+  virtual void mux_select(uint8_t channel, bool pull_up) = 0;
   // Lê o SIG do multiplexador: ADC de 12 bits, valor cru.
   virtual uint16_t mux_read_raw() = 0;
   // Converte uma leitura crua em milivolts (calibração do ADC da placa).
