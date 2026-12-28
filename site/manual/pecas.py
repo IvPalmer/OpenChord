@@ -280,7 +280,7 @@ def falante(giro=0):
     return s + ci(144, 216, 112, '#39393b') + ci(144, 216, 98, '#111112') + ci(144, 216, 44, '#2a2a2c') + T('8 Ω 2 W', 144, 384, 22, giro=giro)
 
 
-# --------------------------------------------------------------------------------- placa das teclas, lado da solda
+# --------------------------------------------------------------------------------- bloco das teclas, por baixo
 def G(q):
     """mm na cavidade da caixa -> unidades no desenho, com a placa virada (lado da solda) e o ponto preso na grade."""
     return round(((129.2 - q[0]) * U + 3) / 12) * 12, round(((80.5 - q[1]) * U - 3) / 12) * 12
@@ -296,35 +296,35 @@ def resistor(a, b, faixas, grosso=0, sombra=1):
 
 
 def placa(giro=0, ligacoes=True):
-    from fios import CHAVES, CORES, INTERNAS, POSTES, R10K
+    """O bloco das teclas por baixo: placa das chaves, canaleta, as 7 chaves e os 4 resistores nos berços."""
+    from fios import CHAVES, CORES, INTERNAS, POSTES, RES
     from contorno import CONTORNO
-    d = 'M' + 'L'.join(f'{(129.2 - x - 33.5) * U + 3:.0f} {(80.5 - y - 2.7) * U - 3:.0f}' for x, y in CONTORNO) + 'Z'
-    s = f'<path d="{d}" transform="translate(5 8)" fill="#0c0b0b33"/><path d="{d}" fill="#3d7a5c"/><path d="{d}" fill="url(#furos)"/>'
+    X, Y = (lambda x: (129.2 - x) * U + 3), (lambda y: (80.5 - y) * U - 3)
+    d = 'M' + 'L'.join(f'{X(x):.0f} {Y(y):.0f}' for x, y in CONTORNO) + 'Z'
+    s = f'<path d="{d}" transform="translate(5 8)" fill="#0c0b0b33"/><path d="{d}" fill="#4a4a50"/>'
+    s += rc(X(127), Y(46.8), 89 * U, 5.8 * U, '#36363b', 4, 'stroke="#62626a" stroke-width="3"')  # canaleta
     for n, q in enumerate(POSTES, 1):
-        x, y = (129.2 - q[0]) * U + 3, (80.5 - q[1]) * U - 3
-        s += rc(x - 99, y - 99, 198, 198, '#0c0b0b2e', 10, 'stroke="#f3f1ea88" stroke-width="2" stroke-dasharray="9 7"') + ci(x, y, 28, '#1d1d1e', 'stroke="#f3f1ea" stroke-width="2"')
+        x, y = X(q[0]), Y(q[1])
+        s += rc(x - 99, y - 99, 198, 198, '#ece5cf', 10, 'stroke="#0c0b0b55" stroke-width="2"') + ci(x, y, 28, '#cfc6ac', 'stroke="#0c0b0b55" stroke-width="2"')
         s += T(str(n), x, y, 34, peso=700)
-    for a, b in R10K:
-        s += resistor(G(a), G(b), ('#80502b', '#111', '#d9731a', '#c9a43a'), sombra=.85)
-    for a, b, f in (((40.5, 10.9), (50.7, 10.9), ('#80502b', '#111', '#e0b400', '#c9a43a')), ((60.8, 10.9), (71.0, 10.9), ('#80502b', '#111', '#e0b400', '#c9a43a')), ((73.5, 10.9), (83.7, 10.9), ('#80502b', '#111', '#111', '#c9a43a'))):
-        s += resistor(G(a), G(b), f, sombra=.85)
-    s += resistor(G((37.9, 69.3)), G((58.3, 69.3)), ('#d9731a', '#d9731a', '#111', '#c9a43a'), 1)
+    cem = ('#80502b', '#111', '#e0b400', '#c9a43a')
+    for (a, b), f in zip(RES, (cem, cem, ('#80502b', '#111', '#111', '#c9a43a'), ('#d9731a', '#d9731a', '#111', '#c9a43a'))):
+        s += resistor(G(a), G(b), f, f[0] == f[1])
     if ligacoes:
         for _, _, cor, tr, _ in INTERNAS:
             for p in tr:
-                s += li('M' + 'L'.join('%g %g' % G(q) for q in p), CORES[cor][0], 5, 'stroke-linejoin="round" opacity=".9"')
-    pts = [q for par in CHAVES for q in par] + [q for a, b in R10K for q in (a, b)] + [(x, 10.9) for x in (40.5, 50.7, 60.8, 71.0, 73.5, 83.7)] + [(37.9, 69.3), (58.3, 69.3)]
-    return s + ''.join(ci(*G(q), 9, 'url(#prata)', 'stroke="#0006" stroke-width="1.5"') for q in pts)
+                s += li('M' + 'L'.join('%g %g' % G(q) for q in p), CORES[cor][0], 7, 'stroke-linejoin="round"')
+    return s + ''.join(ci(*G(q), 9, 'url(#prata)', 'stroke="#0006" stroke-width="1.5"') for q in PONTOS())
+
+
+def PONTOS():
+    from fios import CHAVES, RES
+    return [q for par in CHAVES + RES for q in par]
 
 
 def pinos_placa():
     from fios import SAIDAS, pt
-    out = {}
-    for q, nome in SAIDAS:
-        x, y = G(q)
-        n = pt(nome)
-        out[n] = [(x, y + 36 * k) for k in range(4)] if n.startswith('fio comum') else [(x, y)]
-    return out
+    return {pt(nome): [G(q)] for q, nome in SAIDAS}
 
 
 def P(nomes, x, y, dx, dy, lado):
@@ -354,5 +354,4 @@ PECAS = {
 DEFS = ('<linearGradient id="prata" x2="1" y2="1"><stop stop-color="#f4f2ec"/><stop offset=".5" stop-color="#c3c0b8"/><stop offset="1" stop-color="#e3e0d8"/></linearGradient>'
         '<linearGradient id="ouro" x2="1" y2="1"><stop stop-color="#f5dc93"/><stop offset="1" stop-color="#b98f35"/></linearGradient>'
         '<linearGradient id="aco" x2="1" y2="1"><stop stop-color="#dedbd4"/><stop offset=".5" stop-color="#b9b6af"/><stop offset="1" stop-color="#d2cfc8"/></linearGradient>'
-        '<linearGradient id="creme" x2="0" y2="1"><stop stop-color="#f6f0df"/><stop offset="1" stop-color="#ddd4bd"/></linearGradient>'
-        '<pattern id="furos" width="36" height="36" patternUnits="userSpaceOnUse" x="-18" y="-18"><circle cx="18" cy="18" r="8" fill="#c8a96a"/><circle cx="18" cy="18" r="4.5" fill="#2a4a3a"/></pattern>')
+        '<linearGradient id="creme" x2="0" y2="1"><stop stop-color="#f6f0df"/><stop offset="1" stop-color="#ddd4bd"/></linearGradient>')

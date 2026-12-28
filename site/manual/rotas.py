@@ -30,10 +30,10 @@ DIAGRAMAS = {
     'som': dict(grupos=['som'], pecas={'PCM': (120, 552, 0), 'AMP': (264, 84, 180), 'JACK1': (828, 84, 0), 'DEV': (60, 1008, 0)}, nomes={'AMP': 'cima', 'JACK1': 'baixo'}),
     'mux': dict(grupos=['mux'], pecas={'MUX': (300, 72, 90), 'DEV': (60, 576, 0)}, nomes={'MUX': 'cima'}),
     'joystick': dict(grupos=['joystick'], pecas={'JOY': (120, 72, 180), 'MUX': (876, 72, 90), 'DEV': (180, 696, 0)}, nomes={'MUX': 'cima', 'JOY': 'baixo'}),
-    'placa': dict(grupos=['placa'], pecas={'PLACA': (60, 72, 0), 'MUX': (420, 1500, 90), 'DEV': (120, 2016, 0), 'CARGA': (1620, 240, 0), 'JACK1': (1680, 720, 0), 'JACK2': (1680, 1128, 0)}, nomes={'PLACA': 'cima', 'MUX': 'lado'}),
-    'encoder': dict(grupos=['encoder'], pecas={'ENC': (1620, 480, 0), 'PLACA': (60, 72, 0), 'DEV': (120, 1392, 0)}, nomes={'PLACA': 'cima'}),
-    'botoes': dict(grupos=['botoes'], pecas={'PLACA': (60, 72, 0), 'HOLD': (1680, 108, 0), 'SOM': (1680, 432, 0), 'MODO': (1680, 756, 0), 'DEV': (120, 1392, 0)}, nomes={'PLACA': 'cima', 'HOLD': 'cima'}),
-    'tela': dict(grupos=['tela'], pecas={'TELA': (1584, 216, 0), 'PLACA': (60, 72, 0), 'DEV': (120, 1392, 0), 'FAL': (1620, 900, 0)}, nomes={'PLACA': 'cima'}),
+    'placa': dict(grupos=['placa'], pecas={'PLACA': (60, 72, 0), 'MUX': (420, 1500, 90), 'DEV': (120, 2016, 0), 'CARGA': (1620, 240, 0), 'JOY': (1680, 1560, 0), 'JACK2': (1680, 960, 0)}, nomes={'PLACA': 'cima', 'MUX': 'lado', 'JOY': 'baixo'}),
+    'encoder': dict(grupos=['encoder'], pecas={'ENC': (480, 72, 0), 'DEV': (60, 576, 0)}, nomes={'ENC': 'cima'}),
+    'botoes': dict(grupos=['botoes'], pecas={'ENC': (240, 108, 0), 'HOLD': (1080, 108, 0), 'SOM': (1080, 432, 0), 'MODO': (1080, 756, 0), 'DEV': (60, 1200, 0)}, nomes={'HOLD': 'cima', 'ENC': 'cima'}),
+    'tela': dict(grupos=['tela'], pecas={'TELA': (780, 216, 0), 'MODO': (240, 324, 0), 'DEV': (60, 936, 0), 'FAL': (1440, 300, 0)}, nomes={'TELA': 'baixo'}),
 }
 SAI = {'L': (-1, 0), 'R': (1, 0), 'U': (0, -1), 'D': (0, 1)}
 
@@ -137,7 +137,7 @@ def rotear(did):
                 custo[i, j] = max(custo.get((i, j), 0), 25)
     if 'PLACA' in cx:
         X, Y, _ = D['pecas']['PLACA']
-        pts = [q for par in F.CHAVES for q in par] + [q for r in F.R10K for q in r] + [(x, 10.9) for x in (40.5, 50.7, 60.8, 71.0, 73.5, 83.7)] + [(37.9, 69.3), (58.3, 69.3)]
+        pts = Q.PONTOS()
         for q in pts:
             i, j = (X + Q.G(q)[0]) // g, (Y + Q.G(q)[1]) // g
             for a in (-1, 0, 1):
@@ -336,7 +336,7 @@ def desenhar(did, rotas):
 
 
 def verso():
-    """As ligações feitas no verso da placa das teclas, uma a uma: mesmo formato de `desenhar`."""
+    """As ligações feitas no próprio bloco das teclas, uma a uma: mesmo formato de `desenhar`."""
     frente, dados = '', []
     for i, (_, nome, cor, tr, texto) in enumerate(F.INTERNAS):
         ls = [[Q.G(q) for q in l] for l in tr]
