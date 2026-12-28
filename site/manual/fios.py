@@ -140,7 +140,7 @@ INTERNAS = [
                      [(38, 41.3), (88.8, 41.3), (88.8, 43.9)], [(43.1, 38.8), (43.1, 43.9)], [(65.9, 41.3), (65.9, 43.9)]],
      ("Um fio contínuo que toca a perna de todos os nove resistores de 10 kΩ e a do de 33 Ω.", "One continuous wire touching a leg of all nine 10 kΩ resistors and one of the 33 Ω.")),
     ('B', TG, 'pt', [[(44.32, 36.4), (112.9, 36.4)], *[[(x, 36.4), (x, 31.2)] for x in (44.32, 67.18, 90.04, 112.9)],
-                     [(102, 36.4), (102, 66), (55.75, 66), (55.75, 64.23)], [(84.96, 66), (84.96, 64.23)], [(102, 61.69), (106.55, 61.69)],
+                     [(101.5, 36.4), (101.5, 66), (55.75, 66), (55.75, 64.23)], [(84.96, 66), (84.96, 64.23)], [(101.5, 61.69), (106.55, 61.69)],
                      [(71.0, 10.9), (71.0, 31.2), (67.18, 31.2)]],
      ("Um fio contínuo que toca um terminal de cada uma das sete chaves e a perna do segundo 100 kΩ.", "One continuous wire touching one terminal of each of the seven switches and a leg of the second 100 kΩ.")),
     *[(chr(66 + n), k(n), 'az', [[CHAVES[n - 1][1], NOS[n - 1]]],
@@ -148,7 +148,7 @@ INTERNAS = [
     ('J', DIVISOR, 'rx', [[(50.7, 10.9), (60.8, 10.9)]], ("Junta os dois resistores de 100 kΩ.", "Joins the two 100 kΩ resistors.")),
 ]
 SAIDAS = [  # onde cada fio da placa sai: (x, y), sentido do rótulo, nome igual ao terminal em GRUPOS
-    ((38, 61.7), T3), ((102, 64.2), TG), *[(NOS[n - 1], k(n)) for n in range(1, 8)], ((53.2, 38.8), CLIQUE),
+    ((38, 61.7), T3), ((101.5, 64.2), TG), *[(NOS[n - 1], k(n)) for n in range(1, 8)], ((53.2, 38.8), CLIQUE),
     ((55.75, 10.9), DIVISOR), ((40.5, 10.9), BATERIA), ((98.9, 43.9), FONE),
     ((73.5, 10.9), MIDI_E), ((83.7, 10.9), MIDI_S), ((58.3, 69.3), MIDI_A),
 ]

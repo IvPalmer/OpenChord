@@ -374,7 +374,7 @@ def passo_placa():
     conta = {}
     for i, (x, y, d) in enumerate(FUROS):
         conta[d] = conta.get(d, 0) + 1
-        q = {4: (("pino central da chave", "switch centre pin")), 1.5: ("terminal da chave", "switch terminal"), 2.4: ("parafuso da aba", "tab screw")}[d]
+        q = {4: (("pino central da chave", "switch centre pin")), 1.5: ("terminal da chave, entre dois furos da grade", "switch terminal, between two grid holes"), 2.4: ("parafuso da aba", "tab screw")}[d]
         t = {4: 7, 1.5: 7, 2.4: 4}[d]
         cena((f"Furo de {str(d).replace('.', ',')} mm, {conta[d]} de {t}: {q[0]}.", f"{d} mm hole, {conta[d]} of {t}: {q[1]}."), 1.3, dict(p=[x, y, 18.2], f='blocoF', az=-80, el=50, r=19), [['b', i, .15, .8]], furo=i)
     TUDO.extend(f'furo_{i}' for i in range(len(FUROS)))
@@ -450,6 +450,11 @@ for i, (letra, nome, cor, tracos, desc) in enumerate(F.INTERNAS):
     toca = [q for q in PERNAS if any(sobre(q, a, b) for tr in tracos for a, b in zip(tr, tr[1:]))]
     z = Z_PLACA - (.9 if letra == 'A' else 1.9 if letra == 'B' else 2.8)
     elos.append(dict(letra=letra, nome=nome, cor=F.CORES[cor][0], z=z, tr=[[list(q) for q in tr] for tr in tracos], toca=toca, desc=desc))
+def na_grade(x, y, tol=.15):
+    """O ponto cai num furo da placa perfurada (passo de 2,54, com o pino central da chave 1 num deles)?"""
+    return all(abs(d - round(d)) * 2.54 < tol for d in ((x - F.POSTES[0][0]) / 2.54, (y - F.POSTES[0][1]) / 2.54))
+
+
 PLACA_FIOS = [i for i, (g, f) in enumerate(F.TODOS) if g == 'placa']
 
 
@@ -470,7 +475,12 @@ def passo_solda():
     abre('solda', 6, olha('placa', az=-90, el=55, r=52), [*mostra([*BLOCO, *par]), pose('blocoF', **VIRADO), *[pose(e, 'blocoF') for e in [*BLOCO, *par]]])
     for n, (gnd, sinal) in enumerate(F.CHAVES, 1):
         for q, s in ((gnd, ("lado do GND", "GND side")), (sinal, ("lado do sinal", "signal side"))):
-            ponto('placa', (*q, Z_PLACA), (0, 0, -1), quem_e(q), (f"Chave {n}, {s[0]}: solde o terminal. O pino central grosso não leva solda.", f"Switch {n}, {s[1]}: solder the terminal. The thick centre pin gets no solder."), 1.7, chave=n)
+            if na_grade(*q):
+                tx, d = (f"Chave {n}, {s[0]}: solde o terminal. O pino central grosso não leva solda.", f"Switch {n}, {s[1]}: solder the terminal. The thick centre pin gets no solder."), 1.7
+            else:
+                tx, d = (f"Chave {n}, {s[0]}: solde o terminal que sai entre dois furos da grade, no furo de 1,5 mm que você abriu. É assim mesmo: os dois terminais da chave não cabem juntos na grade.",
+                         f"Switch {n}, {s[1]}: solder the terminal that comes out between two grid holes, in the 1.5 mm hole you drilled. That is expected: the switch’s two terminals cannot both land on the grid."), 2.6
+            ponto('placa', (*q, Z_PLACA), (0, 0, -1), quem_e(q), tx, d, chave=n)
     b = E['r33_3w_1']['bb']
     cena(("Deite o resistor de 33 Ω 3 W deste lado da placa. Ele alimenta o anel da saída MIDI.", "Lay the 33 Ω 3 W resistor on this side of the board. It feeds the MIDI output’s ring."), 2.6, olha('r33_3w_1', az=-80, el=42, r=26), [*entra('r33_3w_1', 'blocoF', (0, 0, -30), .1, .75), ['l', 'r33_3w_1', ("33 Ω 3 W", "33 Ω 3 W")]], componente='r33_3w_1')
     for q, s in (((37.9, 69.3), ("a perna da ponta da placa", "the leg at the board’s edge")), ((58.3, 69.3), ("a outra perna", "the other leg"))):
@@ -838,10 +848,111 @@ def texturas():
     return out
 
 
+# ---- visão geral: cada peça, onde ela fica com o conjunto separado e em que etapas aparece
+def _so(ini, *mais):
+    return [e for e in E if e.startswith(ini)] + list(mais)
+
+
+_L = {n: [f"par_{k}" for k, f in FIX.items() if f['L'] == n] for n in (6, 8, 10)}
+GERAL = [  # (grupo, [(id, nome, quantidade, peças do CAD)])
+    (("Eletrônica", "Electronics"), [
+        ('devkit', ("Waveshare ESP32-P4, a placa principal", "Waveshare ESP32-P4, the main board"), 1, ['devkit']),
+        ('tela', ("Tela OLED 1,3″", "1.3″ OLED screen"), 1, ['oled']),
+        ('joystick', ("Joystick KY-023", "KY-023 joystick"), 1, ['ky023', 'ky023_capa']),
+        ('encoder', ("Encoder KY-040", "KY-040 encoder"), 1, ['ky040', 'porca_encoder']),
+        ('hold', ("Botão HOLD", "HOLD button"), 1, ['funcao_1']),
+        ('som', ("Botão SOM", "SOUND button"), 1, ['funcao_2']),
+        ('modo', ("Botão MODO", "MODE button"), 1, ['funcao_3']),
+        ('chaves', ("Chaves MX das teclas", "MX key switches"), 7, _so('mx_')),
+        ('multiplexador', ("Multiplexador CD74HC4067", "CD74HC4067 multiplexer"), 1, ['mux']),
+        ('conversor', ("Conversor de áudio PCM5102", "PCM5102 audio converter"), 1, ['pcm5102']),
+        ('amplificador', ("Amplificador de fone TDA1308", "TDA1308 headphone amp"), 1, ['tda1308']),
+        ('alto-falante', ("Alto-falante", "Speaker"), 1, ['alto_falante']),
+        ('jack-fone', ("Jack do fone", "Headphone jack"), 1, ['jack_audio', 'jack_audio_porca']),
+        ('jack-midi', ("Jack MIDI", "MIDI jack"), 1, ['jack_midi', 'jack_midi_porca']),
+    ]),
+    (("Energia", "Power"), [
+        ('bateria', ("Bateria LiPo 4000 mAh", "4000 mAh LiPo battery"), 1, ['lipo']),
+        ('carregador', ("Carregador MH-CD42", "MH-CD42 charger"), 1, ['mhcd42']),
+        ('usb-c', ("Entrada USB-C HW-189", "HW-189 USB-C input"), 1, ['usbc_painel']),
+        ('liga-desliga', ("Chave liga/desliga", "Power switch"), 1, ['chave']),
+    ]),
+    (("Placa das teclas", "Key board"), [
+        ('placa', ("Placa perfurada", "Perfboard"), 1, ['placa']),
+        ('r10k', ("Resistor 10 kΩ", "10 kΩ resistor"), 9, _so('r10k_')),
+        ('r100k', ("Resistor 100 kΩ", "100 kΩ resistor"), 2, _so('r100k_')),
+        ('r10', ("Resistor 10 Ω", "10 Ω resistor"), 1, _so('r10_')),
+        ('r33', ("Resistor 33 Ω 3 W", "33 Ω 3 W resistor"), 1, _so('r33_')),
+    ]),
+    (("Peças impressas", "Printed parts"), [
+        ('caixa', ("Caixa", "Case"), 1, ['casco']),
+        ('tampa', ("Tampa", "Lid"), 1, ['tampa']),
+        ('placa-chaves', ("Placa das chaves", "Switch plate"), 1, ['quadro']),
+        ('espacadores', ("Espaçador de 3,5 mm", "3.5 mm spacer"), 4, _so('espacador_')),
+        ('capas-teclas', ("Capas das teclas", "Keycaps"), 7, _so('tecla_')),
+        ('capas-botoes', ("Capas dos botões", "Button caps"), 3, ['funcao_1_capa', 'funcao_2_capa', 'funcao_3_capa']),
+        ('knob', ("Knob do encoder", "Encoder knob"), 1, ['knob_encoder']),
+        ('bandeja', ("Bandeja dos botões", "Button tray"), 1, ['bandeja_funcoes']),
+        ('moldura', ("Moldura da tela", "Screen frame"), 1, ['moldura_oled']),
+        ('travessa', ("Travessa do alto-falante", "Speaker bar"), 1, ['travessa_som']),
+        ('travas', ("Travas das placas", "Board clips"), 3, ['trava_usb_carga', 'trava_pcm', 'trava_tda']),
+        ('travas-bateria', ("Travas da bateria", "Battery clips"), 2, _so('trava_lipo_')),
+    ]),
+    (("Parafusos", "Screws"), [(f'm2x{n}', (f"Parafuso M2 × {n}", f"M2 × {n} screw"), len(l), l) for n, l in _L.items()]),
+]
+# Quanto cada peça sobe (mm) com o conjunto todo separado; o parafuso segue a peça que prende.
+_SOBE = {'casco': -24, 'devkit': 34, 'trava_lipo': 26, 'trava': 18, 'r33': 48, 'placa': 58, 'r1': 66, 'espacador': 74, 'quadro': 82, 'mx_': 96, 'alto_falante': 78, 'travessa_som': 62, 'bandeja': 66,
+         'funcao_1_capa': 100, 'funcao_2_capa': 100, 'funcao_3_capa': 100, 'funcao': 84, 'moldura': 64, 'oled': 82, 'ky040': 92, 'ky023_capa': 150, 'ky023': 16, 'tampa': 124, 'porca_encoder': 138, 'knob': 156, 'tecla': 154}
+_PRENDE = {'canto': 124, 'bloco': 58, 'devkit': 34, 'joystick': 16, 'trava_lipo': 26, 'trava': 18, 'mux': 0, 'bandeja': 66, 'moldura': 64, 'travessa': 62}
+
+
+def sobe(e):
+    if e.startswith('par_'):
+        n = e[4:]
+        return next(v for k, v in _PRENDE.items() if n.startswith(k)) - 13 * FIX[n]['s']
+    return next((v for k, v in _SOBE.items() if e.startswith(k)), 0)
+
+
+def _toca(c):
+    """Peças do CAD de que a cena trata (não as que só estão no quadro)."""
+    q = {c.get('componente')} | ({'par_' + c['parafuso']} if 'parafuso' in c and not c.get('provisorio') else set())
+    q |= {juntas[o[1]]['e'] for o in c['ops'] if o[0] == 's'} | {o[1] for o in c['ops'] if o[0] == 'l' and isinstance(o[1], str)}
+    novas = {o[1] for o in c['ops'] if o[0] == 'v' and o[2] and o[3] > 0} & set(E)
+    q |= novas if len(novas) < 10 else set()  # um conjunto inteiro que volta à cena não conta
+    if len(c['cam'].get('e', ())) == 1:
+        q |= set(c['cam']['e'])
+    if 'furo' in c:
+        q.add('placa')
+    if 'chave' in c:
+        q.add(f"mx_{c['chave']}")
+    return q & set(E)
+
+
+TAMBEM = {'bateria': ['bateria'], 'caixa': ['paredes', 'fechar'], 'tampa': ['encoder', 'bloco', 'fechar']}  # etapas em que a peça trabalha sem ser o foco de uma cena
+
+
+def geral():
+    toca = [_toca(c) for c in cenas]
+    grupos = []
+    for nome, itens in GERAL:
+        l = []
+        for i, n, qtd, es in itens:
+            etapas = {}
+            for k, q in enumerate(toca):
+                if q & set(es):
+                    etapas.setdefault(cenas[k]['passo'], (k, set()))[1].update(q & set(es))  # a primeira cena da etapa e as unidades que entram nela
+            for p in TAMBEM.get(i, ()):
+                etapas.setdefault(p, (next(k for k, c in enumerate(cenas) if c['passo'] == p), set(es)))
+            etapas = dict(sorted(etapas.items(), key=lambda x: list(PASSOS).index(x[0])))
+            l.append(dict(id=i, nome=n, qtd=qtd, e=es, etapas=[[p, k, sorted(q)] for p, (k, q) in etapas.items()], fios=[k for k, f in enumerate(fios) if {ENT[f['pa']], ENT[f['pb']]} & set(es)]))
+        grupos.append(dict(nome=nome, pecas=l))
+    return dict(grupos=grupos, sobe={e: sobe(e) for e in E})
+
+
 def montar():
     partes = [dict(nome=n, passos=[p['id'] for p in ps]) for n, ps in C.PARTES]
     return dict(cenas=cenas, juntas=juntas, fios=fios, elos=elos, quadros=QUADROS, prims=PRIMS, contorno=CONT, furos=FUROS, tex=texturas(), partes=partes, passos={k: v['t'] for k, v in PASSOS.items()},
-                postes=[list(q) for q in F.POSTES], fix=CAD['fix'])
+                postes=[list(q) for q in F.POSTES], fix=CAD['fix'], geral=geral())
 
 
 if __name__ == '__main__':
