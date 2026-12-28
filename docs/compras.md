@@ -19,12 +19,14 @@ que falta. A lista de peças com as medidas está em `docs/plans/2026-12-15-mode
 A Hu Infinito (CLN 205, bloco A, loja 21, WhatsApp (61) 3964-8800) está em férias coletivas e reabre em 04/01.
 
 - [ ] Amplificador de fone TDA1308, placa de 20 × 20 mm: comprar outro ([mesmo anúncio](https://www.mercadolivre.com.br/modulo-amplificador-para-fones-de-ouvido-tda1308-estereo/up/MLBU1452696207), R$ 23,90 na primeira compra) e pedir o reembolso do que não chegou. Só a saída de fone depende dele.
-- [ ] Parafusos M2 cabeça panela Phillips (atualizado em 2026-12-19, com os suportes impressos). Cabem num kit com 10 de cada e 50 porcas:
-  - 9 × M2 × 6 mm: DEV-KIT 4, multiplexador 2, tela 2, canto de trás da tampa 1
-  - 8 × M2 × 8 mm: tampa 3, travas 3, alto-falante 2
-  - 8 × M2 × 10 mm: bloco das teclas 4, botões 4
-  - 6 × M2 × 12 mm: joystick 4, bateria 2
-  - 31 porcas M2
+- [ ] Parafusos M2 cabeça panela Phillips, 31 no total. Desde 2026-12-28 entram direto no plástico, **sem porca**. Serve o
+  M2 comum (de máquina) ou o autoatarraxante para plástico; não serve cabeça chata:
+  - 12 × M2 × 6 mm: DEV-KIT 4, travas 3, multiplexador 2, tela 2, canto de trás da tampa 1
+  - 15 × M2 × 8 mm: joystick 4, botões 4, tampa 3, bateria 2, alto-falante 2
+  - 4 × M2 × 10 mm: bloco das teclas
+  - Onde: avulsos no balcão da Hu Infinito, ou um kit com 30 de cada medida, que apareceu por R$ 55,40 na busca do
+    [Mercado Livre](https://lista.mercadolivre.com.br/kit-parafuso-m2) em 2026-12-28 (vem com porcas, que sobram; conferir
+    medidas e preço no anúncio).
 - [ ] Conferir se o cabo flat veio com 1 m: a montagem usa cerca de 14 m de fio 26 AWG, e 1 m de 14 vias dá 14 m. A lista fio a fio está no manual.
 - [ ] Alicate de corte diagonal: não entrou no pedido do site. Só se o PCAFC170 não der conta das pernas dos componentes.
 - [ ] Conector JST fêmea com fio, igual ao plugue da LiPo: o MH-CD42 só tem terminais de solda (conferir o modelo na bateria entregue).

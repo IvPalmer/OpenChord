@@ -2,8 +2,8 @@
 
 O casco envolve a cavidade `cfg.inner` com paredes `WALL`, fundo `FLOOR` e tampa
 `LID`. A tampa assenta sobre as paredes com um ressalto interno que centraliza.
-Fixação por 4 parafusos M2 nos cantos, de cima, até porcas presas nas torres do casco
-(`fixacao.py` fura as torres e abre os sextavados). Uma torre pode ser suspensa
+Fixação por 4 parafusos M2 nos cantos, de cima, direto no plástico das torres do casco
+(`fixacao.py` abre os furos-piloto). Uma torre pode ser suspensa
 (`cfg.suspensas`): só a parte de cima, fundida nas duas paredes do canto, quando há peça
 embaixo. Recortes: cada `Recorte` é um sólido em coordenadas da cavidade, subtraído da peça
 indicada ('casco' ou 'tampa').
@@ -25,7 +25,6 @@ BOSS_D = G.d("TORRE_D", 7.0, "projeto", "torres dos parafusos do gabinete")
 SCREW_D = G.d("PARAFUSO_D", 2.8, "projeto", "furo passante do M2 na tampa")
 HEAD_D = G.d("CABECA_D", 5.0, "projeto", "rebaixo da cabeça do M2 (Ø4,0) na tampa")
 HEAD_H = G.d("CABECA_REBAIXO", 1.2, "projeto", "profundidade do rebaixo da cabeça na tampa")
-PISO_SUSPENSA = G.d("TORRE_SUSPENSA_PISO", 0.6, "projeto", "piso sob o sextavado da torre suspensa: 3 camadas de 0,2; só segura a porca até o parafuso entrar")
 FOOT_H = G.d("PE_H", 1.0, "projeto", "pés (rebaixo para pés de borracha)")
 
 
@@ -74,7 +73,7 @@ def torre_suspensa(cfg, x, y, zs):
 
 
 def casco(cfg, recortes: list[Recorte], pilares: list[tuple[float, float]], bercos=()):
-    """Casco com as torres cheias (os furos e as porcas são de `fixacao.aplicar`) e os pilares da DEV-KIT."""
+    """Casco com as torres cheias (os furos são de `fixacao.aplicar`) e os pilares da DEV-KIT."""
     ix, iy, iz = cfg.inner
     ox, oy, oz = _outer(cfg)
     s = rbox(ox, oy, oz, R_OUT, -WALL, -WALL, -FLOOR)

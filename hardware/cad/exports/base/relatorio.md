@@ -84,36 +84,36 @@ A tabela só olha as peças; do casco, só a torre suspensa passa sobre um conec
 
 ## Torres e parafusos
 
-- **Tampa:** 4 M2 de cima, nos cantos, com o centro a 4,5 das paredes de dentro, até porcas presas nas torres do casco.
+- **Tampa:** 4 M2 de cima, nos cantos, com o centro a 4,5 das paredes de dentro, direto no plástico das torres do casco.
 - **Torre suspensa (canto 4, x 138,28, y 108,41):** o canto fica sobre a USB-A de trás e o canto da DEV-KIT. Uma torre do fundo ali, a 2,0 das USB-A e do canto da PCB, pediria 119,31 de fundo na cavidade (+6,4). A torre é só a parte de cima: a torre Ø7 e o quadrante até as duas paredes, de z 22,76 a 26,2 (3,44), fundida nelas. A face de baixo fica 1,58 acima de `moldura_oled.corpo` (topo das USB-A em z 20,76).
-  - Porca num sextavado com piso de 0,6 e rasgo para dentro da caixa; entre a porca e o topo da torre, 1,04 de plástico (nas outras torres, 1,5). Parafuso **M2 × 6**: rosca dentro da porca 1,6 (a porca inteira, 4 fios), a ponta 0,26 abaixo da porca e 0,44 acima da face de baixo da torre: não sai dela. Um M2 × 8 desceria a 0,44 das USB-A.
+  - Furo-piloto passante. Parafuso **M2 × 6**: 2,7 de rosca no plástico, a ponta 0,44 acima da face de baixo da torre: não sai dela. Um M2 × 8 desceria a 0,44 das USB-A.
   - Imprimir com suporte só embaixo dela (balanço de 8 × 8 preso em duas paredes; o fundo da caixa fica livre ali). Não cabe rampa de 45°: logo abaixo estão a USB-A e a abertura dela na parede.
 - **Bloco:** 4 torres Ø7,4 na tampa: 2 na frente (x 18,5 e 72,3 do bloco, entre os resistores da borda) e 2 atrás (x 24 e 44, à direita da descida dos fios e à esquerda da OLED); M2 × 10 de baixo, pela placa perfurada e pela placa das chaves.
-- **DEV-KIT:** 4 pilares Ø7,4 de 3, com a porca por baixo; M2 × 6 de cima.
+- **DEV-KIT:** 4 pilares Ø7,4 de 3, M2 × 6 de cima.
 
-### Parafusos e porcas (só M2 do kit)
+### Parafusos (só M2, direto no plástico)
 
-Parafuso M2 cabeça panela Phillips (ISO 7045: cabeça Ø4 × 1,6) e porca sextavada M2 (ISO 4032: s = 4, m = 1,6; passo 0,4, ISO 261). Cada porca fica num sextavado impresso de 4,2 com rasgo de lado: entra de lado com pinça, não gira e não cai.
+Parafuso M2 cabeça panela Phillips (cabeça Ø4 × 1,6), autoatarraxante para plástico ou M2 comum. Ele abre a rosca num furo-piloto de 1,8; a boca do furo tem 2,4 nos primeiros 0,3. Nenhuma porca M2.
 
-| Parafuso | Qtd. | Onde | Sentido | Pilha presa (da cabeça à porca) | Rosca dentro da porca | Passa da porca |
+| Parafuso | Qtd. | Onde | Sentido | Pilha presa (da cabeça ao plástico) | Rosca no plástico | Maior que cabe |
 | --- | --- | --- | --- | --- | --- | --- |
-| M2 × 8 | 3 | torre do canto | de cima | tampa 0,8 sob a cabeça + ressalto da tampa 2 + folga 0,2 + topo da torre 1,6 | 1,6 (a porca inteira) | 1,8 (4,5 fios) |
-| M2 × 6 | 1 | torre suspensa do canto | de cima | tampa 0,8 sob a cabeça + ressalto da tampa 2 + folga 0,2 + topo da torre 1,14 | 1,6 (a porca inteira) | 0,26 (0,7 fios) |
-| M2 × 10 | 4 | bloco das teclas na torre da tampa | de baixo | placa perfurada 1,6 + espaçador 3,5 + placa das chaves 1,5 + base da torre 1,2 | 1,6 (a porca inteira) | 0,6 (1,5 fios) |
-| M2 × 6 | 4 | DEV-KIT no pilar | de cima | PCB da DEV-KIT 1,55 + topo do pilar 1,2 | 1,6 (a porca inteira) | 1,65 (4,1 fios) |
-| M2 × 12 | 4 | KY-023 no poste do fundo | de cima | PCB 1,6 + topo do poste 1,2 | 1,6 (a porca inteira) | 7,6 (19 fios) |
-| M2 × 8 | 1 | trava do USB-C e do MH-CD42 | de cima | trava 2,4 + topo do poste 1,2 | 1,6 (a porca inteira) | 2,6 (6,5 fios) |
-| M2 × 8 | 1 | trava do PCM5102 | de cima | trava 2,4 + topo do poste 1,2 | 1,6 (a porca inteira) | 2,6 (6,5 fios) |
-| M2 × 8 | 1 | trava do TDA1308 (furo alongado) | de cima | trava 2,4 + topo do poste 1,2 | 1,6 (a porca inteira) | 2,6 (6,5 fios) |
-| M2 × 6 | 2 | multiplexador no poste (furo alongado) | de cima | PCB 1,6 + topo do poste 1,0 | 1,6 (a porca inteira) | 1,8 (4,5 fios) |
-| M2 × 12 | 2 | trava da LiPo | de cima | trava 2,4 + topo do poste 1,2 | 1,6 (a porca inteira) | 6,8 (17 fios) |
-| M2 × 10 | 4 | bandeja das funções na torre da tampa | de baixo | bandeja 3 + base da torre 1,2 | 1,6 (a porca inteira) | 4,2 (10,5 fios) |
-| M2 × 6 | 2 | moldura do OLED na torre da tampa | de baixo | moldura 3 + base da torre 1,2 | 1,6 (a porca inteira) | 0,2 (0,5 fios) |
-| M2 × 8 | 2 | travessa do alto-falante na torre da tampa | de baixo | travessa 3 + base da torre 1,2 | 1,6 (a porca inteira) | 2,2 (5,5 fios) |
+| M2 × 8 | 3 | torre do canto | de cima | tampa 0,8 sob a cabeça + ressalto da tampa 2 + folga 0,2 | 4,7 | M2 × 8 |
+| M2 × 6 | 1 | torre suspensa do canto | de cima | tampa 0,8 sob a cabeça + ressalto da tampa 2 + folga 0,2 | 2,7 | M2 × 6 |
+| M2 × 10 | 4 | bloco das teclas na torre da tampa | de baixo | placa perfurada 1,6 + espaçador 3,5 + placa das chaves 1,5 | 3,1 | M2 × 10 |
+| M2 × 6 | 4 | DEV-KIT no pilar | de cima | PCB da DEV-KIT 1,55 | 4,15 | M2 × 6 |
+| M2 × 8 | 4 | KY-023 no poste do fundo | de cima | PCB 1,6 | 6,1 | M2 × 12 |
+| M2 × 6 | 1 | trava do USB-C e do MH-CD42 | de cima | trava 2,4 + folga 0,2 | 3,1 | M2 × 8 |
+| M2 × 6 | 1 | trava do PCM5102 | de cima | trava 2,4 + folga 0,2 | 3,1 | M2 × 8 |
+| M2 × 6 | 1 | trava do TDA1308 (furo alongado) | de cima | trava 2,4 + folga 0,2 | 3,1 | M2 × 8 |
+| M2 × 6 | 2 | multiplexador no poste (furo alongado) | de cima | PCB 1,6 | 4,1 | M2 × 6 |
+| M2 × 8 | 2 | trava da LiPo | de cima | trava 2,4 | 5,3 | M2 × 12 |
+| M2 × 8 | 4 | bandeja das funções na torre da tampa | de baixo | bandeja 3 | 4,7 | M2 × 10 |
+| M2 × 6 | 2 | moldura do OLED na torre da tampa | de baixo | moldura 3 | 2,7 | M2 × 6 |
+| M2 × 8 | 2 | travessa do alto-falante na torre da tampa | de baixo | travessa 3 | 4,7 | M2 × 8 |
 
-**Kit:** M2 × 6: 9 de 10; M2 × 8: 8 de 10; M2 × 10: 8 de 10; M2 × 12: 6 de 10; porcas: 31 de 50.
+**Total:** 12 de M2 × 6; 15 de M2 × 8; 4 de M2 × 10.
 
-Sem M2: DEV-KIT com furos Ø3,0 (para M2,5): o M2 passa com 0,5 de folga por lado e a cabeça apoia num anel de 0,5 (uma arruela M2, fora do kit, daria mais apoio). Encoder e jacks pelas porcas das próprias buchas; gangorra de pressão. HW-189, MH-CD42, PCM5102 e TDA1308 entram sob um ressalto do fundo e levam uma trava impressa; joystick e multiplexador, parafuso nos furos da própria placa; LiPo numa baia com duas travas; funções, OLED e alto-falante, molduras aparafusadas na tampa (`suportes.py`). Nenhuma peça usa fita nem cola.
+Sem M2: DEV-KIT com furos Ø3,0 (para M2,5): o M2 passa com 0,5 de folga por lado e a cabeça apoia num anel de 0,5 (uma arruela M2 daria mais apoio). Encoder e jacks pelas porcas das próprias buchas; gangorra de pressão. HW-189, MH-CD42, PCM5102 e TDA1308 entram sob um ressalto do fundo e levam uma trava impressa; joystick e multiplexador, parafuso nos furos da própria placa; LiPo numa baia com duas travas; funções, OLED e alto-falante, molduras aparafusadas na tampa (`suportes.py`). Nenhuma peça usa fita nem cola.
 
 ### Montagem à mão
 
@@ -240,18 +240,18 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 ## Ordem de montagem
 
 1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PLA), as 7 capas e 4 espaçadores (`espacador.stl`: Ø4,6 × 3,5, furo 2,2, entre a placa perfurada e a placa das chaves) e o knob do encoder (`knob_encoder.stl`: Ø13 × 14,5, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás larga para o teste do canto, e o knob para testar o encaixe no eixo.
-2. Porcas M2 nos sextavados, de lado, com pinça (31 ao todo): as do casco (torres dos cantos, a suspensa pela esquerda, pilares da DEV-KIT, postes do joystick, do multiplexador e das travas) e as das torres da tampa.
-3. Placa perfurada: 9 × 10 kΩ, os 3 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a perfurada, virar e soldar; soldar os 17 fios que descem (compridos, até o multiplexador) e os 5 do joystick.
-4. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os dois (M2 × 8); TDA1308 e `trava_tda` (M2 × 8, a trava corre ±1,5 até encostar na placa); PCM5102 e `trava_pcm` (M2 × 8); multiplexador nos dois postes (2 × M2 × 6); joystick nos quatro postes, por cima do USB-C e do MH-CD42 (4 × M2 × 12); LiPo na baia, sem ligar, e as duas `trava_lipo` (2 × M2 × 12); gangorra e jacks com as porcas.
-5. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os 9 fios do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED, multiplexador e placa perfurada no 3V3 (pino 1 ou 17), nunca no 5 V.
-6. Tampa de cabeça para baixo: encoder no encaixe, com a porca da bucha por cima da tampa (o eixo fica inteiro); alto-falante entre as cantoneiras e a `travessa_som` (2 × M2 × 8); as três funções com as teclas e a `bandeja_funcoes` (4 × M2 × 10); OLED e a `moldura_oled` (2 × M2 × 6); o bloco nas torres, 4 × M2 × 10 pela placa perfurada.
-7. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás da placa até o multiplexador; LiPo no MH-CD42.
-8. Fechar a tampa: 3 × M2 × 8 nos cantos e 1 × M2 × 6 no canto 4 (torre suspensa); encaixar as capas e o knob, com a saia a 1,5 da porca do encoder (o clique desce até 0,8).
+2. Placa perfurada: 9 × 10 kΩ, os 3 da borda da frente e o 33 Ω por baixo; chaves na placa das chaves, descer a perfurada, virar e soldar; soldar os 17 fios que descem (compridos, até o multiplexador) e os 5 do joystick.
+3. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os dois (M2 × 6); TDA1308 e `trava_tda` (M2 × 6, a trava corre ±1,5 até encostar na placa); PCM5102 e `trava_pcm` (M2 × 6); multiplexador nos dois postes (2 × M2 × 6); joystick nos quatro postes, por cima do USB-C e do MH-CD42 (4 × M2 × 8); LiPo na baia, sem ligar, e as duas `trava_lipo` (2 × M2 × 8); gangorra e jacks com as porcas.
+4. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os 9 fios do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED, multiplexador e placa perfurada no 3V3 (pino 1 ou 17), nunca no 5 V.
+5. Tampa de cabeça para baixo: encoder no encaixe, com a porca da bucha por cima da tampa (o eixo fica inteiro); alto-falante entre as cantoneiras e a `travessa_som` (2 × M2 × 8); as três funções com as teclas e a `bandeja_funcoes` (4 × M2 × 8); OLED e a `moldura_oled` (2 × M2 × 6); o bloco nas torres, 4 × M2 × 10 pela placa perfurada.
+6. Tampa em pé atrás da caixa: fios da tampa pela faixa até o header; os do bloco descem atrás da placa até o multiplexador; LiPo no MH-CD42.
+7. Fechar a tampa: 3 × M2 × 8 nos cantos e 1 × M2 × 6 no canto 4 (torre suspensa); encaixar as capas e o knob, com a saia a 1,5 da porca do encoder (o clique desce até 0,8).
 
 ## Não verificado
 
 - O canto das capas (99 % do de uma 2u): teste com a capa impressa.
-- Torre suspensa: o balanço e o piso de 0,6 impressos com suporte; o aperto do parafuso sobre pouco mais de 1 de plástico (conferir na primeira caixa).
+- Torre suspensa: o balanço impresso com suporte (conferir na primeira caixa).
+- Furo-piloto de 1,8: testar o parafuso comprado na placa de teste antes de imprimir a caixa.
 - Medidas da Redragon: as do padrão MX, não medidas; medir na peça quando chegar.
 - Medidas dos módulos sem desenho (multiplexador, TDA1308, MH-CD42, HW-189, PCM5102), o diâmetro do fio e a ocupação do feixe.
 - Pinagem: os números de pino seguem a imagem "Pin Definitions"; conferir na serigrafia, e o 5 V com multímetro.
@@ -295,11 +295,9 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 - bandeja_funcoes: x[30.9, 96.7] y[82.3, 110.8] z[17.5, 21.9]
 - moldura_oled: x[90.0, 140.9] y[65.8, 108.5] z[22.4, 25.4]
 - travessa_som: x[0.4, 36.4] y[91.5, 99.5] z[18.2, 21.2]
-- porcas_tampa: x[1.8, 139.6] y[3.7, 109.3] z[21.7, 28.2]
-- porcas_fundo: x[2.2, 141.8] y[2.5, 110.4] z[0.0, 25.1]
 
 - Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.
-- Teclas MX em bloco: capas com 0,6 entre vizinhas num poço só da tampa, cada uma só na haste da chave; a placa das chaves (PLA) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo até porcas nas torres da tampa.
+- Teclas MX em bloco: capas com 0,6 entre vizinhas num poço só da tampa, cada uma só na haste da chave; a placa das chaves (PLA) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo, direto nas torres da tampa.
 - Resistores de 1/4 W deitados sobre a placa perfurada (9 × 10 kΩ entre as fileiras; 2× 100 kΩ e 10 Ω na borda da frente); o 33 Ω 3 W por baixo, sobre o multiplexador.
 - Encoder atrás do joystick e alto-falante atrás do encoder, na coluna da esquerda; 3 funções e OLED numa fileira atrás do bloco.
 - DEV-KIT deitada, portas nas aberturas da parede da direita; a RJ45 fica à direita da tecla 6, não embaixo dela.

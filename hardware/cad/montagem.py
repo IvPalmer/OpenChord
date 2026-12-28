@@ -303,12 +303,10 @@ def base() -> Config:
     for tv, na_tampa in travas:
         add(tv.name, (lambda tv=tv: tv), tampa=na_tampa, grupo="suportes")
     c.fixacoes = fixacao.lista(c) + fx
-    add("porcas_tampa", lambda: m2.porcas(c.fixacoes, True), tampa=True, grupo="controles")
-    add("porcas_fundo", lambda: m2.porcas(c.fixacoes, False), grupo="placa")
     c.notas += [
         "Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.",
         "Teclas MX em bloco: capas com 0,6 entre vizinhas num poço só da tampa, cada uma só na haste da chave; a placa das "
-        "chaves (PLA) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo até porcas "
+        "chaves (PLA) segura as chaves, que soldam na placa perfurada 5,0 abaixo; 4 M2 × 10 de baixo, direto "
         "nas torres da tampa.",
         "Resistores de 1/4 W deitados sobre a placa perfurada (9 × 10 kΩ entre as fileiras; 2× 100 kΩ e 10 Ω na "
         "borda da frente); o 33 Ω 3 W por baixo, sobre o multiplexador.",

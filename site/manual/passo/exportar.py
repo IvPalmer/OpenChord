@@ -1,7 +1,7 @@
 """Exporta as malhas do CAD para o passo a passo animado (cad.json). Rodar em hardware/cad, com cadquery (≈ 2 min):
     ../../build/venv/bin/python ../../site/manual/passo/exportar.py
 
-Cada porca, parafuso, resistor, chave e espaçador sai como uma peça própria, porque cada um entra na sua vez."""
+Cada parafuso, resistor, chave e espaçador sai como uma peça própria, porque cada um entra na sua vez."""
 import base64
 import json
 import pathlib
@@ -52,8 +52,6 @@ for spec, p in pecas:
     atual = p.name
     for item, s, cor in p.items:
         n = p.name
-        if n.startswith('porcas_'):
-            continue  # saem com o parafuso de cada uma, logo abaixo
         if n == 'chaves_teclas':
             atual = novo('mx') if item == 'corpo' else atual
         elif n == 'quadro_teclas':
@@ -78,7 +76,6 @@ for f in cfg.fixacoes:
     lo, hi = sorted((f.zh, f.ponta))
     add('par_' + f.nome, 'haste', cyl(2.0, hi - lo, f.x, f.y, lo), 'metal')
     add('par_' + f.nome, 'cabeca', m2.cabeca(f.x, f.y, f.zh) if f.sentido < 0 else cyl(4.0, 1.6, f.x, f.y, f.zh - 1.6), 'metal')
-    add('porca_' + f.nome, 'porca', m2.hexagono(m2.PORCA_S, m2.PORCA_M, f.x, f.y, f.zn).cut(cyl(2.0, m2.PORCA_M + 1, f.x, f.y, f.zn - .5)), 'metal')
-    fix.append(dict(n=f.nome, x=round(f.x, 2), y=round(f.y, 2), s=f.sentido, L=f.L, r=list(f.rasgo), tampa=f.na_tampa))
+    fix.append(dict(n=f.nome, x=round(f.x, 2), y=round(f.y, 2), s=f.sentido, L=f.L, tampa=f.na_tampa))
 (AQUI / 'cad.json').write_text(json.dumps(dict(ents=ents, fix=fix), separators=(',', ':')))
 print(len(ents), 'peças,', (AQUI / 'cad.json').stat().st_size // 1024, 'KB')

@@ -2,6 +2,7 @@
 """A animação não pode pular nada: confere o roteiro contra a fiação (fios.py), o texto (conteudo.py) e o CAD (cad.json)."""
 import collections
 import math
+import re
 
 import roteiro as R
 
@@ -38,10 +39,17 @@ assert all(n >= 2 for n in pontos.values()), pontos
 assert sum(bool(c.get('estanho')) for c in soldas) == 4 + 16  # jack do fone e C0 a C15
 assert len(soldas) == len(por_fio) + 14 + sum(pernas.values()) + sum(pontos.values()) + 20 + 2  # + 2 na demonstração
 
-# Porcas, parafusos, furos e peças do CAD.
+# Parafusos, furos e peças do CAD.
 nomes = sorted(R.FIX)
-assert sorted(c['porca'] for c in R.cenas if 'porca' in c) == nomes and len(nomes) == 31
+assert len(nomes) == 31
+assert not [e for e in R.E if e.startswith('porca_') and e != 'porca_encoder']  # nenhuma porca M2: o parafuso pega no plástico
 assert sorted(c['parafuso'] for c in R.cenas if 'parafuso' in c and not c.get('provisorio')) == nomes
+for c in R.cenas:  # o comprimento falado é o do CAD
+    ditos = [int(n) for l in c['tx'] for n in re.findall(r'M2 × (\d+)', l)] if 'parafuso' in c else []
+    assert set(ditos) <= {R.FIX[c['parafuso']]['L']} if ditos else True, (c['parafuso'], c['tx'])
+for L in {f['L'] for f in R.FIX.values()}:  # e a lista de peças do manual soma os do CAD
+    q, tx = next((q, tx) for _, itens in C.PECAS for q, tx in itens if tx[0].startswith(f'Parafuso M2 × {L}:'))
+    assert int(q) == sum(f['L'] == L for f in R.FIX.values()) == (sum(map(int, re.findall(r'\((\d+)\)', tx[0]))) or int(q)), (L, q, tx)
 assert [c['furo'] for c in R.cenas if 'furo' in c] == list(range(18))
 vistos = {o[1] for c in R.cenas for o in c['ops'] if o[0] == 'v' and o[2]}
 assert set(R.E) <= vistos, set(R.E) - vistos
@@ -79,4 +87,4 @@ for f in R.fios:
         assert d < 1.3, (peca, f['t' + lado], round(d, 2))
         perto[peca, k].add(f['t' + lado].rstrip('¹²³'))
 assert len({p for p, _ in perto}) >= 7 and all(len(v) == 1 for v in perto.values()), perto
-print(f"roteiro: {len(R.cenas)} cenas, {len(soldas)} pontos de solda, {F.TOTAL} ligações, 31 porcas e 31 parafusos conferidos")
+print(f"roteiro: {len(R.cenas)} cenas, {len(soldas)} pontos de solda, {F.TOTAL} ligações, 31 parafusos conferidos")

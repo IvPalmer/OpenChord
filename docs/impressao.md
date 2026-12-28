@@ -6,14 +6,14 @@ texturizada a 65 °C). Gerado por `hardware/cad/impressao/gerar_3mf.py` a partir
 
 | Placa | Peças | Cor (slot) | Tempo | PLA |
 | --- | --- | --- | --- | --- |
-| 1 | **Teste**, imprimir primeiro | branco (4) | 1 h 06 | 21 g |
-| 2 | Caixa | branco (4) | 2 h 30 | 79 g |
+| 1 | **Teste**, imprimir primeiro | branco (4) | 1 h 11 | 23 g |
+| 2 | Caixa | branco (4) | 2 h 30 | 80 g |
 | 3 | Tampa, face para baixo | preto (3) | 1 h 10 | 28 g |
 | 4 | 4 capas da frente, 3 botões (HOLD, SOM, MODO) e os 8 suportes: travas da USB-C e carga, do PCM5102, do TDA1308 e da bateria (2), bandeja dos botões, moldura da tela, travessa do alto-falante | branco (4) | 57 min | 23 g |
 | 5 | Placa das chaves, 3 capas de trás, knob, 4 espaçadores | preto (3) | 53 min | 17 g |
 
-**Versões anteriores a 2026-12-19 não servem:** a caixa cresceu 3 mm, o knob ficou mais alto (o eixo não é cortado) e entraram os
-suportes. Só a placa de teste antiga continua válida.
+**Versões anteriores a 2026-12-28 não servem:** a caixa e a tampa trocaram os encaixes de porca por furos-piloto, em que o
+parafuso M2 entra direto. As capas, o knob, a placa das chaves e os suportes de 2026-12-19 continuam iguais.
 
 Tempos e gramas do fatiamento pelo CLI do Bambu Studio 2.9.2. Nada foi impresso ainda.
 
@@ -28,8 +28,11 @@ Os pontinhos em relevo dizem a folga: 1, 2 ou 3.
 | Furo quadrado (embaixo) | êmbolo do botão 12×12 | 0,10 | 0,15 | 0,20 | `tecla.FOLGA_ENCAIXE` |
 | Recorte da chave | corpo da chave Redragon | 14,0 | 14,1 | 14,2 | recorte em `parts/teclas.py` |
 
-- **Torres e canto da tampa:** porca M2 no rasgo, parafuso M2 × 6. A porca não pode girar nem o plástico trincar. Na torre
-  suspensa, tirar o suporte antes.
+- **Parafuso M2:** três torrezinhas iguais às da caixa, com furo de 1,7 (1 ponto), 1,8 (2 pontos, o do modelo) e 1,9
+  (3 pontos). Entre reto e devagar, só até encostar. Escolha o furo em que ele firma sem espanar nem trincar; se não for o
+  de 2 pontos, mude `m2.PILOTO`.
+- **Torres e canto da tampa:** junte o canto da tampa às duas torres, com M2 × 8 na comum e M2 × 6 na suspensa. Nesta, tire
+  o suporte antes.
 - **Capas inteiras:** pôr na chave e apertar no canto; não pode inclinar a ponto de prender.
 
 Se alguma folga diferente de 1 ponto ficar melhor, mudar o parâmetro, rodar `build.py` e depois `impressao/gerar_3mf.py`.
