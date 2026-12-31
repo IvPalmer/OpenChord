@@ -12,7 +12,7 @@ que falta. A lista de peças com as medidas está em `docs/plans/2026-12-15-mode
 | Amazon | Chaves Redragon Tiger A118L-PC, 38 unidades (R$ 85,99) |
 | Hu Infinito, pelo site (R$ 63,62) | 2 jacks PJ-324, solda 0,5 mm Sn63 15 g, fluxo pastoso 10 g, malha dessoldadora 1,5 mm, cabo flat 14 vias 26 AWG, alicate de cortar e decapar PCAFC170 |
 | Hu Infinito, no balcão, 18/12 (R$ 3,20) | Fio 22 AWG, 1 m preto e 1 m vermelho |
-| Em casa | Multímetro, furadeira e brocas (4 mm para o pino central das chaves e ~1,5 mm para o terminal fora da grade), filamento PLA |
+| Em casa | Multímetro, filamento PLA |
 
 ## Falta
 
