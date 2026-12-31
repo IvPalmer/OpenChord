@@ -17,6 +17,7 @@ sintetizador de bolso da Pocket Audio que toca acordes. Responda em português.
   Detalhes em `docs/research/2026-12-15-clones.md`.
 - Clones de terceiros (`refs/`), toolchains e builds ficam fora do git. Instale toolchains em
   ambiente isolado e nada globalmente sem ele concordar.
+- O CAD roda com `build/venv312/bin/python` neste Mac; o `build/venv` daqui não tem o CadQuery completo.
 - Compras de componentes são decisão dele: liste com links e preços, mas não compre.
 - Versionamento: repo público desde 2026-12-20 `IvPalmer/OpenChord` (este diretório; chamava `IvPalmer/hichord` até 2026-12-16, e o GitHub redireciona o nome antigo), por branch + PR. Pesquisa em
   `docs/research/`, planos em `docs/plans/`, mapa em `index.md`.

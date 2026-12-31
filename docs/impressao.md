@@ -12,8 +12,9 @@ texturizada a 65 °C). Gerado por `hardware/cad/impressao/gerar_3mf.py` a partir
 | 4 | 4 capas da frente, 3 botões (HOLD, SOM, MODO) e os 8 suportes: travas da USB-C e carga, do PCM5102, do TDA1308 e da bateria (2), bandeja dos botões, moldura da tela, travessa do alto-falante | branco (4) | 57 min | 23 g |
 | 5 | Placa das chaves, 3 capas de trás, knob | preto (3) | 1 h 16 | 24 g |
 
-**Versões anteriores a 2026-12-28 não servem:** a caixa e a tampa trocaram os encaixes de porca por furos-piloto, em que o
-parafuso M2 entra direto. As capas, o knob, a placa das chaves e os suportes de 2026-12-19 continuam iguais.
+**Use só o projeto atual:** em 2026-12-28 a caixa e a tampa trocaram os encaixes de porca por furos-piloto, em que o
+parafuso M2 entra direto, e a placa das chaves passou a ser uma peça só, com os espaçadores, a canaleta dos fios e os
+berços dos resistores. As versões anteriores dessas peças não servem.
 
 Tempos e gramas do fatiamento pelo CLI do Bambu Studio 2.9.2. Nada foi impresso ainda.
 
@@ -41,6 +42,7 @@ Se alguma folga diferente de 1 ponto ficar melhor, mudar o parâmetro, rodar `bu
 
 A caixa e a tampa têm furos para peças cujas medidas ainda não foram conferidas (`docs/medicoes.md`): DEV-KIT, OLED, KY-023,
 KY-040 e conectores. Medir com as peças na mão antes de gastar as quase 4 h.
+O joystick é o mais importante: a [issue #59](https://github.com/IvPalmer/OpenChord/issues/59) pode mudar a caixa e a tampa.
 
 ## Ajustes
 
