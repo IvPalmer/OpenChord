@@ -117,14 +117,15 @@ SHW = Spec(
     "hw189",
     "Módulo adaptador USB-C fêmea 12 pinos (SmartKits, marcado HW-189)",
     {
+        "medido": "peça na mão, paquímetro (2027-01-01)",
         "smartkits": "https://www.smartkits.com.br/modulo-adaptador-usb-c-femea-12-pinos-com-header",
         "foto": "foto de baixo da listagem, escala pelo passo de 2,54",
         "usbc": "receptáculo USB-C SMD genérico (8,94 × 3,26): não medido nesta placa",
     },
 )
-HW_L = SHW.d("PCB_L", 22.0, "smartkits", "≈22 (texto 'aprox.'; foto: 21,8)", ok=False)
-HW_W = SHW.d("PCB_W", 18.0, "smartkits", "≈18 (texto 'aprox.'; foto: 17,2)", ok=False)
-HW_T = SHW.d("PCB_T", 1.6, "foto", "espessura não publicada", ok=False)
+HW_L = SHW.d("PCB_L", 21.76, "medido", "comprimento")
+HW_W = SHW.d("PCB_W", 17.86, "medido", "largura")
+HW_T = SHW.d("PCB_T", 1.67, "medido", "espessura da placa")
 HW_UW = SHW.d("USBC_W", 8.94, "usbc", "receptáculo montado por cima, centrado na aresta curta", ok=False)
 HW_UH = SHW.d("USBC_H", 3.26, "usbc", "idem", ok=False)
 HW_UL = SHW.d("USBC_L", 7.35, "usbc", "profundidade do receptáculo", ok=False)

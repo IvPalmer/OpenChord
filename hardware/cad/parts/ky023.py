@@ -18,6 +18,7 @@ S = Spec(
     "ky023",
     "KY-023 (joystick 2 eixos + clique)",
     {
+        "medido": "peça na mão, paquímetro (2027-01-01)",
         "smartkits": "https://www.smartkits.com.br/joystick-arduino-3-eixos (imagem de cotas)",
         "mantech": "Mantech KY-023 datasheet (34,0 × 26,0 × 32,0)",
         "flux": "fluxworkshop (via busca): 'Mounting Dimensions: 27/20mm'",
@@ -25,19 +26,19 @@ S = Spec(
         "foto": "fotos da listagem SmartKits",
     },
 )
-L = S.d("PCB_L", 34.0, "smartkits", "34 (cinco fontes)")
+L = S.d("PCB_L", 33.82, "medido", "comprimento (vendedores: 34)")
 W = S.d("PCB_W", 26.0, "smartkits", "26 (cinco fontes)")
 T = S.d("PCB_T", 1.6, "foto", "espessura não publicada", ok=False)
-TOTAL_H = S.d("TOTAL_H", 32.0, "mantech", "altura total com a tampa (Mantech e UNL)")
-HOLE_DX = S.d("HOLE_DX", 27.0, "flux", "27 ao longo dos 34 (uma fonte)", ok=False)
-HOLE_DY = S.d("HOLE_DY", 20.0, "flux", "20 ao longo dos 26 (uma fonte)", ok=False)
-HOLE_D = S.d("HOLE_D", 3.2, "shilleh", "M3; outras fontes dizem M3,5/M4", ok=False)
-BODY_H = S.d("BODY_H", 12.0, "smartkits", "corpo metálico 12 acima da PCB (foto cotada)")
+TOTAL_H = S.d("TOTAL_H", 29.73, "medido", "da face de baixo da placa ao topo da capa (vendedores: 32)")
+HOLE_DX = S.d("HOLE_DX", 26.08, "medido", "centro a centro no lado maior (vendedores: 27); mesmo número da capa: conferir de novo")
+HOLE_DY = S.d("HOLE_DY", 19.65, "medido", "centro a centro no lado menor (vendedores: 20)")
+HOLE_D = S.d("HOLE_D", 3.4, "medido", "Ø dos 4 furos")
+BODY_H = S.d("BODY_H", 12.0, "smartkits", "corpo metálico 12 acima da PCB (foto cotada); com as medidas da capa, os cantos do corpo entram nela: medir", ok=False)
 BODY_L = S.d("BODY_L", 17.5, "foto", "corpo ≈17–18 quadrado", ok=False)
 STEM_H = S.d("STEM_H", 7.0, "smartkits", "haste 7 acima do corpo (foto cotada)")
-CAP_D = S.d("CAP_D", 27.0, "smartkits", "capa Ø27 na saia (foto cotada)")
-CAP_H = S.d("CAP_H", 18.0, "smartkits", "capa de 18 de altura (foto cotada)")
-CAP_Z0 = S.d("CAP_Z0", TOTAL_H - CAP_H, "mantech", "base da capa acima da face de baixo da PCB: total 32 menos a capa de 18")
+CAP_D = S.d("CAP_D", 26.08, "medido", "Ø da capa na saia (foto cotada: 27)")
+CAP_H = S.d("CAP_H", 17.54, "medido", "altura da capa (foto cotada: 18)")
+CAP_Z0 = S.d("CAP_Z0", TOTAL_H - CAP_H, "medido", "base da capa acima da face de baixo da PCB: altura total menos a da capa")
 CAP_TOPO_D = S.d("CAP_TOPO_D", 20.0, "foto", "disco de cima da capa, pela foto (0,76 da saia)", ok=False)
 CAP_SAIA_H = S.d("CAP_SAIA_H", 10.0, "foto", "saia em cúpula até o pescoço, pela foto", ok=False)
 CAP_PESCOCO_D = S.d("CAP_PESCOCO_D", 14.0, "foto", "pescoço entre a saia e o disco, pela foto", ok=False)

@@ -141,14 +141,15 @@ SX = Spec(
     "cd74hc4067",
     "Módulo multiplexador CD74HC4067 16 canais (SmartKits SK3048)",
     {
+        "medido": "peça na mão, paquímetro (2027-01-01)",
         "smartkits": "https://www.smartkits.com.br/modulo-multiplexador-cd74hc4067-16-canais (SK3048, R$ 8,90: 'Aproximadamente 17,6mm x 40,5mm', ≈2,3 g, 2–6 V)",
         "projeto": "a listagem não dá furos nem alturas: suposição nossa",
     },
     note="C0–C6: graus 1–7; C9: divisor da bateria; C15: clique do joystick. SIG no GPIO20 (pino 13); proposta do firmware (PR #6). No fundo da caixa, CI para cima, em dois postes impressos (M2 × 6), ligado por fios.",
 )
-MUX_L = SX.d("PCB_L", 40.5, "smartkits", "≈40,5 ('aproximadamente')", ok=False)
-MUX_W = SX.d("PCB_W", 17.6, "smartkits", "≈17,6 ('aproximadamente')", ok=False)
-MUX_T = SX.d("PCB_T", 1.6, "projeto", "espessura não publicada", ok=False)
+MUX_L = SX.d("PCB_L", 40.53, "medido", "comprimento")
+MUX_W = SX.d("PCB_W", 17.78, "medido", "largura")
+MUX_T = SX.d("PCB_T", 0.94, "medido", "espessura da placa")
 MUX_CI = SX.d("CI_H", 2.0, "projeto", "CI SSOP-24 ≈8,2 × 5,3 × 2", ok=False)
 MUX_FURO_D = SX.d("FURO_D", 3.0, "smartkits", "2 furos no lado das 8 vias: Ø medido na foto do anúncio", ok=False)
 MUX_FURO_X = SX.d("FURO_X", 2.5, "smartkits", "centro dos furos à borda comprida, pela foto", ok=False)

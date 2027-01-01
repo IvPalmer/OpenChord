@@ -18,6 +18,7 @@ from pathlib import Path
 import build
 import montagem as mt
 import relatorio as rl
+from parts import ky023
 
 A4 = (210.0, 297.0)
 PT = 72 / 25.4  # pontos por mm
@@ -141,7 +142,7 @@ def gerar(caminho: Path) -> Path:
     for n, rot in (("ky023", "joystick"), ("ky040", "encoder")):
         x, y, lx, _, _ = furos[n]
         pg.cor((0.2, 0.2, 0.2))
-        pg.circulo(*P(x, y), 27.0 if n == "ky023" else 12.0, w=0.2, preencher=(0.62, 0.62, 0.64))
+        pg.circulo(*P(x, y), ky023.CAP_D if n == "ky023" else 12.0, w=0.2, preencher=(0.62, 0.62, 0.64))
         pg.texto(*P(x, y - 1.2), rot, 2.6, centro=True)
     x, y, lx, ly, _ = furos["alto_falante"]
     pg.texto(*P(x, y + ly / 2 + 1.5), "falante", 2.6, centro=True)

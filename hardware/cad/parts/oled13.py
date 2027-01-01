@@ -14,14 +14,15 @@ S = Spec(
     "oled13",
     "OLED 1,3\" 128×64 I²C 4 pinos",
     {
+        "medido": "peça na mão, paquímetro (2027-01-01)",
         "dm": "https://cdn.shopify.com/s/files/1/0264/7629/files/DM-OLED13-637_Datasheet.pdf (p. 3 e 7)",
         "audiophonics": "listagem Audiophonics SH1106 35,4×33,5 (furos 30×28)",
         "smartkits": "https://www.smartkits.com.br (módulo display OLED 1,3\" I2C)",
         "foto": "fotos da listagem SmartKits",
     },
 )
-L = S.d("PCB_L", 35.4, "dm", "Module Dimension 35,4 × 33,5 × 2,7")
-W = S.d("PCB_W", 33.5, "dm", "idem")
+L = S.d("PCB_L", 35.5, "medido", "comprimento (datasheet: 35,4)")
+W = S.d("PCB_W", 33.8, "medido", "largura (datasheet: 33,5)")
 TOTAL_T = S.d("TOTAL_T", 2.7, "dm", "espessura do módulo sem header")
 GLASS_L = S.d("GLASS_L", 34.5, "dm", "vidro 34,5")
 GLASS_W = S.d("GLASS_W", 23.0, "dm", "painel 34,5 × 23 (19,2 de cobertura + 3,8 da região do FPC)")
@@ -29,10 +30,10 @@ GLASS_T = S.d("GLASS_T", 1.6, "dm", "vidro 1,4 ± 0,1 + polarizador 0,2")
 VA_L = S.d("VA_L", 31.42, "dm", "área de visão 31,42 × 16,7")
 VA_W = S.d("VA_W", 16.7, "dm", "idem")
 VA_FROM_TOP = S.d("VA_FROM_TOP", 2.1, "dm", "A/A a 2,1 da borda oposta ao FPC (desenho rotacionado)", ok=False)
-GLASS_Y0 = S.d("GLASS_Y0", 4.0, "foto", "borda inferior do vidro acima da aresta inferior da PCB", ok=False)
-HOLE_DX = S.d("HOLE_DX", 30.0, "audiophonics", "furos 30 × 28", ok=False)
-HOLE_DY = S.d("HOLE_DY", 28.0, "audiophonics", "idem", ok=False)
-HOLE_D = S.d("HOLE_D", 2.5, "foto", "Ø≈2,3–2,5", ok=False)
+GLASS_Y0 = S.d("GLASS_Y0", 4.0, "medido", "do vidro à borda oposta aos pinos")
+HOLE_DX = S.d("HOLE_DX", 31.06, "medido", "centro a centro: vão interno 27,94 + Ø3,12")
+HOLE_DY = S.d("HOLE_DY", 28.72, "medido", "centro a centro: vão interno 25,6 + Ø3,12")
+HOLE_D = S.d("HOLE_D", 3.12, "medido", "Ø dos 4 furos")
 HDR_BACK = S.d("HDR_BACK", 1, "foto", "pinos do header saem pelas costas (pré-soldado?)", ok=False, unit="—")
 
 

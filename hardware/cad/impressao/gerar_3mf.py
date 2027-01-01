@@ -118,8 +118,8 @@ def canto(m, x0, y0, x1, y1):
 
 def suporte_torre(casco):
     """Caixa que liga o suporte só sob a torre suspensa (canto de trás à direita)."""
-    z = casco.bounds[0][2]
-    return trimesh.creation.box(bounds=[[134.5, 104.8, z + 2.0], [141.6, 111.7, z + 25.4]])
+    z, (x, y, _) = casco.bounds[0][2], casco.bounds[1]  # a torre acompanha o canto da caixa
+    return trimesh.creation.box(bounds=[[x - 10.28, y - 10.11, z + 2.0], [x - 3.18, y - 3.21, z + 25.4]])
 
 
 # ------------------------------------------------------------------ objetos: (nome, malha, ajustes, cor, x, y, giro, caixa de suporte)
@@ -127,8 +127,9 @@ def placas():
     casco, tampa = stl("casco_base"), stl("tampa_base")
     sup = suporte_torre(casco)
     c = MESA / 2
+    x1, y1 = casco.bounds[1][:2]
     teste = [
-        ("teste torre suspensa", canto(casco, 121, 89, 153, 120), dict(CAIXA, **SUPORTE, brim_type="no_brim"), BRANCO, 80, 165, 0, sup),
+        ("teste torre suspensa", canto(casco, x1 - 23.8, y1 - 25.9, x1 + 5, y1 + 5), dict(CAIXA, **SUPORTE, brim_type="no_brim"), BRANCO, 80, 165, 0, sup),
         ("teste torre comum", canto(casco, -5, -5, 14, 14), dict(CAIXA, brim_type="outer_only"), BRANCO, 120, 165, 0, None),
         ("teste tampa", canto(tampa, -5, -14, 14, 5), TAMPA, BRANCO, 152, 165, 0, None),
         ("teste recorte da chave", malha(teste_recorte()), PLACA, BRANCO, 100, 128, 0, None),

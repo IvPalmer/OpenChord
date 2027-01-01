@@ -24,7 +24,7 @@ from parts.common import Part, Spec, box, cyl, rbox
 
 S = Spec("suportes", "Suportes impressos (projeto nosso)", {"projeto": "parâmetro de projeto (escolha nossa)"})
 ZP = S.d("PLACA_Z", 2.6, "projeto", "face de baixo das placas do fundo: espaço para as soldas")
-Z_TRAVA = S.d("TRAVA_Z", 4.2, "projeto", "face de baixo das travas: a de cima de uma placa de 1,6")
+Z_TRAVA = S.d("TRAVA_Z", 4.2, "projeto", "face de baixo das travas: a face de cima das placas que elas seguram, qualquer que seja a espessura")
 TRAVA_T = S.d("TRAVA_T", 2.4, "projeto", "espessura das travas do fundo")
 TRAVA_SOBRE = S.d("TRAVA_SOBRE", 1.6, "projeto", "quanto a trava avança sobre a placa")
 POSTE = S.d("POSTE", 7.0, "projeto", "lado dos postes das travas")
@@ -186,7 +186,7 @@ def mux(p):
     for i, y in enumerate((b.ymin + tc.MUX_FURO_Y, b.ymax - tc.MUX_FURO_Y)):
         s.append(box(POSTE, POSTE + 1.0, b.zmin, x - POSTE / 2 - 0.4, y - POSTE / 2 - 0.5, 0))
         cortes += [oblongo(x, y, 1.0, -2.5, b.zmin + 0.5, m2.PILOTO), oblongo(x, y, 1.0, b.zmin - m2.ENTRADA, b.zmin + 0.5)]
-        fx.append(m2.Fixacao(f"mux_{i + 1}", x, y, -1, b.zmax, 6, b.zmin, "multiplexador no poste (furo alongado)", "PCB 1,6"))
+        fx.append(m2.Fixacao(f"mux_{i + 1}", x, y, -1, b.zmax, 6, b.zmin, "multiplexador no poste (furo alongado)", f"PCB {tc.MUX_T:g}".replace(".", ",")))
     return Suporte("sup_mux", "casco", s, ("mux",), cortes), fx
 
 
