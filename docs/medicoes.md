@@ -18,10 +18,12 @@ plano (`docs/plans/2026-12-15-modelo-3d.md`).
 | Peça | Medida | Antes no modelo | Na peça |
 | --- | --- | --- | --- |
 | KY-023 | comprimento da placa | 34 | 33,82 |
-| KY-023 | furos, centro a centro | 27 × 20 | 26,08 × 19,65 |
+| KY-023 | furos, centro a centro | 27 × 20 | 26,08 (lido duas vezes) × 19,65 |
 | KY-023 | Ø dos furos | 3,2 | 3,4 |
 | KY-023 | altura total, da face de baixo da placa ao topo da capa | 32 | 29,73 |
 | KY-023 | capa: Ø × altura | 27 × 18 | 26,08 × 17,54 |
+| KY-023 | corpo de metal: lado × altura acima da placa | 17,5 × 12 | 16,11 × 11,23 |
+| KY-023 | corpo com as partes pretas | 22 | 19,09 |
 | KY-040 | eixo: Ø e face chata | 6 e 4,5 | 6 e 4,5 |
 | KY-040 | placa; ponta do eixo acima dela; rosca | 1,6; 26,5; 7 | 1,55; 26,45 (28 da face de baixo); 7 |
 | OLED 1,3" | placa | 35,4 × 33,5 | 35,5 × 33,8 |
@@ -33,15 +35,17 @@ plano (`docs/plans/2026-12-15-modelo-3d.md`).
 | CD74HC4067 | placa | 40,5 × 17,6 × 1,6 | 40,53 × 17,78 × 0,94 |
 | Alto-falante 2030 | corpo; plugue | 30 × 20 × 6,8; tipo B suposto | 30,02 × 20,26 × 7,09; 2 fios (tipo B) |
 
-**Não imprimir a caixa nem a tampa (placas 2 e 3) antes destas três medidas do KY-023:** altura e largura do corpo de metal e
-distância entre os furos no lado maior.
+**KY-023, dúvida da capa fechada:**
 
-- **Altura do corpo de metal acima da placa (`ky023.BODY_H`, 12, da foto).** A base da capa ficou a 12,19 da face de
-  baixo da placa e o corpo do modelo vai até 13,6. A capa é oca, mas os cantos do corpo (17,5 de lado, 12,4 do centro)
-  passam 0,8 da parede de dentro suposta (11,5 de raio). Na peça isso não acontece: ou o corpo é mais baixo ou menor, ou
-  a parede da capa é mais fina, ou a altura total ou a da capa foi lida diferente.
-- **Furos no lado maior, 26,08.** É o mesmo número lido no Ø da capa e está 0,9 abaixo dos 27 de dois vendedores; o
-  lado menor só difere 0,35. Os postes da caixa saem dessa medida.
+- **Corpo dentro da capa.** Ele vai até 12,83 da face de baixo da placa e a capa começa em 12,19: entra 0,64. O canto fica a
+  11,39 do centro e a parede de dentro suposta, a 11,54: sobra 0,15 com o joystick parado. Com as cotas antigas, os cantos
+  entravam 0,8 na parede.
+- **Partes pretas.** Os 4,5 supostos não batiam: dariam 20,61. O modelo usa 2,98 (19,09 − 16,11), supondo uma só por eixo
+  (`ky023.POT_OUT`). Elas ficam sob a capa, a 1,59 dela.
+- **Furo da tampa.** Não depende dessas medidas, e sim da capa, da inclinação (`ky023.TILT`, 25°) e do pivô
+  (`ky023.PIVOT_Z`, 9), os dois de foto. A folga de projeto é 1,0. Com 30° ela cai para 0,4; com 35°, ou 30° e o pivô em 6, a
+  capa bate. **Conferir antes de imprimir a tampa:** com o joystick no fim do curso, a capa não pode passar de 14 do
+  centro entre 14 e 18 acima da face de baixo da placa (issue #59).
 
 ## Folgas escolhidas (placa de teste, 2027-01-01, em mm)
 
@@ -115,7 +119,7 @@ topo 18 acima da tampa).
 
 ## Cotas (paquímetro)
 
-A tabela sai do registro (`ok=False`), com 83 cotas, sem as 2 da USB-C fechadas em 2026-12-16, as 20 medidas e as folgas fechadas no teste em 2027-01-01. A porca do encoder (`knob.PORCA_T`, `knob.PORCA_S`) na seção do eixo.
+A tabela sai do registro (`ok=False`), com 81 cotas, sem as 2 da USB-C fechadas em 2026-12-16, as 22 medidas e as folgas fechadas no teste em 2027-01-01. A porca do encoder (`knob.PORCA_T`, `knob.PORCA_S`) na seção do eixo.
 
 - **Tolerância:** quanto a medida pode diferir do valor do modelo sem precisar mexer nele.
 - **Fontes de vendedor:** o que já foi procurado e não fechou está nas pendências do plano. Exemplos:
@@ -140,8 +144,6 @@ A tabela sai do registro (`ok=False`), com 83 cotas, sem as 2 da USB-C fechadas 
 | GY-PCM5102 | `pcm5102.JACK_H` | altura do corpo do jack acima da PCB | 5 mm | ± 0,3 | `hardware/cad/parts/gy_pcm5102.py` |
 | GY-PCM5102 | `pcm5102.SAIDA_FIOS` | saída L/G/R para o TDA1308: fios soldados nos terminais de trás do jack (pads de saída do módulo não conferidos) | 4 mm | ± 0,3 | `hardware/cad/parts/gy_pcm5102.py` |
 | KY-023 | `ky023.PCB_T` | espessura não publicada | 1,6 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
-| KY-023 | `ky023.BODY_H` | **medir primeiro:** corpo metálico acima da PCB (foto cotada); com a capa medida, não fecha (ver "Medidas feitas") | 12 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
-| KY-023 | `ky023.BODY_L` | corpo ≈17–18 quadrado | 17,5 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
 | KY-023 | `ky023.STEM_H` | haste 7 acima do corpo | 7 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
 | KY-023 | `ky023.STICK_CX` | eixo do stick em X | 18,5 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
 | KY-023 | `ky023.TILT` | inclinação máxima da haste (graus) — sem fonte | 25 ° | ± 2° | `hardware/cad/parts/ky023.py` |

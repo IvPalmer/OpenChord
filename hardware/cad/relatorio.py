@@ -111,7 +111,7 @@ def _caixa(cfg):
         "## Caixa", "",
         f"- Externo **{f(ix + 2 * mt.WALL)} × {f(iy + 2 * mt.WALL)} × {f(iz + mt.LID + mt.FLOOR)}** (L × P × A); cavidade "
         f"{f(ix)} × {f(iy)} × {f(iz)}.",
-        f"- Largura: joystick + 2,0 + bloco das teclas com a saída dos fios ({f(lay.placa_x[1] - lay.placa_x[0])}); a parede da direita vem da "
+        f"- Largura: joystick + {f(mt.VAO_JOYSTICK)} + bloco das teclas com a saída dos fios ({f(lay.placa_x[1] - lay.placa_x[0])}); a parede da direita vem da "
         f"RJ45, à direita da tecla 6 ({f(round(cfg.rj_gx, 2))} de lado da carcaça de baixo dela, 2,0 na diagonal), com a "
         f"DEV-KIT e as portas a {f(mt.GAP)} da parede.",
         f"- Fundo: torres da frente do bloco a 2,0 da parede; bloco de capas {f(lay.ymax)}; atrás dele, as torres de trás "

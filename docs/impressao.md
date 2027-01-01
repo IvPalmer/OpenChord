@@ -7,8 +7,8 @@ texturizada a 65 °C). Gerado por `hardware/cad/impressao/gerar_3mf.py` a partir
 | Placa | Peças | Cor (slot) | Tempo | PLA |
 | --- | --- | --- | --- | --- |
 | 1 | **Teste**: encaixes testados em 2027-01-01; falta o parafuso M2 | branco (4) | 1 h 10 | 23 g |
-| 2 | Caixa, **só depois de medir o KY-023** | branco (4) | 2 h 30 | 81 g |
-| 3 | Tampa, face para baixo, **só depois de medir o KY-023** | preto (3) | 1 h 10 | 29 g |
+| 2 | Caixa | branco (4) | 2 h 30 | 81 g |
+| 3 | Tampa, face para baixo | preto (3) | 1 h 10 | 29 g |
 | 4 | 4 capas da frente, 3 botões (HOLD, SOM, MODO) e os 8 suportes: travas da USB-C e carga, do PCM5102, do TDA1308 e da bateria (2), bandeja dos botões, moldura da tela, travessa do alto-falante | branco (4) | 56 min | 23 g |
 | 5 | Placa das chaves, 3 capas de trás, knob | preto (3) | 1 h 15 | 24 g |
 
@@ -45,9 +45,8 @@ Se algo não servir, mudar o parâmetro, rodar `build.py` e depois `impressao/ge
 
 ## Antes das placas 2 e 3
 
-**Não imprimir a caixa nem a tampa ainda.** Faltam três medidas do KY-023 (`docs/medicoes.md`): altura e largura do corpo de
-metal e distância entre os furos no lado maior. Elas mudam os postes da caixa e podem mudar o furo da tampa; depois delas,
-rodar `build.py` e `gerar_3mf.py` e tirar o aviso do nome das placas 2 e 3. Falta também o teste do parafuso M2.
+As três medidas que faltavam do KY-023 chegaram em 2027-01-01 e não mudaram a caixa nem a tampa. Falta o teste do parafuso M2
+e, para a tampa, conferir até onde a capa do joystick vai inclinada (`docs/medicoes.md`, "Medidas feitas").
 
 A caixa e a tampa têm furos para peças cujas medidas ainda não foram conferidas (`docs/medicoes.md`): DEV-KIT, OLED, KY-023,
 KY-040 e conectores. Medir com as peças na mão antes de gastar as quase 4 h.

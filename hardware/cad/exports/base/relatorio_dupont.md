@@ -25,7 +25,7 @@ Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabin
 - exclusão tda1308.fios_5v × quadro_teclas [quadro]: 19.4 mm³
 
 ## Peças (caixa envolvente na cavidade)
-- ky023: x[5.0, 31.3] y[4.5, 46.3] z[12.4, 42.1]
+- ky023: x[5.0, 31.0] y[4.5, 46.3] z[12.4, 42.1]
 - funcao_1: x[40.0, 55.0] y[84.4, 109.2] z[20.5, 32.9]
 - funcao_2: x[57.0, 72.0] y[84.4, 109.2] z[20.5, 32.9]
 - funcao_3: x[74.0, 89.0] y[84.4, 109.2] z[20.5, 32.9]

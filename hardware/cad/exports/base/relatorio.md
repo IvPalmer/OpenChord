@@ -12,7 +12,7 @@ Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabin
 ## Caixa
 
 - Externo **146,53 × 117,21 × 32,4** (L × P × A); cavidade 142,53 × 113,21 × 28,4.
-- Largura: joystick + 2,0 + bloco das teclas com a saída dos fios (95,66); a parede da direita vem da RJ45, à direita da tecla 6 (1,97 de lado da carcaça de baixo dela, 2,0 na diagonal), com a DEV-KIT e as portas a 0,5 da parede.
+- Largura: joystick + 2,21 + bloco das teclas com a saída dos fios (95,66); a parede da direita vem da RJ45, à direita da tecla 6 (1,97 de lado da carcaça de baixo dela, 2,0 na diagonal), com a DEV-KIT e as portas a 0,5 da parede.
 - Fundo: torres da frente do bloco a 2,0 da parede; bloco de capas 60,36; atrás dele, as torres de trás do bloco (Ø7,4, 2,0 de cada lado) e a fileira das funções com 4 de fiação até a parede.
 - Altura: base das chaves a 18,2 (0,35 acima do topo da RJ45, que fica ao lado da tecla 6, não embaixo), a chave MX e a capa: topo da tampa a 30,4 do chão interno.
 
@@ -133,11 +133,11 @@ Sem M2: DEV-KIT com furos Ø3,0 (para M2,5): o M2 passa com 0,5 de folga por lad
   - devkit_4 (x 115,53, y 106,05): 3,6 até `devkit.hdr40_plastico`
   - joystick_1 (x 8,18, y 16,37): 3,58 até `ky023.hdr_plastico`
   - joystick_2 (x 27,82, y 16,37): 3,58 até `ky023.hdr_plastico`
-  - joystick_3 (x 8,18, y 42,45): 3 até `ky023.corpo`
-  - joystick_4 (x 27,82, y 42,45): 3 até `ky023.corpo`
+  - joystick_3 (x 8,18, y 42,45): 3 até `ky023.tampa`
+  - joystick_4 (x 27,82, y 42,45): 3 até `ky023.tampa`
   - trava_usb_carga (x 18, y 49,1): 26,14 até `chave.corpo`
   - trava_pcm (x 39,65, y 53,19): 11,05 até `ky023.pcb`
-  - trava_tda (x 36,25, y 27,3): 5 até `ky023.pot_x`
+  - trava_tda (x 36,25, y 27,3): 5,25 até `ky023.pcb`
   - mux_1 (x 49,63, y 60,24): 5,98 até `devkit.botao`
   - mux_2 (x 49,63, y 95,77): 5,89 até `mux.cap100n`
   - trava_lipo_1 (x 60,63, y 9): 3 até `trava_lipo_1.corpo`
@@ -260,7 +260,7 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 - A lista inteira está na tabela gerada do plano (`docs/plans/2026-12-15-modelo-3d.md`).
 
 ## Peças (caixa envolvente na cavidade)
-- ky023: x[5.0, 31.3] y[4.5, 46.3] z[12.4, 42.1]
+- ky023: x[5.0, 31.0] y[4.5, 46.3] z[12.4, 42.1]
 - funcao_1: x[40.0, 55.0] y[84.4, 109.2] z[20.5, 32.9]
 - funcao_2: x[57.0, 72.0] y[84.4, 109.2] z[20.5, 32.9]
 - funcao_3: x[74.0, 89.0] y[84.4, 109.2] z[20.5, 32.9]
