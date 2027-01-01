@@ -23,6 +23,7 @@ S = Spec(
     "Knob do encoder (projeto nosso)",
     {
         "projeto": "parâmetro de projeto (escolha nossa)",
+        "teste": "peças de teste impressas na A1 em PLA, encaixadas à mão (2027-01-01)",
         "alps": "https://datasheet.lcsc.com/datasheet/pdf/b5d2b31b7daa069f75c307d922b65b36.pdf (ALPS EC11E15244G1: "
                 "'Travel of push-on switch 0.5mm', '0.5±0.3mm')",
     },
@@ -32,7 +33,7 @@ CURSO = S.d("CURSO_CLIQUE", 0.8, "alps", "curso do clique 0,5 ± 0,3 (máximo)")
 FOLGA_PORCA = S.d("FOLGA_PORCA", 1.5, "projeto", "da saia ao topo da porca: curso de até 0,8 + 0,7")
 PORCA_T = S.d("PORCA_T", 2.0, "projeto", "porca M7 × 0,75 da bucha: espessura (o datasheet não traz a porca)", ok=False)
 PORCA_S = S.d("PORCA_S", 9.0, "projeto", "porca M7: medida entre faces (idem)", ok=False)
-FOLGA_EIXO = S.d("FOLGA_EIXO", 0.1, "projeto", "folga por lado no furo em D (testar na impressora)", ok=False)
+FOLGA_EIXO = S.d("FOLGA_EIXO", 0.2, "teste", "folga por lado no furo em D: peça de 3 pontos, justa no eixo")
 FOLGA_PONTA = S.d("FOLGA_PONTA", 0.5, "projeto", "da ponta do eixo ao fundo do furo, e da bucha ao teto do rebaixo além do curso")
 TOPO = S.d("PAREDE_TOPO", 1.0, "projeto", "parede acima do fundo do furo")
 REBAIXO_D = S.d("REBAIXO_D", 9.0, "projeto", "Ø do rebaixo por baixo, sobre a bucha M7")

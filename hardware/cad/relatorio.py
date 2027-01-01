@@ -197,7 +197,7 @@ def _chave(cfg, pecas):
         "- Compra ainda não confirmada pelo operador.",
         "- **Do vendedor (Amazon B0FQYZDMXK, não verificado):** haste em cruz MX, linear, 3 pinos (sem pinos plásticos de "
         "fixação), POM, lente difusora para LED SMD, 50 ± 5 gf (60 gf no fim), curso total 3,5 ± 0,3, pré-curso 2,0 ± 0,5.",
-        f"- **Fixação:** placa de {f(tc.MX_PLACA_T)} com recorte de {f(tc.MX_RECORTE)}, o padrão MX (Cherry e Gateron). Os "
+        f"- **Fixação:** placa de {f(tc.MX_PLACA_T)} com recorte de {f(tc.MX_RECORTE)}, o da tira de teste impressa (padrão MX: 14,0). Os "
         "2 terminais recebem os fios direto; o pino central fica solto.",
         f"- **Fim do curso (medido nas capas do modelo):** a capa é desenhada para {f(tc.MX_CURSO)}; com {f(tc.CURSO)} ela "
         "para mais alto:", "",

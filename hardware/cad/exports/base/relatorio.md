@@ -49,7 +49,7 @@ Pelo recorte de cada controle: x da parede da esquerda, y da parede da frente, e
 
 - Compra ainda não confirmada pelo operador.
 - **Do vendedor (Amazon B0FQYZDMXK, não verificado):** haste em cruz MX, linear, 3 pinos (sem pinos plásticos de fixação), POM, lente difusora para LED SMD, 50 ± 5 gf (60 gf no fim), curso total 3,5 ± 0,3, pré-curso 2,0 ± 0,5.
-- **Fixação:** placa de 1,5 com recorte de 14, o padrão MX (Cherry e Gateron). Os 2 terminais recebem os fios direto; o pino central fica solto.
+- **Fixação:** placa de 1,5 com recorte de 14,2, o da tira de teste impressa (padrão MX: 14,0). Os 2 terminais recebem os fios direto; o pino central fica solto.
 - **Fim do curso (medido nas capas do modelo):** a capa é desenhada para 4; com 3,5 ela para mais alto:
 
 | Curso | Capa até a placa das chaves | Topo da frente acima da tampa | Topo de trás acima da tampa |

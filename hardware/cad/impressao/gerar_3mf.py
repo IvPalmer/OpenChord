@@ -153,8 +153,8 @@ def placas():
     pretas += [("knob do encoder", stl("knob_encoder"), FINA, PRETO, c - 30, c - 60, 0, None)]
     return [
         ("1 TESTE (imprima primeiro)", teste),
-        ("2 Caixa", [("caixa", casco, dict(CAIXA, **SUPORTE), BRANCO, c, c, 0, sup)]),
-        ("3 Tampa (face para baixo)", [("tampa", tampa, TAMPA, PRETO, c, c, 0, None)]),
+        ("2 Caixa (so depois de medir o KY-023)", [("caixa", casco, dict(CAIXA, **SUPORTE), BRANCO, c, c, 0, sup)]),
+        ("3 Tampa (so depois de medir o KY-023)", [("tampa", tampa, TAMPA, PRETO, c, c, 0, None)]),
         ("4 Capas da frente, botoes e suportes", brancas),
         ("5 Placa, capas de tras, knob", pretas),
     ]
