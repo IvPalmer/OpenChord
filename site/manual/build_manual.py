@@ -62,12 +62,40 @@ def figura(cena, alt, rotulos=(), cotas=(), preguica=True):
 from contorno import CONTORNO  # noqa: E402
 
 
+def tabela(cab, linhas, classe):
+    return (f'<div class="rolat"><table class="{classe}"><thead><tr>{"".join(f"<th>{t(c)}</th>" for c in cab)}</tr></thead><tbody>'
+            + ''.join('<tr>' + ''.join(f'<td>{t(c)}</td>' for c in l) + '</tr>' for l in linhas) + '</tbody></table></div>')
+
+
+def bancada():
+    """O teste na protoboard: a tabela de ligações sai de fios.BANCADA; o que fazer e o que esperar, de conteudo.BANCADA."""
+    trilha = {'3V3': ("trilha de 3,3 V", "3.3 V rail"), 'GND': ("trilha de GND", "GND rail")}
+
+    def destino(d):
+        if d in trilha:
+            return trilha[d]
+        peca, pino = d if isinstance(d, tuple) else (F.DEV, d)
+        if peca != F.DEV:
+            return tuple(f'{g(F.NOMES[peca])}, {pino}' for g in (F.pt, F.en))
+        onde = F.onde(F.DEV, pino)
+        return onde if pino == 'SPK' else (f'pino {pino}: {onde[0].removeprefix("pino ")}', f'pin {pino}: {onde[1].removeprefix("pin ")}')
+    h = ''
+    for titulo, texto, grupo, so_teste, testes in C.BANCADA:
+        lig = [(F.NOMES[a], F.onde(a, b), destino(d)) for a, b, d in F.BANCADA[grupo]]
+        lig += [(n, tuple(x), destino(d)) for n, d, x in so_teste]
+        h += (f'<h4>{t(titulo)}</h4>{t(texto, "p")}' + tabela((("Peça", "Part"), ("Pino da peça", "Part pin"), ("Onde vai", "Goes to")), lig, 'lig')
+              + tabela((("Faça", "Do"), ("Deve acontecer", "Should happen"), ("Se falhar", "If it fails")), testes, 'testes'))
+    return f'<div class="banc">{h}<h4>{t(C.BANCADA_FORA[0])}</h4>{t(C.BANCADA_FORA[1], "p")}</div>'
+
+
 def extra(k):
     if k == 'comandos':
         return '<pre><code>make toolchains\nmake esp\nmake flash PORT=/dev/cu.usbmodemXXXX</code></pre>'
     if k == 'impressao':
         li = ''.join(f'<tr><th>{t(n)}</th><td>{a}</td><td>{g}</td></tr>' for n, a, g in C.PLACAS)
         return f'<table><thead><tr><th>{t(("placa de impressão", "print plate"))}</th><th>{t(("tempo", "time"))}</th><th>PLA</th></tr></thead><tbody>{li}</tbody></table><p class="miudo">{t(("Tempos do fatiador para a Bambu Lab A1.", "Slicer estimates for a Bambu Lab A1."))}</p>'
+    if k == 'bancada':
+        return bancada()
     if k == 'medicoes':
         li = ''.join(f'<li><label><input type="checkbox" data-k="m{i}"><span>{t(a)}</span><em>{t(b)}</em></label></li>' for i, (a, b) in enumerate(C.MEDICOES))
         return f'<ul class="conf">{li}</ul><p class="miudo">{t(("Um apito curto que para sozinho é capacitor carregando; curto é o apito que continua.", "A brief beep that stops is a capacitor charging; a short keeps beeping."))}</p>'
@@ -121,7 +149,7 @@ def passo(i, p):
     img = f'<div class="img">{figura(p["cena"], p["t"], p["l"])}{leg}{det}</div>' if p['cena'] else ''
     return (f'<article id="{p["id"]}" class="passo{"" if img else " sem-img"}"><header><span class="num">{i}</span><h3>{t(p["t"])}</h3></header>{img}'
             f'<div class="txt">{"".join(t(x, "p") for x in p["x"])}{extra(ex)}{av}'
-            f'<p><a class="acao" href="passo-a-passo.html#{p["id"]}">{t(("Ver este passo animado", "Watch this step animated"))}</a></p>'
+            + ('' if p.get('so_manual') else f'<p><a class="acao" href="passo-a-passo.html#{p["id"]}">{t(("Ver este passo animado", "Watch this step animated"))}</a></p>') +
             f'<label class="feito"><input type="checkbox" data-k="{p["id"]}"><span>{t(("Passo feito", "Step done"))}</span></label></div>{fora}</article>')
 
 

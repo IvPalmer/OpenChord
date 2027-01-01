@@ -53,7 +53,7 @@ plano (`docs/plans/2026-12-15-modelo-3d.md`).
 | OLED 1,3" | Funciona em 3,3 V | ligar o VCC no 3V3 (pino 1) e rodar o teste de tela; medir o VDD no módulo | acende; VDD ≥ 3,0 V | SH1106: VDD1 de 1,65 a 3,5 V e VDD2 de 3,0 a 4,2 V (datasheet V2.2). O regulador do módulo, se houver, tira um pouco. |
 | OLED 1,3" | Controlador | olhar a serigrafia e testar o driver | SH1106 | Alguns módulos de 1,3" trazem SSD1306. |
 | Alto-falante do kit | Variante | contar os pinos do conector e medir a espessura | **feito em 2027-01-01:** 2 fios e 7,09, é o tipo B | A placa usa um conector MX1.25 de 2 pinos. |
-| Multiplexador + GPIO20 | Leitura das teclas só com o pull-up interno | multiplexador ligado à DEV-KIT e uma chave num canal; ver a leitura no painel serial | solta acima de 2730, apertada abaixo de 1365, sem oscilar | Nunca testado em hardware. Se oscilar: um 10 kΩ junto do multiplexador e a bateria em outro pino. |
+| Multiplexador + GPIO20 | Leitura das teclas só com o pull-up interno | etapa "Teste na protoboard" do manual (parte 2a), pelo som e pela tela: a serial não mostra a leitura crua | um acorde por aperto, sem repetir nem falhar (solta acima de 2730, apertada abaixo de 1365) | Nunca testado em hardware. Se oscilar: um 10 kΩ junto do multiplexador e a bateria em outro pino. |
 
 ## Eixo do encoder (antes de imprimir o knob e a tampa)
 

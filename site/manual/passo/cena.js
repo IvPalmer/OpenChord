@@ -320,7 +320,7 @@ let atual = null, idiomaVisto = '';
 const lupas = [...document.querySelectorAll('.lupa')], arteAtual = ['', ''];
 function escrever(c) {
   atual = c; idiomaVisto = raiz.lang; const n = PASSOS.indexOf(c.passo);
-  $('#num').textContent = n + 1; $('#titulo').textContent = L(R.passos[c.passo]); $('#texto').textContent = L(c.tx); $('#texto').classList.toggle('aviso', !!c.aviso); $('#painel').classList.toggle('abre', !!c.titulo);
+  $('#num').textContent = R.num[c.passo]; $('#titulo').textContent = L(R.passos[c.passo]); $('#texto').textContent = L(c.tx); $('#texto').classList.toggle('aviso', !!c.aviso); $('#painel').classList.toggle('abre', !!c.titulo);
   $('#ler').href = 'manual.html#' + c.passo;
   const doPasso = cenas.filter(x => x.passo === c.passo); $('#conta').textContent = `${en() ? 'scene' : 'cena'} ${doPasso.indexOf(c) + 1}/${doPasso.length}` + (c.solda ? ` · ${en() ? 'solder joint' : 'solda'} ${c.solda}/${soldas.length}` : '');
   const f = c.fio === undefined ? null : R.fios[c.fio]; $('#ficha').hidden = !f;
@@ -378,7 +378,7 @@ const irCena = k => { history.pushState(null, '', '#' + cenas[k].passo); fecharG
 function listar() {
   if (!geral) return; const a = en(), raizG = $('#geral'), t = (pt, i) => a ? i : pt, filhos = [];
   const linha = (n, nome, dir, clique, cls = '') => el('button', { type: 'button', className: 'item ' + cls, onclick: clique }, n, el('span', { textContent: nome }), el('small', { textContent: dir }));
-  const num = n => el('b', { textContent: n }), linhaEtapa = (id, clique, dir = '') => linha(num(PASSOS.indexOf(id) + 1), L(R.passos[id]), dir, clique), linhaPeca = (p, q) => { const x = linha(num((q ?? p.qtd) + '×'), L(p.nome), '', () => escolher({ peca: p })); x.onpointerenter = e => { if (e.pointerType === 'mouse') { sobre = p; sujo = true; } }; x.onpointerleave = () => { sobre = null; sujo = true; }; return x; };
+  const num = n => el('b', { textContent: n }), linhaEtapa = (id, clique, dir = '') => linha(num(R.num[id]), L(R.passos[id]), dir, clique), linhaPeca = (p, q) => { const x = linha(num((q ?? p.qtd) + '×'), L(p.nome), '', () => escolher({ peca: p })); x.onpointerenter = e => { if (e.pointerType === 'mouse') { sobre = p; sujo = true; } }; x.onpointerleave = () => { sobre = null; sujo = true; }; return x; };
   const dica = x => el('p', { textContent: x }), h2 = x => el('h2', { textContent: x });
   if (!sel) {
     const meio = alvo > 1 && alvo < TOTAL - 1, m = `${Math.floor(alvo / 60)}:${String(Math.floor(alvo % 60)).padStart(2, '0')}`;
@@ -392,7 +392,7 @@ function listar() {
     filhos.push(el('button', { type: 'button', id: 'voltar', textContent: t('← Visão geral', '← Overview'), onclick: () => escolher(null) }));
     if (sel.etapa) {
       const id = sel.etapa, cs = cenas.filter(c => c.passo === id), s = cs.reduce((x, c) => x + c.d, 0), ps = pecasDa(id);
-      filhos.push(el('h1', { textContent: `${PASSOS.indexOf(id) + 1}. ${L(R.passos[id])}` }), el('p', { className: 'conta', textContent: `${cs.length} ${t('cenas', 'scenes')} · ${s < 60 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min'}` }),
+      filhos.push(el('h1', { textContent: `${R.num[id]}. ${L(R.passos[id])}` }), el('p', { className: 'conta', textContent: `${cs.length} ${t('cenas', 'scenes')} · ${s < 60 ? Math.round(s) + ' s' : Math.round(s / 60) + ' min'}` }),
         el('button', { type: 'button', className: 'acao', textContent: t('Ver a animação', 'Watch the animation'), onclick: () => irCena(cs[0].i) }), el('a', { href: 'manual.html#' + id, textContent: t('Ler no manual', 'Read in the manual') }));
       if (ps.length) filhos.push(h2(t('Peças desta etapa', 'Parts in this step')), ...ps.map(p => linhaPeca(p, quantas(p, id))));
     } else {

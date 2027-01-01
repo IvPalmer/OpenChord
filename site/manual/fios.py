@@ -126,6 +126,25 @@ GRUPOS = {
         (FALANTE, "plugue", DEV, 'SPK', 'cz', 0, None, None)],
 }
 
+# A bancada, antes de soldar: (peça, terminal, destino). Destino: pino da DEV-KIT, '3V3' ou 'GND' (as duas trilhas da
+# protoboard, alimentadas pelos pinos de TRILHAS), ou (peça, terminal). `conferir()` exige a mesma ligação do aparelho pronto.
+TRILHAS = {'3V3': 1, 'GND': 6}
+BANCADA = {
+    'solta': [
+        (TELA, "VDD", '3V3'), (TELA, "GND", 'GND'), (TELA, "SCK", 5), (TELA, "SDA", 3),
+        (ENC, "+", '3V3'), (ENC, "GND", 'GND'), (ENC, "CLK", 37), (ENC, "DT", 33), (ENC, "SW", 7),
+        (HOLD, "VCC", '3V3'), (HOLD, "GND", 'GND'), (HOLD, "OUT", 19),
+        (SOM, "VCC", '3V3'), (SOM, "GND", 'GND'), (SOM, "OUT", 18),
+        (MODO, "VCC", '3V3'), (MODO, "GND", 'GND'), (MODO, "OUT", 16),
+        (JOY, "+5V", '3V3'), (JOY, "GND", 'GND'), (JOY, "VRx", 11), (JOY, "VRy", 12),
+        (FALANTE, "plugue", 'SPK')],
+    'mux': [
+        (MUX, "VCC", '3V3'), (MUX, "GND", 'GND'), (MUX, "EN", 'GND'), (MUX, "SIG", 13),
+        (MUX, "S0", 23), (MUX, "S1", 22), (MUX, "S2", 24), (MUX, "S3", 21), (JOY, "SW", (MUX, "C15"))],
+    'pcm': [
+        (PCM, "VIN", 4), (PCM, "GND", 'GND'), (PCM, "SCK", 'GND'), (PCM, "BCK", 26), (PCM, "DIN", 27), (PCM, "LCK", 29)],
+}
+
 # O bloco das teclas: letra, nome, cor, traçados (x, y) na cavidade, visto por cima.
 RES = [((43.1, 11.5), (55.1, 11.5)), ((43.1, 16.6), (55.1, 16.6)), ((65.0, 13.4), (77.0, 13.4)), ((83.8, 13.4), (104.3, 13.4))]  # 100 kΩ, 100 kΩ, 10 Ω, 33 Ω: pontas nos berços
 CHAVES = [((44.32, 31.2), (50.67, 33.74)), ((55.75, 64.23), (49.4, 61.69)), ((67.18, 31.2), (73.53, 33.74)), ((84.96, 64.23), (78.61, 61.69)),
@@ -227,6 +246,30 @@ def conferir():
     for p, g in HEADER.items():  # o que está impresso na placa, lido da foto, contra a tabela do fabricante
         if escrito(p) != serig.get(g, g.replace('GPIO', '')):
             erros.append(f'pino {p}: impresso {escrito(p)}, tabela {g}')
+    return erros + conferir_bancada()
+
+
+def conferir_bancada():
+    """Cada ligação da protoboard é a mesma do aparelho pronto: o sinal no mesmo pino, a alimentação na mesma tensão."""
+    rede = {}  # união dos terminais ligados por fio (não por resistor ou capacitor)
+
+    def raiz(x):
+        while rede.setdefault(x, x) != x:
+            x = rede[x]
+        return x
+    for _, f in TODOS:
+        if not f[7]:
+            rede[raiz(f[:2])] = raiz(f[2:4])
+    erros = [f'bancada: o pino {p} não é {v}' for v, p in TRILHAS.items() if HEADER[p] != v]
+    vistos = set()
+    for g, l in BANCADA.items():
+        for peca, p, d in l:
+            if (peca, p) in vistos:
+                erros.append(f'bancada {g}: {peca} {p} repetido')
+            vistos.add((peca, p))
+            alvos = [(DEV, n) for n, v in HEADER.items() if v == d] if d in TRILHAS else [d if isinstance(d, tuple) else (DEV, d)]
+            if raiz((peca, p)) not in {raiz(x) for x in alvos}:
+                erros.append(f'bancada {g}: {peca} {p} não vai a {d} no aparelho')
     return erros
 
 
