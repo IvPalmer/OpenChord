@@ -36,6 +36,11 @@ Os pontinhos em relevo dizem a folga: 1, 2 ou 3.
   o suporte antes.
 - **Capas inteiras:** pôr na chave e apertar no canto; não pode inclinar a ponto de prender.
 
+**O 3MF é anterior às medidas de 2027-01-01.** A placa 1 (teste) continua valendo: as peças de encaixe são as mesmas, e os
+recortes de torre só mudam em sobras da caixa em volta delas. Caixa, tampa, moldura da tela, travessa do alto-falante, knob e
+trava da USB-C mudaram: antes de imprimir as placas delas, conferir as duas medidas do joystick (`docs/medicoes.md`) e
+rodar `impressao/gerar_3mf.py` de novo.
+
 Se alguma folga diferente de 1 ponto ficar melhor, mudar o parâmetro, rodar `build.py` e depois `impressao/gerar_3mf.py`.
 
 ## Antes das placas 2 e 3

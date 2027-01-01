@@ -14,15 +14,16 @@ SCD = Spec(
     "mhcd42",
     "MH-CD42 (carga + boost 5 V, SmartKits SK6100)",
     {
+        "medido": "peça na mão, paquímetro (2027-01-01)",
         "sk6100": "https://www.smartkits.com.br (Módulo carregador MH-CD42, SK6100): 25 × 16 × 4 mm",
         "doneland": "https://done.land/components/power/powersupplies/battery/chargers/charge-discharge/ip5306/mh-cd42/",
         "foto": "fotos da listagem SK6100 (escala pelo comprimento de 25)",
     },
 )
-CD_L = SCD.d("PCB_L", 25.0, "sk6100", "25 × 16 (três fontes)")
-CD_W = SCD.d("PCB_W", 16.0, "sk6100", "idem")
+CD_L = SCD.d("PCB_L", 25.08, "medido", "comprimento")
+CD_W = SCD.d("PCB_W", 16.3, "medido", "largura")
 CD_H = SCD.d("TOTAL_H", 4.0, "sk6100", "altura total com componentes")
-CD_T = SCD.d("PCB_T", 1.2, "foto", "espessura não publicada", ok=False)
+CD_T = SCD.d("PCB_T", 1.58, "medido", "espessura da placa")
 CD_PAD_X = SCD.d("PAD_X", 1.8, "foto", "6 pads na aresta curta, a ≈1,8 da borda", ok=False)
 CD_BTN_X = SCD.d("BTN_X", 20.0, "foto", "botão lateral na aresta +Y, centro X≈20, sai ≈1", ok=False)
 

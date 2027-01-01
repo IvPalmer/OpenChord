@@ -1,7 +1,7 @@
 # Base: v2l (7 teclas MX Redragon, folga de 1,5 a 2,0, fixação M2)
 
-Externo: 146.78 × 116.91 × 32.40 mm (sem capas/joystick acima da tampa)
-Cavidade: 142.78 × 112.91 × 28.40 mm; fiação: solda
+Externo: 146.53 × 117.21 × 32.40 mm (sem capas/joystick acima da tampa)
+Cavidade: 142.53 × 113.21 × 28.40 mm; fiação: solda
 
 Ponto mais alto (controle acima da tampa): 50.4 mm do fundo externo
 
@@ -11,7 +11,7 @@ Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabin
 
 ## Caixa
 
-- Externo **146,78 × 116,91 × 32,4** (L × P × A); cavidade 142,78 × 112,91 × 28,4.
+- Externo **146,53 × 117,21 × 32,4** (L × P × A); cavidade 142,53 × 113,21 × 28,4.
 - Largura: joystick + 2,0 + bloco das teclas com a saída dos fios (95,66); a parede da direita vem da RJ45, à direita da tecla 6 (1,97 de lado da carcaça de baixo dela, 2,0 na diagonal), com a DEV-KIT e as portas a 0,5 da parede.
 - Fundo: torres da frente do bloco a 2,0 da parede; bloco de capas 60,36; atrás dele, as torres de trás do bloco (Ø7,4, 2,0 de cada lado) e a fileira das funções com 4 de fiação até a parede.
 - Altura: base das chaves a 18,2 (0,35 acima do topo da RJ45, que fica ao lado da tecla 6, não embaixo), a chave MX e a capa: topo da tampa a 30,4 do chão interno.
@@ -20,13 +20,13 @@ Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabin
 
 | Grau | Capa (L × P) | Haste (x, y) | Giro da chave | Topo acima da tampa |
 | --- | --- | --- | --- | --- |
-| 1 | 22,26 × 34,53 | 48,13, 28,66 | 0° | 5,5 |
-| 2 | 32,42 × 25,23 | 53,21, 59,15 | 0° | 4,5 |
-| 3 | 22,26 × 34,53 | 70,99, 28,66 | 0° | 5,5 |
-| 4 | 24,8 × 25,23 | 82,42, 59,15 | 0° | 4,5 |
-| 5 | 22,26 × 34,53 | 93,85, 28,66 | 0° | 5,5 |
-| 6 | 32,42 × 25,23 | 111,63, 59,15 | 90° | 4,5 |
-| 7 | 22,26 × 34,53 | 116,71, 28,66 | 0° | 5,5 |
+| 1 | 22,26 × 34,53 | 47,88, 28,66 | 0° | 5,5 |
+| 2 | 32,42 × 25,23 | 52,96, 59,15 | 0° | 4,5 |
+| 3 | 22,26 × 34,53 | 70,74, 28,66 | 0° | 5,5 |
+| 4 | 24,8 × 25,23 | 82,17, 59,15 | 0° | 4,5 |
+| 5 | 22,26 × 34,53 | 93,6, 28,66 | 0° | 5,5 |
+| 6 | 32,42 × 25,23 | 111,38, 59,15 | 90° | 4,5 |
+| 7 | 22,26 × 34,53 | 116,46, 28,66 | 0° | 5,5 |
 
 - **Grade:** passo de 22,86 (1,2u) entre as hastes da frente; 30,48 entre as fileiras. A 2 e a 6 têm a haste no centro da capa.
 - **Canto até a haste:** 20,54 na capa da frente e nas de trás largas, abaixo do de uma 2u comum (20,73), onde a Cherry põe nivelador: 99,1 %. **Risco:** imprimir uma capa da frente e uma de trás larga e apertar no canto antes das 7.
@@ -37,13 +37,13 @@ Interferência entre peças, exclusões (plugues, cabos, canais de fios) e gabin
 
 Pelo recorte de cada controle: x da parede da esquerda, y da parede da frente, em mm (as mesmas da lista de peças). O teste `firmware/tests/alinhamento.py` compara o desenho do simulador com estes centros.
 
-- furo ky023: centro x 18.00 y 31.00; furo Ø 31.57 (joystick)
+- furo ky023: centro x 18.00 y 31.00; furo Ø 28.36 (joystick)
 - furo ky040: centro x 18.00 y 58.05; furo Ø 7.50 (encoder)
-- furo alto_falante: centro x 18.40 y 85.55; grade 13.60 × 22.60 (alto-falante (grade))
-- furo funcao_1: centro x 47.50 y 91.91; janela 13.50 × 13.50 (botão cinza)
-- furo funcao_2: centro x 64.50 y 91.91; janela 13.50 × 13.50 (botão amarelo)
-- furo funcao_3: centro x 81.50 y 91.91; janela 13.50 × 13.50 (botão vermelho)
-- furo oled: centro x 115.50 y 91.91; janela 33.02 × 18.30 (janela do OLED)
+- furo alto_falante: centro x 18.53 y 85.56; grade 13.60 × 22.60 (alto-falante (grade))
+- furo funcao_1: centro x 47.50 y 92.21; janela 13.50 × 13.50 (botão cinza)
+- furo funcao_2: centro x 64.50 y 92.21; janela 13.50 × 13.50 (botão amarelo)
+- furo funcao_3: centro x 81.50 y 92.21; janela 13.50 × 13.50 (botão vermelho)
+- furo oled: centro x 115.25 y 92.21; janela 33.02 × 18.30 (janela do OLED)
 
 ## Chave: Redragon Tiger A118L-PC
 
@@ -85,7 +85,7 @@ A tabela só olha as peças; do casco, só a torre suspensa passa sobre um conec
 ## Torres e parafusos
 
 - **Tampa:** 4 M2 de cima, nos cantos, com o centro a 4,5 das paredes de dentro, direto no plástico das torres do casco.
-- **Torre suspensa (canto 4, x 138,28, y 108,41):** o canto fica sobre a USB-A de trás e o canto da DEV-KIT. Uma torre do fundo ali, a 2,0 das USB-A e do canto da PCB, pediria 119,31 de fundo na cavidade (+6,4). A torre é só a parte de cima: a torre Ø7 e o quadrante até as duas paredes, de z 22,76 a 26,2 (3,44), fundida nelas. A face de baixo fica 1,58 acima de `moldura_oled.corpo` (topo das USB-A em z 20,76).
+- **Torre suspensa (canto 4, x 138,03, y 108,71):** o canto fica sobre a USB-A de trás e o canto da DEV-KIT. Uma torre do fundo ali, a 2,0 das USB-A e do canto da PCB, pediria 119,31 de fundo na cavidade (+6,1). A torre é só a parte de cima: a torre Ø7 e o quadrante até as duas paredes, de z 22,76 a 26,2 (3,44), fundida nelas. A face de baixo fica 1,53 acima de `moldura_oled.corpo` (topo das USB-A em z 20,76).
   - Furo-piloto passante. Parafuso **M2 × 6**: 2,7 de rosca no plástico, a ponta 0,44 acima da face de baixo da torre: não sai dela. Um M2 × 8 desceria a 0,44 das USB-A.
   - Imprimir com suporte só embaixo dela (balanço de 8 × 8 preso em duas paredes; o fundo da caixa fica livre ali). Não cabe rampa de 45°: logo abaixo estão a USB-A e a abertura dela na parede.
 - **Bloco:** 4 torres Ø7,4 na tampa: 2 na frente (x 18,5 e 72,3 do bloco) e 2 atrás (x 24 e 44, à direita da descida dos fios e à esquerda da OLED); M2 × 10 de baixo, pelos espaçadores da placa das chaves.
@@ -105,7 +105,7 @@ Parafuso M2 cabeça panela Phillips (cabeça Ø4 × 1,6), autoatarraxante para p
 | M2 × 6 | 1 | trava do USB-C e do MH-CD42 | de cima | trava 2,4 + folga 0,2 | 3,1 | M2 × 8 |
 | M2 × 6 | 1 | trava do PCM5102 | de cima | trava 2,4 + folga 0,2 | 3,1 | M2 × 8 |
 | M2 × 6 | 1 | trava do TDA1308 (furo alongado) | de cima | trava 2,4 + folga 0,2 | 3,1 | M2 × 8 |
-| M2 × 6 | 2 | multiplexador no poste (furo alongado) | de cima | PCB 1,6 | 4,1 | M2 × 6 |
+| M2 × 6 | 2 | multiplexador no poste (furo alongado) | de cima | PCB 0,94 | 4,76 | M2 × 6 |
 | M2 × 8 | 2 | trava da LiPo | de cima | trava 2,4 | 5,3 | M2 × 12 |
 | M2 × 8 | 4 | bandeja das funções na torre da tampa | de baixo | bandeja 3 | 4,7 | M2 × 10 |
 | M2 × 6 | 2 | moldura do OLED na torre da tampa | de baixo | moldura 3 | 2,7 | M2 × 6 |
@@ -119,37 +119,37 @@ Sem M2: DEV-KIT com furos Ø3,0 (para M2,5): o M2 passa com 0,5 de folga por lad
 
 - **Soldas nos terminais das chaves:** a 4,63 do plástico impresso mais próximo.
 - **Chave de fenda** (do eixo do parafuso até o que está mais perto no caminho; cantos com a tampa fechada, DEV-KIT com a tampa aberta, bloco com a tampa de cabeça para baixo):
-  - canto_1 (x 4,5, y 4,5): 16,46 até `ky023.tampa`
-  - canto_2 (x 138,28, y 4,5): 13,19 até `tecla_7.capa`
-  - canto_3 (x 4,5, y 108,41): 37,45 até `funcao_1.capa`
-  - canto_4 (x 138,28, y 108,41): 38,51 até `tecla_6.capa`
-  - bloco_1 (x 55,5, y 5,7): 27,35 até `chaves_teclas.terminal`
-  - bloco_2 (x 109,3, y 5,7): 25,26 até `chaves_teclas.terminal`
-  - bloco_3 (x 61, y 77,46): 13,74 até `chaves_teclas.terminal`
-  - bloco_4 (x 81, y 77,46): 13,31 até `chaves_teclas.terminal`
-  - devkit_1 (x 57,78, y 57,05): 3,54 até `devkit.usbc_uart`
-  - devkit_2 (x 115,78, y 57,05): 3,46 até `devkit.poe_plastico`
-  - devkit_3 (x 57,78, y 106,05): 3,6 até `devkit.hdr40_plastico`
-  - devkit_4 (x 115,78, y 106,05): 3,6 até `devkit.hdr40_plastico`
-  - joystick_1 (x 8, y 16): 3,68 até `ky023.hdr_plastico`
-  - joystick_2 (x 28, y 16): 3,68 até `ky023.hdr_plastico`
-  - joystick_3 (x 8, y 43): 3 até `ky023.tampa`
-  - joystick_4 (x 28, y 43): 3 até `ky023.tampa`
-  - trava_usb_carga (x 18, y 49,1): 25,84 até `chave.corpo`
-  - trava_pcm (x 39,9, y 52,45): 10,71 até `ky023.pcb`
-  - trava_tda (x 36,5, y 27,3): 5,25 até `ky023.pot_x`
-  - mux_1 (x 49,58, y 59,5): 6,74 até `devkit.botao`
-  - mux_2 (x 49,58, y 95): 5,8 até `mux.cap100n`
-  - trava_lipo_1 (x 60,88, y 9): 3 até `trava_lipo_1.corpo`
-  - trava_lipo_2 (x 139,53, y 30): 3 até `trava_lipo_2.corpo`
-  - bandeja_1 (x 55,3, y 107,26): 42,54 até `chaves_teclas.terminal`
-  - bandeja_2 (x 72,3, y 107,26): 44,36 até `chaves_teclas.terminal`
-  - bandeja_3 (x 34,65, y 86,11): 28,03 até `chaves_teclas.terminal`
-  - bandeja_4 (x 92,95, y 86,11): 22,8 até `chaves_teclas.terminal`
-  - moldura_1 (x 93,75, y 97,21): 4,8 até `bandeja_funcoes.corpo`
-  - moldura_2 (x 137,25, y 69,46): 8,29 até `quadro_teclas.quadro`
-  - travessa_1 (x 4,15, y 95,55): 40,03 até `quadro_teclas.quadro`
-  - travessa_2 (x 32,65, y 95,55): 23,76 até `quadro_teclas.quadro`
+  - canto_1 (x 4,5, y 4,5): 17,33 até `ky023.tampa`
+  - canto_2 (x 138,03, y 4,5): 13,19 até `tecla_7.capa`
+  - canto_3 (x 4,5, y 108,71): 37,45 até `funcao_1.capa`
+  - canto_4 (x 138,03, y 108,71): 38,8 até `tecla_6.capa`
+  - bloco_1 (x 55,25, y 5,7): 27,35 até `chaves_teclas.terminal`
+  - bloco_2 (x 109,05, y 5,7): 25,26 até `chaves_teclas.terminal`
+  - bloco_3 (x 60,75, y 77,46): 13,74 até `chaves_teclas.terminal`
+  - bloco_4 (x 80,75, y 77,46): 13,31 até `chaves_teclas.terminal`
+  - devkit_1 (x 57,53, y 57,05): 3,54 até `devkit.usbc_uart`
+  - devkit_2 (x 115,53, y 57,05): 3,46 até `devkit.poe_plastico`
+  - devkit_3 (x 57,53, y 106,05): 3,6 até `devkit.hdr40_plastico`
+  - devkit_4 (x 115,53, y 106,05): 3,6 até `devkit.hdr40_plastico`
+  - joystick_1 (x 8,18, y 16,37): 3,58 até `ky023.hdr_plastico`
+  - joystick_2 (x 27,82, y 16,37): 3,58 até `ky023.hdr_plastico`
+  - joystick_3 (x 8,18, y 42,45): 3 até `ky023.corpo`
+  - joystick_4 (x 27,82, y 42,45): 3 até `ky023.corpo`
+  - trava_usb_carga (x 18, y 49,1): 26,14 até `chave.corpo`
+  - trava_pcm (x 39,65, y 53,19): 11,05 até `ky023.pcb`
+  - trava_tda (x 36,25, y 27,3): 5 até `ky023.pot_x`
+  - mux_1 (x 49,63, y 60,24): 5,98 até `devkit.botao`
+  - mux_2 (x 49,63, y 95,77): 5,89 até `mux.cap100n`
+  - trava_lipo_1 (x 60,63, y 9): 3 até `trava_lipo_1.corpo`
+  - trava_lipo_2 (x 139,28, y 30): 3 até `trava_lipo_2.corpo`
+  - bandeja_1 (x 55,3, y 107,56): 42,84 até `chaves_teclas.terminal`
+  - bandeja_2 (x 72,3, y 107,56): 44,58 até `chaves_teclas.terminal`
+  - bandeja_3 (x 34,65, y 86,41): 28,16 até `chaves_teclas.terminal`
+  - bandeja_4 (x 92,95, y 86,41): 23,17 até `chaves_teclas.terminal`
+  - moldura_1 (x 93,45, y 97,36): 4,5 até `bandeja_funcoes.corpo`
+  - moldura_2 (x 137,05, y 69,46): 8,34 até `quadro_teclas.quadro`
+  - travessa_1 (x 4,15, y 95,57): 39,88 até `quadro_teclas.quadro`
+  - travessa_2 (x 32,91, y 95,57): 23,76 até `quadro_teclas.quadro`
 
 ## Folgas entre corpos
 
@@ -160,39 +160,42 @@ Mínima 1,5, alvo 2,0; medida sólido a sólido (OCCT), em repouso e com as tecl
 | capa × capa e capa × poço da tampa (18 pares) | 0,6 | vão de 0,6 entre capas: o arranjo do bloco |
 | `travessa_som.corpo` × `paredes.paredes` | 0,45 | suporte impresso, parado: mínima 0,4 |
 | `paredes.paredes` × `torres_travessa.torre` | 0,45 | suporte impresso, parado: mínima 0,4 |
-| `pcm5102.pcb` × `sup_joystick.suporte` | 0,7 | suporte impresso, parado: mínima 0,4 |
+| `pcm5102.pcb` × `sup_joystick.suporte` | 0,62 | suporte impresso, parado: mínima 0,4 |
+| `funcao_3.capa` × `torres_moldura.torre` | 0,78 | suporte impresso, parado: mínima 0,4 |
+| `oled.pcb` × `torres_bandeja.torre` | 0,85 | suporte impresso, parado: mínima 0,4 |
+| `moldura_oled.corpo` × `torres_bandeja.torre` | 0,85 | suporte impresso, parado: mínima 0,4 |
 | `mhcd42.pcb` × `sup_usb.suporte` | 0,9 | suporte impresso, parado: mínima 0,4 |
-| `funcao_3.capa` × `torres_moldura.torre` | 1,09 | suporte impresso, parado: mínima 0,4 |
-| `oled.pcb` × `torres_bandeja.torre` | 1,15 | suporte impresso, parado: mínima 0,4 |
-| `moldura_oled.corpo` × `torres_bandeja.torre` | 1,15 | suporte impresso, parado: mínima 0,4 |
-| `quadro_teclas.quadro` × `moldura_oled.corpo` | 1,16 | suporte impresso, parado: mínima 0,4 |
+| `bandeja_funcoes.corpo` × `moldura_oled.corpo` | 0,94 | suporte impresso, parado: mínima 0,4 |
 | `mhcd42.pcb` × `paredes.paredes` | 1,19 | suporte impresso, parado: mínima 0,4 |
 | `pcm5102.pcb` × `trava_tda.corpo` | 1,2 | suporte impresso, parado: mínima 0,4 |
 | `pcm5102.pcb` × `sup_tda.suporte` | 1,2 | suporte impresso, parado: mínima 0,4 |
-| `bandeja_funcoes.corpo` × `moldura_oled.corpo` | 1,21 | suporte impresso, parado: mínima 0,4 |
+| `quadro_teclas.quadro` × `moldura_oled.corpo` | 1,21 | suporte impresso, parado: mínima 0,4 |
+| `moldura_oled.corpo` × `sup_funcoes.suporte` | 1,26 | suporte impresso, parado: mínima 0,4 |
+| `devkit.pcb` × `sup_mux.suporte` | 1,3 | suporte impresso, parado: mínima 0,4 |
 | `mux.mux_pcb` × `trava_pcm.corpo` | 1,35 | suporte impresso, parado: mínima 0,4 |
 | `mux.mux_pcb` × `sup_pcm.suporte` | 1,35 | suporte impresso, parado: mínima 0,4 |
-| `moldura_oled.corpo` × `sup_funcoes.suporte` | 1,45 | suporte impresso, parado: mínima 0,4 |
+| `bandeja_funcoes.corpo` × `travessa_som.corpo` | 1,36 | suporte impresso, parado: mínima 0,4 |
+| `travessa_som.corpo` × `torres_bandeja.torre` | 1,46 | suporte impresso, parado: mínima 0,4 |
 | `paredes.paredes` × `lipo_reserva.inchaco` | 1,49 | é a reserva de inchaço (espaço vazio, não corpo); a célula fica a 2,5 da parede |
-| `oled.pcb` × `torres_canto.suspensa` | 1,58 | entre 1,5 e 2,0 |
-| `moldura_oled.corpo` × `torres_canto.suspensa` | 1,58 | suporte impresso, parado: mínima 0,4 |
-| `bandeja_funcoes.corpo` × `travessa_som.corpo` | 1,64 | suporte impresso, parado: mínima 0,4 |
+| `oled.pcb` × `torres_canto.suspensa` | 1,53 | entre 1,5 e 2,0 |
+| `moldura_oled.corpo` × `torres_canto.suspensa` | 1,53 | suporte impresso, parado: mínima 0,4 |
+| `devkit.botao` × `mux.mux_pcb` | 1,59 | entre 1,5 e 2,0 |
 | `devkit.usb_a_0` × `moldura_oled.corpo` | 1,64 | suporte impresso, parado: mínima 0,4 |
 | `moldura_oled.corpo` × `usb_a.usb_a_0` | 1,64 | suporte impresso, parado: mínima 0,4 |
-| `devkit.pcb` × `sup_mux.suporte` | 1,65 | suporte impresso, parado: mínima 0,4 |
-| `quadro_teclas.quadro` × `bandeja_funcoes.corpo` | 1,66 | suporte impresso, parado: mínima 0,4 |
+| `funcao_3.capa` × `moldura_oled.corpo` | 1,68 | suporte impresso, parado: mínima 0,4 |
 | `lipo.pcm` × `sup_pcm.suporte` | 1,68 | suporte impresso, parado: mínima 0,4 |
 | `lipo_reserva.inchaco` × `sup_pcm.suporte` | 1,68 | suporte impresso, parado: mínima 0,4 |
-| `travessa_som.corpo` × `torres_bandeja.torre` | 1,75 | suporte impresso, parado: mínima 0,4 |
+| `bandeja_funcoes.corpo` × `torres_travessa.torre` | 1,71 | suporte impresso, parado: mínima 0,4 |
+| `tda1308.pcb` × `sup_joystick.suporte` | 1,73 | suporte impresso, parado: mínima 0,4 |
+| `jack_midi.corpo` × `mux.mux_pcb` | 1,74 | entre 1,5 e 2,0 |
 | `tecla_6.capa` × `sup_oled.suporte` | 1,75 (tecla no fundo) | suporte impresso, parado: mínima 0,4 |
-| `pcm5102.pcb` × `lipo_reserva.inchaco` | 1,78 | entre 1,5 e 2,0 |
-| `tda1308.pcb` × `sup_joystick.suporte` | 1,8 | suporte impresso, parado: mínima 0,4 |
-| `pcm5102.pcb` × `lipo.pcm` | 1,81 | entre 1,5 e 2,0 |
-| `paredes.paredes` × `torres_moldura.torre` | 1,83 | suporte impresso, parado: mínima 0,4 |
-| `funcao_3.capa` × `moldura_oled.corpo` | 1,83 | suporte impresso, parado: mínima 0,4 |
-| `moldura_oled.corpo` × `paredes.paredes` | 1,88 | suporte impresso, parado: mínima 0,4 |
-| `devkit.botao` × `mux.mux_pcb` | 1,88 | entre 1,5 e 2,0 |
+| `paredes.paredes` × `torres_moldura.torre` | 1,78 | suporte impresso, parado: mínima 0,4 |
+| `ky023.tampa` × `tampa.tampa` | 1,83 | entre 1,5 e 2,0 |
+| `moldura_oled.corpo` × `paredes.paredes` | 1,83 | suporte impresso, parado: mínima 0,4 |
+| `quadro_teclas.quadro` × `bandeja_funcoes.corpo` | 1,88 | suporte impresso, parado: mínima 0,4 |
+| `pcm5102.pcb` × `lipo_reserva.inchaco` | 1,89 | entre 1,5 e 2,0 |
 | `chaves_teclas.terminal` × `lipo_reserva.inchaco` | 1,9 | entre 1,5 e 2,0 |
+| `pcm5102.pcb` × `lipo.pcm` | 1,91 | entre 1,5 e 2,0 |
 | `paredes.paredes` × `torres_bandeja.torre` | 1,95 | suporte impresso, parado: mínima 0,4 |
 | `tda1308.pcb` × `paredes.paredes` | 1,99 | entre 1,5 e 2,0 |
 | `devkit.usb_a_0` × `quadro_teclas.quadro` | 2,0 | entre 1,5 e 2,0 |
@@ -208,9 +211,9 @@ Fio 26 AWG de silicone, Ø1,4 (não verificado), 1,54 mm²; ocupação do feixe 
 
 | Feixe | Fios | Área pedida | Onde passa | Área livre |
 | --- | --- | --- | --- | --- |
-| Joystick → header e multiplexador (VRx, VRy, SW, 3V3, GND) | 5 | 15,4 mm² | pinos para a frente, junto da parede (`fios_joystick`), x 24,35–39,5, y 0,5–5,4, z 7,95–14,8, acima do TDA1308 | 33,6 mm² de seção |
-| Bloco das teclas → caixa (7 teclas em C0–C6, GND, bateria 2, MIDI 4) | 14 | 43,1 mm² | descida atrás do bloco das teclas (`fios_bloco_descida`), x 34,48–52,08, sobre o multiplexador | 70 mm² em planta |
-| Tampa → header (OLED 4, funções 5, encoder 5, alto-falante 2) | 16 | 49,3 mm² | faixa sob as funções (`fios_tampa_faixa`), x 28,5–61,38, y 81,16–112,41, z 14–15,7 | 53 mm² de seção |
+| Joystick → header e multiplexador (VRx, VRy, SW, 3V3, GND) | 5 | 15,4 mm² | pinos para a frente, junto da parede (`fios_joystick`), x 24,35–39,25, y 0,5–5,4, z 7,95–14,8, acima do TDA1308 | 33,6 mm² de seção |
+| Bloco das teclas → caixa (7 teclas em C0–C6, GND, bateria 2, MIDI 4) | 14 | 43,1 mm² | descida atrás do bloco das teclas (`fios_bloco_descida`), x 34,35–52,13, sobre o multiplexador | 71 mm² em planta |
+| Tampa → header (OLED 4, funções 5, encoder 5, alto-falante 2) | 16 | 49,3 mm² | faixa sob as funções (`fios_tampa_faixa`), x 28,5–61,13, y 81,16–112,71, z 14–15,7 | 54 mm² de seção |
 | Multiplexador → header (S0–S3, SIG, 3V3, GND, VRx, VRy) | 9 | 27,7 mm² | pelo fundo, por cima da borda esquerda da DEV-KIT (sem canal modelado) | — |
 
 Os 5 fios do joystick passam ao lado do bloco e não entram na faixa da tampa. O clique vai ao C15 do multiplexador sem resistor: o firmware liga o pull-up interno do SIG ao ler as teclas e o clique, e desliga ao ler a bateria (C9).
@@ -237,7 +240,7 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 
 ## Ordem de montagem
 
-1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PLA, face de cima na mesa), as 7 capas e o knob do encoder (`knob_encoder.stl`: Ø13 × 14,5, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás larga para o teste do canto, e o knob para testar o encaixe no eixo.
+1. Imprimir caixa (suporte só sob a torre suspensa), tampa, placa das chaves (PLA, face de cima na mesa), as 7 capas e o knob do encoder (`knob_encoder.stl`: Ø13 × 14,45, de cabeça para baixo, sem suporte); antes, uma capa da frente e uma de trás larga para o teste do canto, e o knob para testar o encaixe no eixo.
 2. Bloco: chaves na placa das chaves, virar; o fio de GND pelos 7 terminais de fora e um fio por tecla no outro terminal, pela canaleta; os 4 resistores já emendados nos fios, com termo-retrátil, apertados nos berços. 14 fios saem do bloco.
 3. Fundo, cada peça com os fios já soldados: HW-189 e MH-CD42 sob os ressaltos e a `trava_usb_carga` sobre os dois (M2 × 6); TDA1308 e `trava_tda` (M2 × 6, a trava corre ±1,5 até encostar na placa); PCM5102 e `trava_pcm` (M2 × 6); multiplexador nos dois postes (2 × M2 × 6); joystick nos quatro postes, por cima do USB-C e do MH-CD42 (4 × M2 × 8); LiPo na baia, sem ligar, e as duas `trava_lipo` (2 × M2 × 8); gangorra e jacks com as porcas.
 4. DEV-KIT de cima nos pilares (4 × M2 × 6), portas nas aberturas da parede da direita; os 9 fios do multiplexador ao header (pinagem acima). Joystick, encoder, funções, OLED e multiplexador no 3V3 (pino 1 ou 17), nunca no 5 V.
@@ -257,42 +260,42 @@ Proposta do firmware (PR #6, `board_pins.h`), conferida pino a pino contra a ima
 - A lista inteira está na tabela gerada do plano (`docs/plans/2026-12-15-modelo-3d.md`).
 
 ## Peças (caixa envolvente na cavidade)
-- ky023: x[4.5, 31.5] y[4.5, 46.5] z[12.4, 44.4]
-- funcao_1: x[40.0, 55.0] y[84.1, 108.9] z[20.5, 32.9]
-- funcao_2: x[57.0, 72.0] y[84.1, 108.9] z[20.5, 32.9]
-- funcao_3: x[74.0, 89.0] y[84.1, 108.9] z[20.5, 32.9]
-- oled: x[97.8, 133.2] y[75.0, 108.5] z[17.0, 28.2]
-- devkit: x[53.9, 142.3] y[52.8, 109.5] z[0.7, 20.8]
-- tecla_1: x[37.0, 59.3] y[11.4, 45.9] z[29.2, 35.9]
-- tecla_2: x[37.0, 69.4] y[46.5, 71.8] z[29.2, 34.9]
-- tecla_3: x[59.9, 82.1] y[11.4, 45.9] z[29.2, 35.9]
-- tecla_4: x[70.0, 94.8] y[46.5, 71.8] z[29.2, 34.9]
-- tecla_5: x[82.7, 105.0] y[11.4, 45.9] z[29.2, 35.9]
-- tecla_6: x[95.4, 127.8] y[46.5, 71.8] z[29.2, 34.9]
-- tecla_7: x[105.6, 127.8] y[11.4, 45.9] z[29.2, 35.9]
-- quadro_teclas: x[35.8, 129.0] y[2.0, 81.2] z[15.0, 23.2]
-- chaves_teclas: x[40.2, 124.7] y[20.8, 67.1] z[14.9, 33.4]
-- resistores_teclas: x[43.1, 104.3] y[10.2, 17.9] z[16.2, 21.7]
-- usbc_painel: x[0.3, 22.8] y[20.5, 38.5] z[2.6, 7.5]
-- mhcd42: x[1.2, 26.2] y[52.5, 69.5] z[3.0, 7.0]
-- chave: x[-6.0, 18.5] y[73.5, 89.8] z[2.3, 18.6]
-- jack_audio: x[10.0, 21.5] y[99.5, 118.4] z[2.0, 12.0]
-- jack_midi: x[23.5, 35.0] y[99.5, 118.4] z[2.0, 12.0]
-- tda1308: x[33.5, 53.5] y[2.0, 22.0] z[2.6, 6.0]
-- pcm5102: x[32.4, 64.0] y[30.5, 49.0] z[2.6, 9.2]
-- lipo: x[65.8, 132.8] y[2.5, 42.5] z[-0.0, 12.0]
-- mux: x[34.5, 52.1] y[57.0, 97.5] z[2.6, 9.2]
-- ky040: x[2.5, 28.5] y[48.5, 67.5] z[18.8, 46.9]
+- ky023: x[5.0, 31.3] y[4.5, 46.3] z[12.4, 42.1]
+- funcao_1: x[40.0, 55.0] y[84.4, 109.2] z[20.5, 32.9]
+- funcao_2: x[57.0, 72.0] y[84.4, 109.2] z[20.5, 32.9]
+- funcao_3: x[74.0, 89.0] y[84.4, 109.2] z[20.5, 32.9]
+- oled: x[97.5, 133.0] y[75.0, 108.8] z[17.0, 28.2]
+- devkit: x[53.7, 142.0] y[52.8, 109.5] z[0.7, 20.8]
+- tecla_1: x[36.8, 59.0] y[11.4, 45.9] z[29.2, 35.9]
+- tecla_2: x[36.8, 69.2] y[46.5, 71.8] z[29.2, 34.9]
+- tecla_3: x[59.6, 81.9] y[11.4, 45.9] z[29.2, 35.9]
+- tecla_4: x[69.8, 94.6] y[46.5, 71.8] z[29.2, 34.9]
+- tecla_5: x[82.5, 104.7] y[11.4, 45.9] z[29.2, 35.9]
+- tecla_6: x[95.2, 127.6] y[46.5, 71.8] z[29.2, 34.9]
+- tecla_7: x[105.3, 127.6] y[11.4, 45.9] z[29.2, 35.9]
+- quadro_teclas: x[35.5, 128.8] y[2.0, 81.2] z[15.0, 23.2]
+- chaves_teclas: x[39.9, 124.4] y[20.8, 67.1] z[14.9, 33.4]
+- resistores_teclas: x[42.9, 104.0] y[10.2, 17.9] z[16.2, 21.7]
+- usbc_painel: x[0.3, 22.6] y[20.5, 38.3] z[2.5, 7.5]
+- mhcd42: x[1.2, 26.3] y[52.5, 69.8] z[2.6, 6.6]
+- chave: x[-6.0, 18.5] y[73.8, 90.1] z[2.3, 18.6]
+- jack_audio: x[10.0, 21.5] y[99.8, 118.7] z[2.0, 12.0]
+- jack_midi: x[23.5, 35.0] y[99.8, 118.7] z[2.0, 12.0]
+- tda1308: x[33.2, 53.2] y[2.0, 22.0] z[2.6, 6.0]
+- pcm5102: x[32.1, 63.6] y[30.5, 49.7] z[2.6, 9.2]
+- lipo: x[65.5, 132.5] y[2.5, 42.5] z[-0.0, 12.0]
+- mux: x[34.3, 52.1] y[57.7, 98.3] z[3.3, 9.2]
+- ky040: x[2.5, 28.5] y[48.5, 67.5] z[18.8, 46.8]
 - knob_encoder: x[11.5, 24.5] y[51.5, 64.5] z[30.4, 48.4]
-- alto_falante: x[8.4, 28.4] y[70.5, 108.5] z[21.3, 28.1]
-- trava_usb_carga: x[14.0, 22.0] y[36.9, 55.1] z[4.2, 6.6]
-- trava_pcm: x[35.9, 43.9] y[47.4, 55.7] z[4.2, 6.6]
-- trava_tda: x[32.5, 40.5] y[20.8, 30.8] z[3.0, 6.6]
-- trava_lipo_1: x[57.6, 72.3] y[5.0, 13.0] z[9.0, 14.6]
-- trava_lipo_2: x[128.3, 142.8] y[26.0, 34.0] z[9.0, 14.6]
-- bandeja_funcoes: x[30.9, 96.7] y[82.3, 110.8] z[17.5, 21.9]
-- moldura_oled: x[90.0, 140.9] y[65.8, 108.5] z[22.4, 25.4]
-- travessa_som: x[0.4, 36.4] y[91.5, 99.5] z[18.2, 21.2]
+- alto_falante: x[8.4, 28.7] y[70.5, 108.6] z[21.0, 28.1]
+- trava_usb_carga: x[14.0, 22.0] y[36.7, 55.1] z[4.2, 6.6]
+- trava_pcm: x[35.6, 43.6] y[48.1, 56.4] z[4.2, 6.6]
+- trava_tda: x[32.2, 40.2] y[20.8, 30.8] z[3.0, 6.6]
+- trava_lipo_1: x[57.4, 72.0] y[5.0, 13.0] z[9.0, 14.6]
+- trava_lipo_2: x[128.0, 142.5] y[26.0, 34.0] z[9.0, 14.6]
+- bandeja_funcoes: x[30.9, 96.7] y[82.6, 111.1] z[17.5, 21.9]
+- moldura_oled: x[89.8, 140.7] y[65.8, 108.8] z[22.4, 25.4]
+- travessa_som: x[0.4, 36.6] y[91.6, 99.6] z[17.9, 20.9]
 
 - Fiação por solda direta nos pinos (cabos.FIACAO='solda'); `build.py --dupont` mostra o que colide com jumpers.
 - Teclas MX em bloco: capas com 0,6 entre vizinhas num poço só da tampa, cada uma só na haste da chave; a placa das chaves (PLA) segura as chaves, sem placa de circuito: os fios soldam nos terminais; 4 M2 × 10 de baixo, direto nas torres da tampa.

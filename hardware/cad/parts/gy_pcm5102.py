@@ -15,15 +15,16 @@ S = Spec(
     "pcm5102",
     "GY-PCM5102 (DAC I2S com jack 3,5 mm)",
     {
+        "medido": "peça na mão, paquímetro (2027-01-01)",
         "kicad": "https://github.com/sstojos/zynthian-miniature/blob/main/GY-PCM5102.kicad_mod",
         "smartkits": "https://www.smartkits.com.br/modulo-decodificador-de-audio-i2s-pcm5102",
         "foto": "fotos da listagem SmartKits (escala pelo comprimento de 31,6)",
         "projeto": "parâmetro de projeto",
     },
 )
-L = S.d("PCB_L", 31.6, "kicad", "F.Fab x ±15,8 (SmartKits: 32)")
-W = S.d("PCB_W", 17.0, "kicad", "F.Fab y ±8,5 (SmartKits: 17)")
-T = S.d("PCB_T", 1.6, "foto", "espessura não publicada", ok=False)
+L = S.d("PCB_L", 31.49, "medido", "comprimento (footprint: 31,6)")
+W = S.d("PCB_W", 17.74, "medido", "largura (footprint: 17)")
+T = S.d("PCB_T", 1.63, "medido", "espessura da placa")
 R = S.d("PCB_R", 1.5, "kicad", "cantos R1,5")
 HA_X = S.d("HDR_A_X", 1.495, "kicad", "6 furos em X=1,495, Y 2,15…14,85")
 HA_Y0 = S.d("HDR_A_Y0", 2.15, "kicad", "primeiro furo (VIN)")

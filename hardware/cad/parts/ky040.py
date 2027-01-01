@@ -14,6 +14,7 @@ S = Spec(
     "ky040",
     "KY-040 (encoder EC11 com chave)",
     {
+        "medido": "peça na mão, paquímetro (2027-01-01)",
         "smartkits": "https://www.smartkits.com.br/encoder-decoder-ky-040-rotacional",
         "tbd": "https://github.com/tbdtechpro/tbd-kicad (docs/components.md: estimativa 26×19, 'not measured')",
         "kitsguru": "listagem KitsGuru (via busca): furos Ø2,75, passo 13,75",
@@ -24,18 +25,18 @@ S = Spec(
 )
 L = S.d("PCB_L", 26.0, "tbd", "26 (estimativa; listagens: 32 com pinos)", ok=False)
 W = S.d("PCB_W", 19.0, "smartkits", "19 (todas as listagens)")
-T = S.d("PCB_T", 1.6, "foto", "espessura não publicada", ok=False)
+T = S.d("PCB_T", 1.55, "medido", "espessura da placa")
 HOLE_D = S.d("HOLE_D", 2.75, "kitsguru", "Ø2,75 (um vendedor)", ok=False)
 HOLE_PITCH = S.d("HOLE_PITCH", 13.75, "kitsguru", "passo 13,75 (um vendedor)", ok=False)
 ENC_W = S.d("ENC_W", 11.7, "alps", "largura do corpo 11,7")
 ENC_L = S.d("ENC_L", 12.0, "alps", "6 + 6 em torno do eixo")
 ENC_BODY_H = S.d("ENC_BODY_H", 6.5, "alps", "altura do corpo com a chave: leitura do desenho incerta (4,5 de base + suporte da chave)", ok=False)
-SHAFT_D = S.d("SHAFT_D", 6.0, "alps", "Ø6 −0,05")
-SHAFT_FLAT = S.d("SHAFT_FLAT", 4.5, "alps", "face chata 4,5")
-SHAFT_TOP = S.d("SHAFT_TOP", 26.5, "smartkits", "eixo de 20 acima do corpo (foto do anúncio, escala pelo Ø6) + corpo 6,5; com a PCB e as soldas, perto dos 30 da loja", ok=False)
+SHAFT_D = S.d("SHAFT_D", 6.0, "medido", "Ø do eixo")
+SHAFT_FLAT = S.d("SHAFT_FLAT", 4.5, "medido", "do lado redondo à face chata")
+SHAFT_TOP = S.d("SHAFT_TOP", 26.45, "medido", "ponta do eixo acima da placa: 28 da face de baixo menos 1,55")
 SHAFT_FLAT_L = S.d("SHAFT_FLAT_L", 10.0, "smartkits", "comprimento da face chata a partir da ponta, pela foto do anúncio", ok=False)
 BUSH_D = S.d("BUSH_D", 7.0, "alps_cat", "rosca M7×0,75")
-BUSH_L = S.d("BUSH_L", 7.0, "alps_cat", "comprimento da rosca ≈7 (desenho pequeno)", ok=False)
+BUSH_L = S.d("BUSH_L", 7.0, "medido", "comprimento da rosca")
 HDR_OUT = S.d("HDR_OUT", 6.0, "foto", "pinos ≈6 além da PCB", ok=False)
 ENC_CX = S.d("ENC_CX", 15.5, "foto", "eixo do encoder em X (centro da área sem header)", ok=False)
 
