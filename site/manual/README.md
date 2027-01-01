@@ -7,6 +7,7 @@ Python; as imagens ficam no git porque o build do site não tem Blender.
 | --- | --- |
 | `conteudo.py` | Todo o texto, em pares (pt, en): passos, lista de peças, medições |
 | `fios.py` | As 78 ligações: peça e nome impresso no terminal, nas duas pontas. `python3 fios.py` confere com `pinagem.py` |
+| `fios.py`, `BANCADA` | As ligações do teste na protoboard. `conferir_bancada()` exige o mesmo pino e a mesma tensão do aparelho pronto; os testes e o que esperar estão em `conteudo.BANCADA` |
 | `pecas.py` | Cada peça desenhada em escala a partir das fotos dos produtos, com a posição de cada pino |
 | `rotas.py` | Onde cada peça fica em cada diagrama e o caminho de cada fio. `python3 rotas.py [ids]` recalcula `rotas.json` (≈ 2,5 min) e é obrigatório depois de mexer em ligação, peça ou posição: o build recusa caminhos velhos |
 | `test_fios.py` | Confere o resultado sem usar o roteador: pino a pino, sem fio por cima de fio (roda em `make test`) |
@@ -30,7 +31,8 @@ parafuso, ponta de fio e ponto de solda (185).
 | `passo/build_passo.py` | Junta tudo; o three.js sai do visualizador do CAD |
 
 O caminho dos fios no ar é ilustrativo; pontas, cor, bitola e comprimento são os de `fios.py`. A HW-189 fica fora da
-comparação com o CAD, porque o desenho dela segue a foto do produto.
+comparação com o CAD, porque o desenho dela segue a foto do produto. O teste na protoboard (`so_manual` em `conteudo.py`) só existe no
+manual: a animação pula esse passo e mantém a numeração.
 
 ## Refazer as imagens
 

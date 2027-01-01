@@ -240,7 +240,9 @@ def avisa(pid, cam, d=6.0):
         cena(a, d, cam, aviso=True)
 
 
-PASSOS = {p['id']: p for _, ps in C.PARTES for p in ps}
+TODOS_PASSOS = [p for _, ps in C.PARTES for p in ps]
+NUM = {p['id']: i for i, p in enumerate(TODOS_PASSOS, 1)}  # o número do passo é o do manual
+PASSOS = {p['id']: p for p in TODOS_PASSOS if not p.get('so_manual')}  # o teste na protoboard não é animado
 N = lambda v, i: (v[0].format(i=i), v[1].format(i=i))  # noqa: E731
 DENTRO = ['casco']  # o que já está na caixa, para reaparecer depois de um corte
 
@@ -902,8 +904,8 @@ def geral():
 
 
 def montar():
-    partes = [dict(nome=n, passos=[p['id'] for p in ps]) for n, ps in C.PARTES]
-    return dict(cenas=cenas, juntas=juntas, fios=fios, elos=elos, quadros=QUADROS, prims=PRIMS, tex=texturas(), partes=partes, passos={k: v['t'] for k, v in PASSOS.items()},
+    partes = [dict(nome=n, passos=[p['id'] for p in ps if p['id'] in PASSOS]) for n, ps in C.PARTES]
+    return dict(cenas=cenas, juntas=juntas, fios=fios, elos=elos, quadros=QUADROS, prims=PRIMS, tex=texturas(), partes=partes, passos={k: v['t'] for k, v in PASSOS.items()}, num=NUM,
                 postes=[list(q) for q in F.POSTES], fix=CAD['fix'], geral=geral())
 
 
