@@ -43,6 +43,17 @@ O recorte de 14,2 foi uma escolha incerta. **Imprima a placa 5 antes da 4:** com
 ver se a chave trava (puxar a capa para cima) e se duas capas vizinhas raspam ao torcer, antes de gastar as quatro da frente.
 Se algo não servir, mudar o parâmetro, rodar `build.py` e depois `impressao/gerar_3mf.py`.
 
+## Knobs de teste
+
+O knob da placa 5, com 0,20 por lado, ficou frouxo no eixo, embora a peça de 3 pontos tenha entrado justa. No modelo e no
+caminho do bico os dois furos são iguais (6,4 × 4,9). O que muda é a mesa: o furo da peça de teste encosta nela, e a primeira
+camada, espremida, deve fechar a boca; o do knob começa 1 mm acima. É a causa provável, não medida. A cor do PLA também
+mudou (teste branco, knob preto).
+
+`exports/impressao/knob_teste_A1_PLA.3mf` (gerado por `impressao/knob_teste.py`) traz dois knobs completos em PLA preto,
+com os ajustes do atual: 31 min com o preparo, 3,4 g. Os rasgos na borda de baixo dizem a folga: **1 rasgo = 0,10** e
+**2 rasgos = 0,15**. `knob.FOLGA_EIXO` continua em 0,20 até a escolha.
+
 ## Antes das placas 2 e 3
 
 As três medidas que faltavam do KY-023 chegaram em 2027-01-01 e não mudaram a caixa nem a tampa. Falta o teste do parafuso M2
