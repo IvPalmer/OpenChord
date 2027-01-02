@@ -37,8 +37,9 @@ struct Config {
   bool joy_invert_y = false;
   float joy_deadzone = 0.35f;  // fração do curso até valer como direção
 
-  // Polaridade das entradas digitais (pull-up, fecham para o GND).
-  bool fn_active_low = true;
+  // Polaridade das entradas digitais. Os botões de função (módulos 12×12) dão nível alto quando
+  // apertados; o clique do encoder fecha para o GND, com pull-up.
+  bool fn_active_low = false;
   bool enc_sw_active_low = true;
   bool jack_inserted_high = true;  // nível do GPIO46 com o plugue dentro: conferir na placa
   bool enc_reverse = false;

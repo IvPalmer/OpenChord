@@ -44,7 +44,7 @@
 #define PIN_ENC_B 48   // DT, PROPOSTA
 #define PIN_ENC_SW 23  // PROPOSTA
 
-// Botões de função: módulos 12×12 com pull-up de 10 kΩ no módulo, VCC em 3V3; fecham para o GND.
+// Botões de função: módulos 12×12, VCC em 3V3; nível alto = apertado (pull-down interno do GPIO).
 #define PIN_FN_GRAY 3    // PROPOSTA
 #define PIN_FN_YELLOW 4  // PROPOSTA
 #define PIN_FN_RED 5     // PROPOSTA
