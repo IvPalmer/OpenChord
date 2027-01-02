@@ -63,7 +63,9 @@ static void es8311_init(i2c_master_bus_handle_t bus) {
       },
   };
   ESP_ERROR_CHECK(i2s_channel_init_std_mode(s_codec, &std));
-  // O esp_codec_dev habilita o canal I2S no open().
+  // O open() do esp_codec_dev desabilita o canal para acertar o formato e o habilita de novo: se ele ainda
+  // não estiver habilitado, o driver registra um erro. Até lá a DMA manda silêncio (auto_clear).
+  ESP_ERROR_CHECK(i2s_channel_enable(s_codec));
 
   audio_codec_i2s_cfg_t i2s_cfg = {};
   i2s_cfg.port = 0;

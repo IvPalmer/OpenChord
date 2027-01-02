@@ -2,6 +2,8 @@ CONFIG_IDF_TARGET="esp32p4"
 
 # Tique do FreeRTOS em 1 ms: a tarefa de controle roda a cada tique.
 CONFIG_FREERTOS_HZ=1000
+# Tempo de cada tarefa, para o relatório de carga dizer quanto sobra em cada núcleo.
+CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 
 # Laço de áudio em ponto flutuante: otimizar para velocidade.
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
