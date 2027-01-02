@@ -101,6 +101,7 @@ SMX = Spec(
         "vendedor": "Redragon Tiger A118L-PC, descrição do vendedor na Amazon (B0FQYZDMXK); não verificada",
         "projeto": "parâmetro de projeto (escolha nossa)",
         "comunidade": "convenção das capas MX comerciais, sem desenho oficial",
+        "teste": "peças de teste impressas na A1 em PLA, encaixadas à mão (2027-01-01)",
     },
     note="A Redragon não publica desenho: as medidas da chave são as do padrão MX (Cherry e Gateron), não medidas na "
          "Redragon; medir na peça quando chegar. Compra ainda não confirmada pelo operador.",
@@ -118,7 +119,7 @@ MX_BAIXO = _mx("PLACA_A_PCB", 5.0, "gateron", "5,00 da face de cima da placa à 
 MX_PINO = _mx("TERMINAIS", 3.3, "cherry", "0,13 pol abaixo da base, inteiros")
 MX_POSTE = _mx("POSTE", 2.7, "gateron", "pino central 2,70 abaixo da base")
 MX_POSTE_D = _mx("POSTE_D", 3.85, "gateron", "pino central Ø3,85; furo Ø4,00 ± 0,10")
-MX_RECORTE = _mx("RECORTE", 14.0, "gateron", "recorte da placa 14,00 +0,05/−0,02; Cherry: 0,551 ± 0,002 pol")
+MX_RECORTE = SMX.d("RECORTE", 14.2, "teste", "janela de 3 pontos na tira de teste (14,0, 14,1 e 14,2 quase iguais, escolha incerta); o padrão é 14,00 +0,05/−0,02 (Gateron); confirmar com a placa das chaves inteira", ok=False)
 MX_PLACA_T = _mx("PLACA_T", 1.5, "gateron", "placa de 1,50 +0,01/−0,05; Cherry: 0,06 ± 0,004 pol")
 MX_CURSO = _mx("CURSO_MX", 4.0, "gateron", "curso total do padrão MX, 4,0 (Cherry 0,16 −0,015 pol): a capa é desenhada para ele")
 MX_CARC_X = _mx("CARCACA_X", 15.9, "gateron", "carcaça de cima 15,90 × 15,70 na base; MX2A: 15,63")
@@ -133,7 +134,7 @@ MX_TOPO_W = SMX.d("CARCACA_TOPO_W", 11.0, "projeto", "largura do topo da carcaç
 MX_ABERTURA = SMX.d("ABERTURA", 6.0, "comunidade", "abertura no topo da carcaça por onde a haste da capa desce no fim do curso (não cotada)", ok=False)
 MX_BOSS_D = SMX.d("HASTE_CAPA_D", 5.5, "comunidade", "haste da capa Ø5,5 em volta da cruz", ok=False)
 MX_ENC_PROF = SMX.d("ENCAIXE_PROF", 3.4, "projeto", "encaixe de 3,4: a haste da capa fica 0,2 acima da carcaça em repouso (a cruz sobe 3,6)")
-MX_ENC_FOLGA = SMX.d("ENCAIXE_FOLGA", 0.1, "projeto", "encaixe 0,10 maior que a cruz em cada medida (4,10 × 1,20 e 1,40 × 4,10); ajustar com uma capa de teste", ok=False)
+MX_ENC_FOLGA = SMX.d("ENCAIXE_FOLGA", 0.2, "teste", "encaixe 0,20 maior que a cruz em cada medida (4,20 × 1,30 e 1,50 × 4,20): haste de 2 pontos na Redragon")
 MX_T = ((-3.81, 2.54), (2.54, 5.08))  # [cherry, gateron] terminais (grade de 1,27); sem pinos plásticos (3 pinos)
 NOME = "Redragon Tiger A118L-PC (MX, linear 50 gf, curso 3,5)"
 
@@ -376,7 +377,7 @@ GND_X = 2.6  # x do fio de GND que desce da fileira da frente para a de trás, �
 
 
 def quadro(zt, lay):
-    """Placa das chaves: PETG preto numa peça só. 1,5 de placa com um recorte de 14,0 por chave, nervuras, canaleta e
+    """Placa das chaves: PETG preto numa peça só. 1,5 de placa com um recorte (MX_RECORTE) por chave, nervuras, canaleta e
     berços por baixo e os espaçadores dos 4 parafusos do bloco. Imprime com a face de cima na mesa."""
     g = geo(zt)
     zq = g.P - MX_PLACA_T

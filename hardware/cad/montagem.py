@@ -108,8 +108,9 @@ def knob_medidas(zt: float) -> dict:
     return knob_encoder.medidas(zt, LID, ENC_ASSENTO)
 
 
-JOY_Z = G.d("JOYSTICK_PCB_Z", 12.4, "projeto", "face de baixo da PCB do joystick: corpo 2,4 abaixo da tampa; topo da capa 11,7 acima dela, com a altura medida de 29,73")
+JOY_Z = G.d("JOYSTICK_PCB_Z", 12.4, "projeto", "face de baixo da PCB do joystick: corpo 3,17 abaixo da tampa; topo da capa 11,7 acima dela, com a altura medida de 29,73")
 JOY_X = G.d("JOYSTICK_EIXO_X", 18.0, "projeto", "eixo do stick a 18 da parede: o furo da tampa (a capa passa pela altura dela) fica dentro da cavidade")
+VAO_JOYSTICK = G.d("VAO_JOYSTICK", 2.21, "projeto", "da capa do joystick à área do bloco, ao TDA1308 e ao PCM5102: com 2,0 a caixa encolhe 0,21 e a tela fica a 1,32 da torre suspensa")
 FUNCOES_X = G.d("FUNCOES_X", 40.0, "projeto", "início da fileira das funções: deixa a torre da travessa do alto-falante à esquerda")
 VAO_OLED = G.d("VAO_OLED", 8.5, "projeto", "entre a função MODO e o OLED: a torre da moldura do OLED, com a placa a 1,5 da torre suspensa")
 
@@ -168,8 +169,8 @@ def base() -> Config:
 
     # joystick na frente à esquerda (rz=90: global = (X − yl, Y + xl); stick em (X − 13, Y + 18,5) = (18, 31))
     add("ky023", ky023.build, JOY_X + 13.0, 12.5, JOY_Z, rz=90, grupo="controles")
-    # bloco: a área do bloco a 2,0 do joystick; as torres da frente do bloco a 2,0 da parede
-    x0 = caixa(pc["ky023"]).xmax + F - lay.placa_x[0]
+    # bloco: a área do bloco a VAO_JOYSTICK do joystick; as torres da frente do bloco a 2,0 da parede
+    x0 = caixa(pc["ky023"]).xmax + VAO_JOYSTICK - lay.placa_x[0]
     y0 = 2 * (F + r)
     # DEV-KIT (rz=0, portas na parede da direita): a RJ45 à direita da carcaça de baixo da tecla 6, 2,0 na diagonal
     # (ela fica 0,35 abaixo da base das chaves); as USB-A atrás da placa das chaves, 2,0 na diagonal
@@ -228,7 +229,7 @@ def base() -> Config:
         xj = caixa(pc[nome]).xmax + F
     # sob o bloco: TDA1308 e PCM5102 à direita do berço; LiPo à esquerda da torre da frente à direita (a célula a
     # 2,5 da parede, a reserva de inchaço a 1,5); multiplexador 1,7 à esquerda do pilar da DEV-KIT, para não entrar nos fios do MH-CD42
-    xh = caixa(pc["ky023"]).xmax + F  # à direita dos postes do joystick
+    xh = caixa(pc["ky023"]).xmax + VAO_JOYSTICK  # à direita dos postes do joystick
     encostar(add("tda1308", tda1308.build, 0.0, 0.0, sp.ZP, rz=180, grupo="audio"), x=xh, y=F)
     encostar(add("pcm5102", gy_pcm5102.build, 0.0, 0.0, sp.Z_TRAVA - gy_pcm5102.T, grupo="audio"), x=xh - 1.1, y=caixa(pc["tda1308"]).ymax + PCM_Y - gy_pcm5102.JACK_OUT)
     encostar(add("lipo", energia.lipo, rz=180, grupo="energia"), xmax=W - t - rt - F, y=2.5)

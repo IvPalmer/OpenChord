@@ -19,6 +19,7 @@ S = Spec(
     "Tecla impressa para chave 12×12 (projeto nosso)",
     {
         "projeto": "parâmetro de projeto (escolha nossa)",
+        "teste": "peças de teste impressas na A1 em PLA, encaixadas à mão (2027-01-01)",
         "omron": "https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf (B3F-4055: êmbolo quadrado 3,8, projeta 3,0 acima do corpo)",
     },
 )
@@ -30,7 +31,7 @@ ACIMA = S.d("ACIMA", 2.5, "projeto", "quanto a tecla sobe acima da face de cima 
 FOLGA_TAMPA = S.d("FOLGA_TAMPA", 0.5, "projeto", "folga entre a aba e a face de baixo da tampa (curso 0,25 + margem)")
 FOLGA_CURSO = S.d("FOLGA_CURSO", 0.5, "projeto", "folga entre a tecla e o corpo da chave em repouso")
 ENCAIXE = S.d("ENCAIXE", 3.8, "omron", "êmbolo quadrado 3,8 (variante do módulo não confirmada)", ok=False)
-FOLGA_ENCAIXE = S.d("FOLGA_ENCAIXE", 0.1, "projeto", "folga por lado no encaixe (testar na impressora)", ok=False)
+FOLGA_ENCAIXE = S.d("FOLGA_ENCAIXE", 0.2, "teste", "folga por lado no encaixe: peça de 3 pontos, justa no êmbolo")
 PROF = S.d("PROF_ENCAIXE", 2.5, "projeto", "profundidade do encaixe: êmbolo de 3,0 menos FOLGA_CURSO")
 CHANFRO = S.d("CHANFRO", 0.6, "projeto", "arredondamento da borda de cima")
 

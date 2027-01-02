@@ -18,10 +18,12 @@ plano (`docs/plans/2026-12-15-modelo-3d.md`).
 | Peça | Medida | Antes no modelo | Na peça |
 | --- | --- | --- | --- |
 | KY-023 | comprimento da placa | 34 | 33,82 |
-| KY-023 | furos, centro a centro | 27 × 20 | 26,08 × 19,65 |
+| KY-023 | furos, centro a centro | 27 × 20 | 26,08 (lido duas vezes) × 19,65 |
 | KY-023 | Ø dos furos | 3,2 | 3,4 |
 | KY-023 | altura total, da face de baixo da placa ao topo da capa | 32 | 29,73 |
 | KY-023 | capa: Ø × altura | 27 × 18 | 26,08 × 17,54 |
+| KY-023 | corpo de metal: lado × altura acima da placa | 17,5 × 12 | 16,11 × 11,23 |
+| KY-023 | corpo com as partes pretas | 22 | 19,09 |
 | KY-040 | eixo: Ø e face chata | 6 e 4,5 | 6 e 4,5 |
 | KY-040 | placa; ponta do eixo acima dela; rosca | 1,6; 26,5; 7 | 1,55; 26,45 (28 da face de baixo); 7 |
 | OLED 1,3" | placa | 35,4 × 33,5 | 35,5 × 33,8 |
@@ -33,14 +35,35 @@ plano (`docs/plans/2026-12-15-modelo-3d.md`).
 | CD74HC4067 | placa | 40,5 × 17,6 × 1,6 | 40,53 × 17,78 × 0,94 |
 | Alto-falante 2030 | corpo; plugue | 30 × 20 × 6,8; tipo B suposto | 30,02 × 20,26 × 7,09; 2 fios (tipo B) |
 
-**Conferir de novo, no KY-023, antes de imprimir a caixa e a tampa:**
+**KY-023, dúvida da capa fechada:**
 
-- **Altura do corpo de metal acima da placa (`ky023.BODY_H`, 12, da foto).** A base da capa ficou a 12,19 da face de
-  baixo da placa e o corpo do modelo vai até 13,6. A capa é oca, mas os cantos do corpo (17,5 de lado, 12,4 do centro)
-  passam 0,8 da parede de dentro suposta (11,5 de raio). Na peça isso não acontece: ou o corpo é mais baixo ou menor, ou
-  a parede da capa é mais fina, ou a altura total ou a da capa foi lida diferente.
-- **Furos no lado maior, 26,08.** É o mesmo número lido no Ø da capa e está 0,9 abaixo dos 27 de dois vendedores; o
-  lado menor só difere 0,35. Os postes da caixa saem dessa medida.
+- **Corpo dentro da capa.** Ele vai até 12,83 da face de baixo da placa e a capa começa em 12,19: entra 0,64. O canto fica a
+  11,39 do centro e a parede de dentro suposta, a 11,54: sobra 0,15 com o joystick parado. Com as cotas antigas, os cantos
+  entravam 0,8 na parede.
+- **Partes pretas.** Os 4,5 supostos não batiam: dariam 20,61. O modelo usa 2,98 (19,09 − 16,11), supondo uma só por eixo
+  (`ky023.POT_OUT`). Elas ficam sob a capa, a 1,59 dela.
+- **Furo da tampa.** Não depende dessas medidas, e sim da capa, da inclinação (`ky023.TILT`, 25°) e do pivô
+  (`ky023.PIVOT_Z`, 9), os dois de foto. A folga de projeto é 1,0. Com 30° ela cai para 0,4; com 35°, ou 30° e o pivô em 6, a
+  capa bate. **Conferir antes de imprimir a tampa:** com o joystick no fim do curso, a capa não pode passar de 14 do
+  centro entre 14 e 18 acima da face de baixo da placa (issue #59).
+
+## Folgas escolhidas (placa de teste, 2027-01-01, em mm)
+
+| Encaixe | Peça escolhida | Valor | Antes | Parâmetro |
+| --- | --- | --- | --- | --- |
+| Haste em cruz na chave Redragon | 2 pontos | 0,20 no total | 0,10 | `chave_mx.ENCAIXE_FOLGA` |
+| Furo em D no eixo do encoder | 3 pontos, "certinho" | 0,20 por lado | 0,10 | `knob.FOLGA_EIXO` |
+| Furo quadrado no êmbolo do botão 12×12 | 3 pontos, "certinho" | 0,20 por lado | 0,10 | `tecla.FOLGA_ENCAIXE` |
+| Janela da chave na placa | 3 pontos, escolha incerta: as três quase iguais | 14,2 | 14,0 | `chave_mx.RECORTE` |
+
+- **Trava da chave na janela de 14,2:** as travas (14,90 no desenho da Gateron, não medidas na Redragon) pegam 0,35 por lado,
+  ou 0,25 se a chave encostar num lado; com 14,0 eram 0,45. Para ela não cair pela janela, a carcaça apoia ao menos 0,65 por
+  lado. A tira envergou com as três chaves postas: **confirmar na placa das chaves inteira**, que tem nervuras, puxando
+  cada capa para cima.
+- **Capas:** com a folga toda gasta de lado, sobra 0,20 dos 0,60 entre duas vizinhas (antes, 0,50), e a capa fica a 0,23 ou
+  mais da própria chave. O giro não fecha na conta: o encaixe permite até 3,7° no papel, e 1° em sentidos opostos já encosta
+  duas capas da frente. O encaixe real é mais justo que o desenho; **confirmar com duas capas vizinhas, torcendo-as.**
+- **Botões das funções:** sobra 0,05 por lado na janela da tampa se a folga do êmbolo for toda gasta (antes, 0,15).
 
 ## Elétrica (antes de ligar)
 
@@ -90,13 +113,13 @@ topo 18 acima da tampa).
 | O que | Como | Esperado | Parâmetro |
 | --- | --- | --- | --- |
 | Alcance dos botões (mapa de controles v2) | imprimir `hardware/cad/exports/base/gabarito_tampa_a4.pdf` em A4 a 100 % (a régua tem de dar 100 mm), segurar uma tecla da frente e alcançar HOLD, SOM e MODO | alcança sem soltar a tecla | posição da fileira das funções (`montagem.py`, `FIOS_FUNCOES` e o arranjo v2l) |
-| Capa MX da frente e uma de trás larga | imprimir `capa_mx_frente_1-3-5-7.stl` e `capa_mx_tras_2.stl` e pôr na Redragon | entra sem folga lateral perceptível e sem forçar | `chave_mx.ENCAIXE_FOLGA`, `teclas.VAO` |
-| Knob do encoder no eixo do KY-040 | imprimir `knob_encoder.stl` (de cabeça para baixo) e encaixar no eixo, antes de cortar | entra com leve pressão e não gira em falso | `knob.FOLGA_EIXO` (`parts/knob_encoder.py`) |
+| Duas capas vizinhas, com a folga nova | pôr duas chaves vizinhas na placa das chaves, encaixar as capas, torcer e apertar no canto | não se encostam, e a chave não sai ao puxar a capa | `chave_mx.ENCAIXE_FOLGA`, `teclas.VAO` |
+| Knob do encoder no eixo do KY-040 | imprimir `knob_encoder.stl` (de cabeça para baixo) e encaixar no eixo, antes de cortar | entra com leve pressão e não gira em falso (o furo já foi escolhido na placa de teste) | `knob.FOLGA_EIXO` (`parts/knob_encoder.py`) |
 | Torre suspensa do canto de trás à direita | imprimir o casco com suporte só sob ela e apertar o M2 × 6 | o parafuso firma sem espanar nem trincar a torre | `m2.PILOTO` |
 
 ## Cotas (paquímetro)
 
-A tabela sai do registro (`ok=False`), com 85 cotas, sem as 2 da USB-C fechadas em 2026-12-16 e as 20 medidas em 2027-01-01. A folga do furo do knob (`knob.FOLGA_EIXO`) fica no teste impresso, e a porca do encoder (`knob.PORCA_T`, `knob.PORCA_S`) na seção do eixo.
+A tabela sai do registro (`ok=False`), com 81 cotas, sem as 2 da USB-C fechadas em 2026-12-16, as 22 medidas e as folgas fechadas no teste em 2027-01-01. A porca do encoder (`knob.PORCA_T`, `knob.PORCA_S`) na seção do eixo.
 
 - **Tolerância:** quanto a medida pode diferir do valor do modelo sem precisar mexer nele.
 - **Fontes de vendedor:** o que já foi procurado e não fechou está nas pendências do plano. Exemplos:
@@ -121,8 +144,6 @@ A tabela sai do registro (`ok=False`), com 85 cotas, sem as 2 da USB-C fechadas 
 | GY-PCM5102 | `pcm5102.JACK_H` | altura do corpo do jack acima da PCB | 5 mm | ± 0,3 | `hardware/cad/parts/gy_pcm5102.py` |
 | GY-PCM5102 | `pcm5102.SAIDA_FIOS` | saída L/G/R para o TDA1308: fios soldados nos terminais de trás do jack (pads de saída do módulo não conferidos) | 4 mm | ± 0,3 | `hardware/cad/parts/gy_pcm5102.py` |
 | KY-023 | `ky023.PCB_T` | espessura não publicada | 1,6 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
-| KY-023 | `ky023.BODY_H` | **medir primeiro:** corpo metálico acima da PCB (foto cotada); com a capa medida, não fecha (ver "Medidas feitas") | 12 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
-| KY-023 | `ky023.BODY_L` | corpo ≈17–18 quadrado | 17,5 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
 | KY-023 | `ky023.STEM_H` | haste 7 acima do corpo | 7 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
 | KY-023 | `ky023.STICK_CX` | eixo do stick em X | 18,5 mm | ± 0,3 | `hardware/cad/parts/ky023.py` |
 | KY-023 | `ky023.TILT` | inclinação máxima da haste (graus) — sem fonte | 25 ° | ± 2° | `hardware/cad/parts/ky023.py` |
@@ -163,7 +184,6 @@ A tabela sai do registro (`ok=False`), com 85 cotas, sem as 2 da USB-C fechadas 
 | TDA1308 | `tda1308.COMP_H` | componentes de superfície; o CI é o mais alto | 2 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
 | TDA1308 | `tda1308.PAD_BORDA` | fileiras de entrada e saída, pela foto retificada | 1,7 mm | ± 0,3 | `hardware/cad/parts/tda1308.py` |
 | Tecla impressa das funções | `tecla.ENCAIXE` | êmbolo quadrado 3,8 (variante do módulo não confirmada) | 3,8 mm | ± 0,1 | `hardware/cad/parts/tecla_impressa.py` |
-| Tecla impressa das funções | `tecla.FOLGA_ENCAIXE` | folga por lado no encaixe (testar na impressora) | 0,1 mm | ± 0,1 | `hardware/cad/parts/tecla_impressa.py` |
 | Capas MX impressas | `teclas.VAO` | entre capas vizinhas (0,3 por lado) e entre o bloco e a borda do poço; conferir com duas capas impressas | 0,6 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
 | Capas MX impressas | `teclas.CAPA_1U` | base de uma capa MX de 1u, para comparar o canto com o de uma 2u | 18,2 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.HASTE` | topo da haste acima da face de cima da placa: 0,60 pol da PCB menos 0,197 pol da PCB à placa; Redragon: não medido; medir na peça quando chegar | 10,2 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
@@ -172,7 +192,7 @@ A tabela sai do registro (`ok=False`), com 85 cotas, sem as 2 da USB-C fechadas 
 | Redragon A118L-PC | `chave_mx.TERMINAIS` | 0,13 pol abaixo da base; o fio dá a volta neles, sem cortar; Redragon: não medido; medir na peça quando chegar | 3,3 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.POSTE` | pino central 2,70 abaixo da base; Redragon: não medido; medir na peça quando chegar | 2,7 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.POSTE_D` | pino central Ø3,85; furo Ø4,00 ± 0,10; Redragon: não medido; medir na peça quando chegar | 3,85 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
-| Redragon A118L-PC | `chave_mx.RECORTE` | recorte da placa 14,00 +0,05/−0,02; Cherry: 0,551 ± 0,002 pol; Redragon: não medido; medir na peça quando chegar | 14 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
+| Redragon A118L-PC | `chave_mx.RECORTE` | janela de 14,2 escolhida na tira de teste, escolha incerta; confirmar com a placa das chaves inteira | 14,2 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.PLACA_T` | placa de 1,50 +0,01/−0,05; Cherry: 0,06 ± 0,004 pol; Redragon: não medido; medir na peça quando chegar | 1,5 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.CURSO_MX` | curso total do padrão MX, 4,0 (Cherry 0,16 −0,015 pol): a capa é desenhada para ele; Redragon: não medido; medir na peça quando chegar | 4 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.CARCACA_X` | carcaça de cima 15,90 × 15,70 na base; MX2A: 15,63; Redragon: não medido; medir na peça quando chegar | 15,9 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
@@ -186,7 +206,6 @@ A tabela sai do registro (`ok=False`), com 85 cotas, sem as 2 da USB-C fechadas 
 | Redragon A118L-PC | `chave_mx.CARCACA_TOPO_W` | largura do topo da carcaça, só para a vista (o desenho não cota) | 11 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.ABERTURA` | abertura no topo da carcaça por onde a haste da capa desce no fim do curso (não cotada) | 6 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Redragon A118L-PC | `chave_mx.HASTE_CAPA_D` | haste da capa Ø5,5 em volta da cruz | 5,5 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
-| Redragon A118L-PC | `chave_mx.ENCAIXE_FOLGA` | encaixe 0,10 maior que a cruz em cada medida (4,10 × 1,20 e 1,40 × 4,10); ajustar com uma capa de teste | 0,1 mm | ± 0,1 | `hardware/cad/parts/teclas.py` |
 | CD74HC4067 (SK3048) | `cd74hc4067.CI_H` | CI SSOP-24 ≈8,2 × 5,3 × 2 | 2 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Capacitor 100 nF | `cap100n.W` | envelope 5 × 2,5 × 5 | 5 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |
 | Capacitor 100 nF | `cap100n.T` | idem | 2,5 mm | ± 0,3 | `hardware/cad/parts/teclas.py` |

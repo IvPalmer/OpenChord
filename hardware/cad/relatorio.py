@@ -111,7 +111,7 @@ def _caixa(cfg):
         "## Caixa", "",
         f"- Externo **{f(ix + 2 * mt.WALL)} × {f(iy + 2 * mt.WALL)} × {f(iz + mt.LID + mt.FLOOR)}** (L × P × A); cavidade "
         f"{f(ix)} × {f(iy)} × {f(iz)}.",
-        f"- Largura: joystick + 2,0 + bloco das teclas com a saída dos fios ({f(lay.placa_x[1] - lay.placa_x[0])}); a parede da direita vem da "
+        f"- Largura: joystick + {f(mt.VAO_JOYSTICK)} + bloco das teclas com a saída dos fios ({f(lay.placa_x[1] - lay.placa_x[0])}); a parede da direita vem da "
         f"RJ45, à direita da tecla 6 ({f(round(cfg.rj_gx, 2))} de lado da carcaça de baixo dela, 2,0 na diagonal), com a "
         f"DEV-KIT e as portas a {f(mt.GAP)} da parede.",
         f"- Fundo: torres da frente do bloco a 2,0 da parede; bloco de capas {f(lay.ymax)}; atrás dele, as torres de trás "
@@ -197,7 +197,7 @@ def _chave(cfg, pecas):
         "- Compra ainda não confirmada pelo operador.",
         "- **Do vendedor (Amazon B0FQYZDMXK, não verificado):** haste em cruz MX, linear, 3 pinos (sem pinos plásticos de "
         "fixação), POM, lente difusora para LED SMD, 50 ± 5 gf (60 gf no fim), curso total 3,5 ± 0,3, pré-curso 2,0 ± 0,5.",
-        f"- **Fixação:** placa de {f(tc.MX_PLACA_T)} com recorte de {f(tc.MX_RECORTE)}, o padrão MX (Cherry e Gateron). Os "
+        f"- **Fixação:** placa de {f(tc.MX_PLACA_T)} com recorte de {f(tc.MX_RECORTE)}, o da tira de teste impressa (padrão MX: 14,0). Os "
         "2 terminais recebem os fios direto; o pino central fica solto.",
         f"- **Fim do curso (medido nas capas do modelo):** a capa é desenhada para {f(tc.MX_CURSO)}; com {f(tc.CURSO)} ela "
         "para mais alto:", "",
