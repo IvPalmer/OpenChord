@@ -3,7 +3,8 @@
 //   - teclas: pull-up de 10 kΩ para 3,3 V, fecham para o GND → ADC ~4095 solta, ~0 apertada;
 //   - C9: divisor 100k/100k da bateria;
 //   - canais sem nada ligado flutuam;
-//   - botões e encoder: pull-up, ativos em nível baixo; o encoder gera a sequência de quadratura.
+//   - botões de função: nível alto quando apertados (Config::fn_active_low);
+//   - encoder: pull-up, clique ativo em nível baixo; gera a sequência de quadratura.
 #pragma once
 #include <stdint.h>
 

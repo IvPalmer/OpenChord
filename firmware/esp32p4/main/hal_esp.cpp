@@ -38,13 +38,18 @@ void EspHal::init() {
   out.mode = GPIO_MODE_OUTPUT;
   ESP_ERROR_CHECK(gpio_config(&out));
 
-  // Os módulos dos botões e do encoder têm pull-up de 10 kΩ; o contato do jack de fone usa só o
-  // interno, que fica ligado em todos para a entrada não flutuar com um fio solto.
-  gpio_config_t in = {};
-  for (gpio_num_t p : kInputs) in.pin_bit_mask |= 1ULL << p;
-  in.mode = GPIO_MODE_INPUT;
-  in.pull_up_en = GPIO_PULLUP_ENABLE;
-  ESP_ERROR_CHECK(gpio_config(&in));
+  // O resistor interno puxa cada entrada para o nível de repouso, para um fio solto não parecer
+  // contato fechado: pull-down nos botões de função (nível alto = apertado), pull-up no encoder e
+  // no contato do jack de fone, que só tem esse.
+  for (int p = 0; p < openchord::kPinCount; p++) {
+    const bool fn = p <= openchord::kPinFnRed;
+    gpio_config_t in = {};
+    in.pin_bit_mask = 1ULL << kInputs[p];
+    in.mode = GPIO_MODE_INPUT;
+    in.pull_up_en = fn ? GPIO_PULLUP_DISABLE : GPIO_PULLUP_ENABLE;
+    in.pull_down_en = fn ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
+    ESP_ERROR_CHECK(gpio_config(&in));
+  }
 
   adc_oneshot_unit_init_cfg_t unit = {};
   unit.unit_id = ADC_UNIT_1;

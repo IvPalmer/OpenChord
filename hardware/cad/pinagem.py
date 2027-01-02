@@ -23,7 +23,7 @@ LIGACAO = [
     ("CD74HC4067", "SIG", ("GPIO20",), (13,), "ADC; C0–C6 teclas, C9 bateria, C15 clique do joystick"),
     ("KY-023", "VRx, VRy", ("GPIO21", "GPIO22"), (11, 12), "ADC; o clique (SW) vai ao C15 do multiplexador"),
     ("KY-040", "CLK, DT, SW", ("GPIO47", "GPIO48", "GPIO23"), (37, 33, 7), ""),
-    ("Funções", "cinza, amarela, vermelha", ("GPIO3", "GPIO4", "GPIO5"), (19, 18, 16), "pull-up de 10 kΩ no módulo"),
+    ("Funções", "cinza, amarela, vermelha", ("GPIO3", "GPIO4", "GPIO5"), (19, 18, 16), "nível alto quando apertado; pull-down interno do GPIO"),
     ("GY-PCM5102", "BCK, LCK, DIN", ("GPIO32", "GPIO33", "GPIO24"), (26, 29, 27), "DIN no GPIO24 (issue #7)"),
     ("PJ-324 nº 2 (MIDI)", "TX", ("GPIO25",), (28,), "pelo 10 Ω na ponta; 33 Ω do 3V3 no anel; GPIO25 (issue #7)"),
     ("PJ-324 nº 1", "contato de chave", ("GPIO46",), (36,), "pull-up interno do GPIO"),
@@ -32,7 +32,7 @@ LIGACAO = [
     ("MH-CD42 (pela gangorra)", "OUT", ("5V",), (2, 4), "conferir com multímetro antes de ligar"),
     ("todos", "GND", ("GND",), (6, 9, 14, 20, 25, 30, 34, 39), ""),
     ("KY-023, KY-040, funções, OLED, multiplexador", "VCC", ("3V3",), (1, 17),
-     "3V3, não 5 V: os pull-ups ficam no VCC de cada módulo e os GPIOs do P4 não toleram 5 V (OLED: o SH1106 aceita "
+     "3V3, não 5 V: o nível alto dos módulos é o VCC deles e os GPIOs do P4 não toleram 5 V (OLED: o SH1106 aceita "
      "VDD1 de 1,65 a 3,5 V e VDD2 de 3,0 a 4,2 V; conferir na bancada)"),
 ]
 

@@ -410,6 +410,17 @@ static void test_input() {
   CHECK(b.dev.engine().key == 3);
   b.turn(-5);
   CHECK(b.dev.engine().key == 10);
+  // Polaridade na placa: botões de função em nível alto quando apertados, clique do encoder em baixo.
+  for (int f = 0; f < kNumFn; f++) {
+    CHECK(!in.gpio[kPinFnGray + f] && !in.fn[f]);
+    b.hal.set_fn(f, true);
+    b.run(6);
+    CHECK(in.gpio[kPinFnGray + f] && in.fn[f]);
+    b.hal.set_fn(f, false);
+    b.run(6);
+    CHECK(!in.fn[f]);
+  }
+  CHECK(in.gpio[kPinEncSw] && !in.enc_sw);
   // Joystick: direções e zona morta.
   b.joy(0, 1);
   CHECK(in.joy_dir == kDirUp);
