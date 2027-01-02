@@ -70,14 +70,26 @@ void EspHal::init() {
 }
 
 void EspHal::mux_select(uint8_t channel, bool pull_up) {
-  // adc_oneshot_config_channel() desliga o pull-up do pino; aqui ele é ligado só para os contatos.
-  if (pull_up) gpio_pullup_en((gpio_num_t)PIN_MUX_SIG);
-  else gpio_pullup_dis((gpio_num_t)PIN_MUX_SIG);
+  // adc_oneshot_config_channel() desliga o pull-up e a entrada digital do pino; aqui os dois são ligados
+  // só para os contatos. Na bateria a tensão fica no meio da escala: a entrada digital sai do caminho.
+  const gpio_num_t sig = (gpio_num_t)PIN_MUX_SIG;
+  contact_ = pull_up;
+  if (pull_up) {
+    gpio_pullup_en(sig);
+    gpio_input_enable(sig);
+  } else {
+    gpio_pullup_dis(sig);
+    gpio_set_direction(sig, GPIO_MODE_DISABLE);
+  }
   for (int b = 0; b < 4; b++) gpio_set_level(kMuxSel[b], (channel >> b) & 1);
   esp_rom_delay_us(pull_up ? kMuxSettleKeyUs : kMuxSettleAnalogUs);
 }
 
+// Uma leitura do ADC custa ~131 µs (medido na DEV-KIT, 2027-01-01). São 8 contatos por tique de 1 ms: pelo
+// ADC o tique levava 1,3 ms e a tarefa de controle não largava o núcleo 0. Tecla é contato seco para o GND
+// com pull-up, então basta o nível do pino (~1 µs), devolvido nos extremos da escala do ADC.
 uint16_t EspHal::mux_read_raw() {
+  if (contact_) return gpio_get_level((gpio_num_t)PIN_MUX_SIG) ? 4095 : 0;
   int v = 0;
   adc_oneshot_read(adc_, ch_sig_, &v);
   return (uint16_t)v;

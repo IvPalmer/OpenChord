@@ -78,7 +78,9 @@ static void midi_init() {
   c.stop_bits = UART_STOP_BITS_1;
   c.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
   c.source_clk = UART_SCLK_DEFAULT;
-  ESP_ERROR_CHECK(uart_driver_install(kMidiUart, 256, 512, 0, nullptr, 0));
+  // Com a fila cheia, uart_write_bytes() para a tarefa de controle: a 31250 baud, 512 bytes enchem com
+  // acordes rápidos e toques se perdem (medido na placa). 4096 guardam 1,3 s de MIDI.
+  ESP_ERROR_CHECK(uart_driver_install(kMidiUart, 256, 4096, 0, nullptr, 0));
   ESP_ERROR_CHECK(uart_param_config(kMidiUart, &c));
   ESP_ERROR_CHECK(uart_set_pin(kMidiUart, PIN_MIDI_TX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE,
                                UART_PIN_NO_CHANGE));
@@ -237,7 +239,11 @@ extern "C" void app_main(void) {
   boot.start(pending, (uint32_t)(esp_timer_get_time() / 1000));
   if (pending) ESP_LOGW(TAG, "imagem nova: confirma quando o áudio e o controle rodarem");
 
-  // Relatório de carga a cada 2 s no console (UART0 e a serial da USB).
+  // Relatório de carga a cada 2 s no console (UART0 e a serial da USB). "Livre" é o tempo da tarefa ociosa.
+  configRUN_TIME_COUNTER_TYPE idle_prev[2] = {ulTaskGetIdleRunTimeCounterForCore(0),
+                                              ulTaskGetIdleRunTimeCounterForCore(1)};
+  int64_t t_prev = esp_timer_get_time();
+  uint32_t ticks_prev = s_ctrl_ticks;
   for (int tick = 1;; tick++) {
     vTaskDelay(pdMS_TO_TICKS(100));
     switch (boot.tick((uint32_t)(esp_timer_get_time() / 1000), s_audio_blocks, s_ctrl_ticks)) {
@@ -258,9 +264,21 @@ extern "C" void app_main(void) {
     int64_t c = s_ctrl_us, a = s_audio_us;
     s_ctrl_us = 0;
     s_audio_us = 0;
-    ESP_LOGI(TAG, "CPU: controle %.1f%% (máx %lld µs), áudio %.1f%% (máx %lld µs/bloco de 1 ms), vozes %d+%d",
-             c / 20000.0, (long long)s_ctrl_max, a / 20000.0, (long long)s_audio_max,
-             s_dev.synth().active_voices(0), s_dev.synth().active_voices(1));
+    int64_t now = esp_timer_get_time();
+    double win = (double)(now - t_prev) / 100.0;  // µs da janela por 1%
+    uint32_t ticks = s_ctrl_ticks;
+    double livre[2];
+    for (int i = 0; i < 2; i++) {
+      configRUN_TIME_COUNTER_TYPE r = ulTaskGetIdleRunTimeCounterForCore(i);
+      livre[i] = (configRUN_TIME_COUNTER_TYPE)(r - idle_prev[i]) / win;
+      idle_prev[i] = r;
+    }
+    ESP_LOGI(TAG, "CPU: controle %.1f%% (máx %lld µs, %.0f tiques/s), áudio %.1f%% (máx %lld µs/bloco de 1 ms), vozes %d+%d, "
+             "livre: núcleo 0 %.1f%%, núcleo 1 %.1f%%",
+             c / win, (long long)s_ctrl_max, (ticks - ticks_prev) * 10000.0 / win, a / win, (long long)s_audio_max,
+             s_dev.synth().active_voices(0), s_dev.synth().active_voices(1), livre[0], livre[1]);
+    t_prev = now;
+    ticks_prev = ticks;
     s_ctrl_max = 0;
     s_audio_max = 0;
   }

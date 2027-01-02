@@ -25,7 +25,8 @@ struct Hal {
   // do SIG: as teclas e o clique do joystick são contatos secos para o GND, sem resistor próprio.
   // Nos canais analógicos (bateria) ele fica desligado, para não puxar a medida.
   virtual void mux_select(uint8_t channel, bool pull_up) = 0;
-  // Lê o SIG do multiplexador: ADC de 12 bits, valor cru.
+  // Lê o SIG do multiplexador na escala do ADC de 12 bits. Num contato (pull_up) a plataforma pode ler só o
+  // nível do pino e devolver um dos extremos.
   virtual uint16_t mux_read_raw() = 0;
   // Converte uma leitura crua em milivolts (calibração do ADC da placa).
   virtual uint16_t raw_to_mv(uint16_t raw) = 0;
